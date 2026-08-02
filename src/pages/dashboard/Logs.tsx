@@ -2,14 +2,16 @@ import { Pill, type PillTone } from "@/components/terminal/Pill";
 import { TermWindow } from "@/components/terminal/TermWindow";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useLogs } from "@/hooks/use-business";
 import { SEED_LOGS, type LogLevel } from "@/lib/trading-data";
 import { cn } from "@/lib/utils";
-import { Pause, Play, Search, Trash2 } from "lucide-react";
+import { Pause, Play, RefreshCw, Search, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
 
-const LEVELS: LogLevel[] = ["INFO", "SIGNAL", "ORDER", "RISK", "ERROR"];
+const LEVELS: string[] = ["INFO", "SIGNAL", "ORDER", "RISK", "ERROR"];
 
-const LEVEL_STYLE: Record<LogLevel, { text: string; tone: PillTone }> = {
+const LEVEL_STYLE: Record<string, { text: string; tone: PillTone }> = {
   INFO: { text: "text-dim", tone: "muted" },
   SIGNAL: { text: "text-ok", tone: "ok" },
   ORDER: { text: "text-ink", tone: "ink" },
@@ -17,64 +19,29 @@ const LEVEL_STYLE: Record<LogLevel, { text: string; tone: PillTone }> = {
   ERROR: { text: "text-danger", tone: "danger" },
 };
 
-interface LiveEntry {
-  id: number;
-  ts: string;
-  level: LogLevel;
-  source: string;
-  message: string;
-}
-
-const LIVE_POOL: Array<[LogLevel, string, string]> = [
-  ["INFO", "scheduler", "Candle close — mise à jour des indicateurs (EMA, ATR, RSI)"],
-  ["SIGNAL", "momentum-ethusdt-1h", "BUY LONG ETH/USDT @ 3,414.2 — momentum 1.05 %, confirmation volume"],
-  ["ORDER", "okx-gw", "Ordre MARKET envoyé — id OKX-9f31d2 · rempli en 38 ms"],
-  ["RISK", "risk-engine", "Exposition totale : 31.2 % — OK (limite 40 %)"],
-  ["INFO", "trend-btcusdt-4h", "Scan ADX : 26.8 — filtre de tendance validé"],
-  ["ORDER", "binance-gw", "Ping passerelle : 118 ms — latence nominale"],
-  ["SIGNAL", "ema-atr-arbusdt-30m", "SELL SHORT ARB/USDT @ 1.0902 — bande ATR supérieure touchée"],
-  ["RISK", "risk-engine", "Marge OKX 62 % de la limite — marge de manœuvre 8 %"],
-  ["INFO", "system", "Heartbeat : moteurs OK · 6 stratégies surveillées"],
-  ["ERROR", "okx-gw", "Timeout WebSocket (2 004 ms) — reconnexion automatique"],
-  ["ORDER", "okx-gw", "STOP armé — id OKX-9f31d2 · +2.0 × ATR(14)"],
-  ["INFO", "breakout-solusdt-15m", "Stratégie en pause — reprise programmée à 14:00 UTC"],
-];
-
-function nowStamp() {
-  return new Date().toLocaleTimeString("fr-FR", { hour12: false });
-}
-
 export function Logs() {
-  const [entries, setEntries] = useState<LiveEntry[]>(() =>
-    SEED_LOGS.map((l, i) => ({ ...l, id: i })),
-  );
+  const { logs: dbLogs, isLoading } = useLogs(undefined, 200);
   const [paused, setPaused] = useState(false);
-  const [level, setLevel] = useState<"ALL" | LogLevel>("ALL");
+  const [level, setLevel] = useState<string>("ALL");
   const [q, setQ] = useState("");
   const boxRef = useRef<HTMLDivElement>(null);
-  const counter = useRef(SEED_LOGS.length);
 
-  useEffect(() => {
-    if (paused) return;
-    const id = setInterval(() => {
-      const [lv, src, msg] =
-        LIVE_POOL[counter.current % LIVE_POOL.length];
-      counter.current += 1;
-      setEntries((prev) => [
-        ...prev.slice(-299),
-        { id: counter.current, ts: nowStamp(), level: lv, source: src, message: msg },
-      ]);
-    }, 2600);
-    return () => clearInterval(id);
-  }, [paused]);
-
-  useEffect(() => {
-    const box = boxRef.current;
-    if (box && !paused) box.scrollTop = box.scrollHeight;
-  }, [entries, paused]);
+  // Use DB logs when available, fallback to seed
+  const entries = useMemo(() => {
+    if (dbLogs.length > 0) {
+      return dbLogs.map((l: any, i: number) => ({
+        id: l._id ?? i,
+        ts: new Date(l.timestamp).toLocaleTimeString("fr-FR", { hour12: false }),
+        level: l.level as LogLevel,
+        source: l.source,
+        message: l.message,
+      }));
+    }
+    return SEED_LOGS.map((l, i) => ({ ...l, id: i }));
+  }, [dbLogs]);
 
   const filtered = useMemo(() => {
-    return entries.filter((e) => {
+    return entries.filter((e: any) => {
       const okLevel = level === "ALL" || e.level === level;
       const okQuery =
         q.trim() === "" ||
@@ -84,20 +51,27 @@ export function Logs() {
     });
   }, [entries, level, q]);
 
+  useEffect(() => {
+    const box = boxRef.current;
+    if (box) box.scrollTop = box.scrollHeight;
+  }, [filtered]);
+
+  const dataSource = dbLogs.length > 0 ? "live" : "seed";
+
   return (
     <div className="fade-up space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <p className="text-[11px] text-dim">
-            journal d&apos;exécution · flux temps réel
+            journal d&apos;exécution · {dataSource === "live" ? "données live" : "simulation"}
           </p>
           <h1 className="mt-0.5 text-lg font-bold tracking-tight text-ink">
             Journal
           </h1>
         </div>
         <div className="flex items-center gap-2">
-          <Pill tone={paused ? "warn" : "ok"} pulse={!paused}>
-            {paused ? "flux en pause" : `${filtered.length} événements`}
+          <Pill tone={dataSource === "live" ? "ok" : "warn"} pulse={dataSource === "live"}>
+            {isLoading ? "chargement..." : `${filtered.length} événements`}
           </Pill>
           <Button
             variant="outline"
@@ -112,21 +86,12 @@ export function Logs() {
             )}
             {paused ? "reprendre" : "pause"}
           </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setEntries([])}
-            className="font-mono"
-          >
-            <Trash2 className="size-3.5 text-danger" />
-            vider
-          </Button>
         </div>
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap gap-1.5">
-          {(["ALL", ...LEVELS] as const).map((l) => (
+          {["ALL", ...LEVELS].map((l) => (
             <button
               key={l}
               type="button"
@@ -153,12 +118,12 @@ export function Logs() {
         </div>
       </div>
 
-      <TermWindow title="tail -f logs/execution.log" accent="green">
+      <TermWindow title="tail -f logs/execution.log" accent={dataSource === "live" ? "green" : "amber"}>
         <div
           ref={boxRef}
           className="max-h-[560px] overflow-y-auto bg-card"
         >
-          {filtered.map((e) => (
+          {filtered.map((e: any) => (
             <div
               key={e.id}
               className="flex gap-2.5 border-b border-border/40 px-3.5 py-1 text-[11.5px] leading-relaxed last:border-0 hover:bg-accent/40"
@@ -169,7 +134,7 @@ export function Logs() {
               <span
                 className={cn(
                   "w-[52px] shrink-0 font-bold uppercase",
-                  LEVEL_STYLE[e.level].text,
+                  (LEVEL_STYLE[e.level] ?? LEVEL_STYLE["INFO"]).text,
                 )}
               >
                 {e.level}
@@ -182,12 +147,9 @@ export function Logs() {
           ))}
           {filtered.length === 0 && (
             <div className="px-3.5 py-8 text-center text-[12px] text-dim">
-              Aucun événement ne correspond au filtre.
-            </div>
-          )}
-          {!paused && (
-            <div className="flex items-center gap-1.5 px-3.5 py-2">
-              <span className="term-cursor" />
+              {isLoading
+                ? "Chargement des logs..."
+                : "Aucun événement — connectez une clé API et synchronisez."}
             </div>
           )}
         </div>

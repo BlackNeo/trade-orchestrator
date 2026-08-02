@@ -117,8 +117,132 @@ const schema = defineSchema(
       qty: v.number(),
       status: v.string(),
       timestamp: v.number(),
+      strategyId: v.optional(v.string()),
     }).index("by_user", ["userId"])
-      .index("by_user_provider", ["userId", "provider"]),
+      .index("by_user_provider", ["userId", "provider"])
+      .index("by_strategy", ["strategyId"]),
+
+    // --- Business Tables ---
+
+    strategies: defineTable({
+      userId: v.id("users"),
+      name: v.string(),
+      type: v.union(
+        v.literal("momentum"),
+        v.literal("trend-following"),
+        v.literal("breakout"),
+        v.literal("ema-atr"),
+      ),
+      provider: v.union(v.literal("binance"), v.literal("okx")),
+      pair: v.string(),
+      timeframe: v.string(),
+      status: v.union(
+        v.literal("running"),
+        v.literal("paused"),
+        v.literal("stopped"),
+        v.literal("paper"),
+      ),
+      mode: v.union(v.literal("paper"), v.literal("live")),
+      capital: v.number(),
+      leverage: v.number(),
+      params: v.array(v.object({ key: v.string(), value: v.string() })),
+      pnl24h: v.number(),
+      pnl30d: v.number(),
+      winRate: v.number(),
+      sharpe: v.number(),
+      maxDrawdown: v.number(),
+      trades30d: v.number(),
+      createdAt: v.number(),
+      updatedAt: v.number(),
+    }).index("by_user", ["userId"])
+      .index("by_user_status", ["userId", "status"]),
+
+    signals: defineTable({
+      userId: v.id("users"),
+      strategyId: v.string(),
+      direction: v.union(v.literal("LONG"), v.literal("SHORT"), v.literal("NONE")),
+      price: v.number(),
+      confidence: v.number(),
+      reason: v.string(),
+      metadata: v.any(),
+      timestamp: v.number(),
+    }).index("by_user", ["userId"])
+      .index("by_strategy", ["strategyId"])
+      .index("by_user_time", ["userId", "timestamp"]),
+
+    executionLogs: defineTable({
+      userId: v.id("users"),
+      level: v.union(
+        v.literal("INFO"),
+        v.literal("SIGNAL"),
+        v.literal("ORDER"),
+        v.literal("RISK"),
+        v.literal("ERROR"),
+      ),
+      source: v.string(),
+      message: v.string(),
+      timestamp: v.number(),
+    }).index("by_user", ["userId"])
+      .index("by_user_level", ["userId", "level"])
+      .index("by_user_time", ["userId", "timestamp"]),
+
+    notifications: defineTable({
+      userId: v.id("users"),
+      severity: v.union(
+        v.literal("critical"),
+        v.literal("warning"),
+        v.literal("info"),
+      ),
+      category: v.union(
+        v.literal("risk"),
+        v.literal("execution"),
+        v.literal("system"),
+        v.literal("performance"),
+      ),
+      title: v.string(),
+      message: v.string(),
+      source: v.string(),
+      read: v.boolean(),
+      timestamp: v.number(),
+    }).index("by_user", ["userId"])
+      .index("by_user_read", ["userId", "read"])
+      .index("by_user_time", ["userId", "timestamp"]),
+
+    riskRules: defineTable({
+      userId: v.id("users"),
+      name: v.string(),
+      value: v.string(),
+      active: v.boolean(),
+      kind: v.union(
+        v.literal("kill-switch"),
+        v.literal("limit"),
+        v.literal("guard"),
+      ),
+      createdAt: v.number(),
+    }).index("by_user", ["userId"]),
+
+    backtestResults: defineTable({
+      userId: v.id("users"),
+      strategyId: v.string(),
+      name: v.string(),
+      type: v.string(),
+      pair: v.string(),
+      period: v.string(),
+      returnPct: v.number(),
+      sharpe: v.number(),
+      sortino: v.number(),
+      calmar: v.number(),
+      maxDD: v.number(),
+      winRate: v.number(),
+      trades: v.number(),
+      profitFactor: v.number(),
+      avgWinLoss: v.number(),
+      maxConsecLosses: v.number(),
+      timeInMarket: v.number(),
+      oobReturnPct: v.number(),
+      createdAt: v.number(),
+    }).index("by_user", ["userId"])
+      .index("by_strategy", ["strategyId"]),
   },
   {
     schemaValidation: false,

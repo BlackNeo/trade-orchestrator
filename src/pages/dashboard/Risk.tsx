@@ -6,6 +6,7 @@ import { TermWindow } from "@/components/terminal/TermWindow";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { useAccountBalances, useAccountPositions } from "@/hooks/use-exchange";
+import { useRiskRules } from "@/hooks/use-business";
 import {
   POSITIONS,
   RISK_RULES,
@@ -75,9 +76,10 @@ function Gauge({
 
 export function Risk() {
   const [killed, setKilled] = useState(false);
-  const [rules, setRules] = useState(RISK_RULES);
+  const { rules: dbRules, toggleActive } = useRiskRules();
   const { positions: livePositions } = useAccountPositions();
   const { balances } = useAccountBalances();
+  const rules = dbRules.length > 0 ? dbRules : RISK_RULES;
   const real = livePositions.length > 0 || balances.length > 0;
 
   const metrics = useMemo(() => {
@@ -108,12 +110,16 @@ export function Risk() {
     };
   }, [real, livePositions, balances]);
 
-  const toggleRule = (id: string) => {
-    setRules((prev) =>
-      prev.map((r) => (r.id === id ? { ...r, active: !r.active } : r)),
-    );
-    const rule = rules.find((r) => r.id === id);
-    toast(rule ? `${rule.name} ${rule.active ? "désactivée" : "activée"}` : "");
+  const toggleRule = async (id: string) => {
+    if (dbRules.length > 0) {
+      const rule = dbRules.find((r: any) => r._id === id);
+      if (rule) {
+        await toggleActive({ ruleId: id as any, active: !(rule as any).active });
+      }
+    } else {
+      const rule = rules.find((r: any) => r.id === id);
+      toast(rule ? `${(rule as any).name} toggled` : "");
+    }
   };
 
   const killSwitch = () => {
@@ -246,29 +252,28 @@ export function Risk() {
               <TermHead className="text-right">État</TermHead>
             </>
           }
-        >
-          {rules.map((r) => (
-            <TermRow key={r.id}>
-              <TermCell>
-                <span className="font-semibold text-ink">{r.name}</span>
-              </TermCell>
-              <TermCell className="tabular-nums text-dim">
-                {r.value}
-              </TermCell>
-              <TermCell className="text-right">
-                <Pill tone={r.kind === "kill-switch" ? "danger" : r.kind === "limit" ? "warn" : "muted"}>
-                  {r.kind}
-                </Pill>
-              </TermCell>
-              <TermCell className="text-right">
-                <Switch
-                  checked={r.active}
-                  onCheckedChange={() => toggleRule(r.id)}
-                  aria-label={`Activer ${r.name}`}
-                />
-              </TermCell>
-            </TermRow>
-          ))}
+        >              {rules.map((r: any) => (
+                <TermRow key={r._id ?? r.id}>
+                  <TermCell>
+                    <span className="font-semibold text-ink">{r.name}</span>
+                  </TermCell>
+                  <TermCell className="tabular-nums text-dim">
+                    {r.value}
+                  </TermCell>
+                  <TermCell className="text-right">
+                    <Pill tone={r.kind === "kill-switch" ? "danger" : r.kind === "limit" ? "warn" : "muted"}>
+                      {r.kind}
+                    </Pill>
+                  </TermCell>
+                  <TermCell className="text-right">
+                    <Switch
+                      checked={r.active}
+                      onCheckedChange={() => toggleRule(r._id ?? r.id)}
+                      aria-label={`Activer ${r.name}`}
+                    />
+                  </TermCell>
+                </TermRow>
+              ))}
         </TermTable>
       </div>
 

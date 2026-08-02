@@ -1,9 +1,9 @@
 import { SectionHeading } from "@/components/terminal/SectionHeading";
 import { Pill } from "@/components/terminal/Pill";
 import { EmptyState } from "@/components/terminal/EmptyState";
+import { useNotifications } from "@/hooks/use-business";
 import {
   NOTIFICATIONS,
-  type Notification,
   type AlertSeverity,
   type AlertCategory,
 } from "@/lib/trading-data";
@@ -31,11 +31,39 @@ const CATEGORY_LABELS: Record<AlertCategory, string> = {
   performance: "Performance",
 };
 
+interface NotificationItem {
+  id: string;
+  ts: string;
+  severity: AlertSeverity;
+  category: AlertCategory;
+  title: string;
+  message: string;
+  source: string;
+  read: boolean;
+}
+
 export function Notifications() {
+  const { notifications: dbNotifications, unreadCount: dbUnread, isLoading, markRead } = useNotifications(50);
   const [severityFilter, setSeverityFilter] = useState<AlertSeverity | "all">("all");
   const [categoryFilter, setCategoryFilter] = useState<AlertCategory | "all">("all");
   const [showUnreadOnly, setShowUnreadOnly] = useState(false);
-  const [items, setItems] = useState<Notification[]>(NOTIFICATIONS);
+
+  // Use DB notifications when available, fallback to seed
+  const items = useMemo((): NotificationItem[] => {
+    if (dbNotifications.length > 0) {
+      return dbNotifications.map((n: any) => ({
+        id: n._id,
+        ts: new Date(n.timestamp).toLocaleTimeString("fr-FR", { hour12: false }),
+        severity: n.severity,
+        category: n.category,
+        title: n.title,
+        message: n.message,
+        source: n.source,
+        read: n.read,
+      }));
+    }
+    return NOTIFICATIONS.map((n) => ({ ...n }));
+  }, [dbNotifications]);
 
   const filtered = useMemo(() => {
     return items.filter((n) => {
@@ -46,23 +74,34 @@ export function Notifications() {
     });
   }, [items, severityFilter, categoryFilter, showUnreadOnly]);
 
-  const unreadCount = items.filter((n) => !n.read).length;
+  const unreadCount = dbNotifications.length > 0 ? dbUnread : items.filter((n) => !n.read).length;
   const criticalCount = items.filter((n) => n.severity === "critical" && !n.read).length;
+  const dataSource = dbNotifications.length > 0 ? "live" : "seed";
 
-  const markAllRead = () => {
-    setItems((prev) => prev.map((n) => ({ ...n, read: true })));
+  const handleMarkRead = async (id: string) => {
+    if (dbNotifications.length > 0) {
+      try {
+        await markRead(id as any);
+      } catch {}
+    }
   };
 
-  const markRead = (id: string) => {
-    setItems((prev) => prev.map((n) => (n.id === id ? { ...n, read: true } : n)));
+  const handleMarkAllRead = async () => {
+    if (dbNotifications.length > 0) {
+      for (const n of items.filter((n) => !n.read)) {
+        try {
+          await markRead(n.id as any);
+        } catch {}
+      }
+    }
   };
 
-  if (items.length === 0) {
+  if (items.length === 0 && !isLoading) {
     return (
       <EmptyState
         icon={<Bell className="size-6" />}
         title="Aucune notification"
-        description="Les alertes de risque, d'exécution et de système apparaîtront ici."
+        description="Les alertes de risque, d'exécution et de système apparaîtront ici. Connectez une clé API pour recevoir des alertes."
       />
     );
   }
@@ -70,19 +109,19 @@ export function Notifications() {
   return (
     <div className="space-y-6">
       <div className="flex items-start justify-between">
-      <SectionHeading
-        marker="##"
-        title="Notifications & alertes"
-        right={
-          <span className="text-[10px] text-dim">
-            {unreadCount} non lue{unreadCount > 1 ? "s" : ""}{criticalCount > 0 ? ` · ${criticalCount} critique${criticalCount > 1 ? "s" : ""}` : ""}
-          </span>
-        }
-      />
+        <SectionHeading
+          marker="##"
+          title="Notifications & alertes"
+          right={
+            <span className="text-[10px] text-dim">
+              {dataSource === "live" ? "données live" : "simulation"} · {unreadCount} non lue{unreadCount > 1 ? "s" : ""}{criticalCount > 0 ? ` · ${criticalCount} critique${criticalCount > 1 ? "s" : ""}` : ""}
+            </span>
+          }
+        />
         {unreadCount > 0 && (
           <button
             type="button"
-            onClick={markAllRead}
+            onClick={handleMarkAllRead}
             className="flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-[11px] font-medium text-dim transition-colors hover:bg-muted hover:text-ink"
           >
             <CheckCheck className="size-3.5" />
@@ -95,7 +134,6 @@ export function Notifications() {
       <div className="flex flex-wrap items-center gap-2">
         <Filter className="size-3.5 text-dim" />
 
-        {/* Severity */}
         <div className="flex gap-1">
           <button
             type="button"
@@ -124,7 +162,6 @@ export function Notifications() {
 
         <span className="text-border">·</span>
 
-        {/* Category */}
         <div className="flex gap-1">
           <button
             type="button"
@@ -174,7 +211,7 @@ export function Notifications() {
             <button
               key={n.id}
               type="button"
-              onClick={() => markRead(n.id)}
+              onClick={() => handleMarkRead(n.id)}
               className={cn(
                 "flex w-full items-start gap-3 rounded-md border px-4 py-3 text-left transition-colors",
                 n.read
@@ -208,7 +245,7 @@ export function Notifications() {
 
         {filtered.length === 0 && (
           <div className="py-12 text-center text-[12px] text-dim">
-            Aucune notification ne correspond aux filtres sélectionnés.
+            {isLoading ? "Chargement..." : "Aucune notification ne correspond aux filtres sélectionnés."}
           </div>
         )}
       </div>

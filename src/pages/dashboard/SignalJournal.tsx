@@ -1,17 +1,13 @@
 import { SectionHeading } from "@/components/terminal/SectionHeading";
 import { Pill } from "@/components/terminal/Pill";
 import { EmptyState } from "@/components/terminal/EmptyState";
+import { useSignals } from "@/hooks/use-business";
 import { SEED_LOGS, type LogEntry } from "@/lib/trading-data";
 import { cn } from "@/lib/utils";
 import { Hash, Search, Filter, ArrowDown, ArrowUp } from "lucide-react";
 import { useMemo, useState } from "react";
 
-/** Signal-only entries from the log stream. */
-const SIGNAL_ENTRIES = SEED_LOGS.filter((l) => l.level === "SIGNAL");
-
-type Direction = "LONG" | "SHORT" | "all";
-
-function parseDirection(msg: string): Direction {
+function parseDirection(msg: string): "LONG" | "SHORT" | "all" {
   if (/\bLONG\b/.test(msg)) return "LONG";
   if (/\bSHORT\b/.test(msg)) return "SHORT";
   return "all";
@@ -27,31 +23,63 @@ function parsePrice(msg: string): string {
   return m ? m[1] : "—";
 }
 
+interface SignalEntry {
+  id: string;
+  ts: string;
+  source: string;
+  message: string;
+  direction?: string;
+  price?: number;
+  confidence?: number;
+}
+
 export function SignalJournal() {
+  const { signals: dbSignals, isLoading } = useSignals(100);
   const [search, setSearch] = useState("");
-  const [sourceFilter, setSourceFilter] = useState<string>("all");
-  const [directionFilter, setDirectionFilter] = useState<Direction>("all");
+  const [sourceFilter, setSourceFilter] = useState("all");
+  const [directionFilter, setDirectionFilter] = useState<"LONG" | "SHORT" | "all">("all");
+
+  // Use DB signals when available, fallback to seed
+  const entries = useMemo((): SignalEntry[] => {
+    if (dbSignals.length > 0) {
+      return dbSignals.map((s: any) => ({
+        id: s._id,
+        ts: new Date(s.timestamp).toLocaleTimeString("fr-FR", { hour12: false }),
+        source: s.strategyId,
+        message: `${s.direction} ${s.price} — ${s.reason}`,
+        direction: s.direction,
+        price: s.price,
+        confidence: s.confidence,
+      }));
+    }
+    return SEED_LOGS
+      .filter((l) => l.level === "SIGNAL")
+      .map((l, i) => ({ id: `seed-${i}`, ...l }));
+  }, [dbSignals]);
 
   const sources = useMemo(() => {
-    const set = new Set(SIGNAL_ENTRIES.map((e) => e.source));
+    const set = new Set(entries.map((e) => e.source));
     return ["all", ...Array.from(set)];
-  }, []);
+  }, [entries]);
 
   const filtered = useMemo(() => {
-    return SIGNAL_ENTRIES.filter((e) => {
+    return entries.filter((e) => {
       if (sourceFilter !== "all" && e.source !== sourceFilter) return false;
-      if (directionFilter !== "all" && parseDirection(e.message) !== directionFilter) return false;
+      const dir = e.direction ?? parseDirection(e.message);
+      if (directionFilter !== "all" && dir !== directionFilter) return false;
       if (search && !e.message.toLowerCase().includes(search.toLowerCase()) && !e.source.toLowerCase().includes(search.toLowerCase())) return false;
       return true;
     });
-  }, [search, sourceFilter, directionFilter]);
+  }, [entries, search, sourceFilter, directionFilter]);
 
-  if (SIGNAL_ENTRIES.length === 0) {
+  const dataSource = dbSignals.length > 0 ? "live" : "seed";
+
+  if (entries.length === 0 && !isLoading) {
     return (
       <EmptyState
         icon={<Hash className="size-6" />}
         title="Aucun signal"
-        description="Les signaux de trading générés par vos stratégies apparaîtront ici en temps réel."
+        description="Les signaux de trading générés par vos stratégies apparaîtront ici. Connectez une clé API et activez des stratégies."
       />
     );
   }
@@ -63,7 +91,7 @@ export function SignalJournal() {
         title="Signal journal"
         right={
           <span className="text-[10px] text-dim">
-            {SIGNAL_ENTRIES.length} signaux · {filtered.length} affiché{filtered.length > 1 ? "s" : ""}
+            {dataSource === "live" ? "données live" : "simulation"} · {entries.length} signaux · {filtered.length} affiché{filtered.length > 1 ? "s" : ""}
           </span>
         }
       />
@@ -85,7 +113,7 @@ export function SignalJournal() {
 
         {/* Direction */}
         <div className="flex gap-1">
-          {(["all", "LONG", "SHORT"] as Direction[]).map((d) => (
+          {(["all", "LONG", "SHORT"] as const).map((d) => (
             <button
               key={d}
               type="button"
@@ -126,19 +154,17 @@ export function SignalJournal() {
 
       {/* Signal timeline */}
       <div className="relative">
-        {/* Vertical line */}
         <div className="absolute left-[15px] top-0 bottom-0 w-px bg-border" />
 
         <div className="space-y-0">
-          {filtered.map((entry, i) => {
-            const dir = parseDirection(entry.message);
+          {filtered.map((entry) => {
+            const dir = (entry.direction ?? parseDirection(entry.message)) as "LONG" | "SHORT" | "all";
             const pair = parsePair(entry.message);
-            const price = parsePrice(entry.message);
+            const price = entry.price?.toFixed(2) ?? parsePrice(entry.message);
             const isLong = dir === "LONG";
 
             return (
-              <div key={`${entry.ts}-${i}`} className="relative flex gap-4 py-3">
-                {/* Dot */}
+              <div key={entry.id} className="relative flex gap-4 py-3">
                 <div
                   className={cn(
                     "relative z-10 mt-1 flex size-[11px] shrink-0 items-center justify-center rounded-full border-2",
@@ -146,7 +172,6 @@ export function SignalJournal() {
                   )}
                 />
 
-                {/* Content */}
                 <div className="min-w-0 flex-1 rounded-md border bg-card px-3.5 py-2.5">
                   <div className="flex flex-wrap items-center gap-2">
                     {dir !== "all" && (
@@ -156,6 +181,11 @@ export function SignalJournal() {
                     )}
                     <span className="font-mono text-[12px] font-bold text-ink">{pair}</span>
                     <span className="text-[11px] text-dim">@ {price}</span>
+                    {entry.confidence !== undefined && entry.confidence > 0 && (
+                      <span className="text-[10px] text-dim/60">
+                        confiance: {(entry.confidence * 100).toFixed(0)}%
+                      </span>
+                    )}
                   </div>
                   <p className="mt-1.5 font-mono text-[11px] leading-relaxed text-dim">
                     {entry.message}
@@ -171,7 +201,7 @@ export function SignalJournal() {
 
           {filtered.length === 0 && (
             <div className="py-12 text-center text-[12px] text-dim">
-              Aucun signal ne correspond aux filtres.
+              {isLoading ? "Chargement..." : "Aucun signal ne correspond aux filtres."}
             </div>
           )}
         </div>

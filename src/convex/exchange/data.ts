@@ -359,9 +359,272 @@ export const insertKline = mutation({
   },
 });
 
+export const insertOrder = mutation({
+  args: {
+    userId: v.id("users"),
+    provider: v.union(v.literal("binance"), v.literal("okx")),
+    orderId: v.string(),
+    symbol: v.string(),
+    side: v.union(v.literal("BUY"), v.literal("SELL")),
+    type: v.string(),
+    price: v.number(),
+    qty: v.number(),
+    status: v.string(),
+    strategyId: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    await ctx.db.insert("accountOrders", { ...args, timestamp: Date.now() });
+  },
+});
+
 export const markKeyActive = mutation({
   args: { keyId: v.id("exchangeKeys") },
   handler: async (ctx, args) => {
     await ctx.db.patch(args.keyId, { isActive: true });
+  },
+});
+
+// ---- Strategy Management ----
+
+export const upsertStrategy = mutation({
+  args: {
+    userId: v.id("users"),
+    name: v.string(),
+    type: v.union(v.literal("momentum"), v.literal("trend-following"), v.literal("breakout"), v.literal("ema-atr")),
+    provider: v.union(v.literal("binance"), v.literal("okx")),
+    pair: v.string(),
+    timeframe: v.string(),
+    status: v.union(v.literal("running"), v.literal("paused"), v.literal("stopped"), v.literal("paper")),
+    mode: v.union(v.literal("paper"), v.literal("live")),
+    capital: v.number(),
+    leverage: v.number(),
+    params: v.array(v.object({ key: v.string(), value: v.string() })),
+  },
+  handler: async (ctx, args) => {
+    const now = Date.now();
+    const existing = await ctx.db
+      .query("strategies")
+      .withIndex("by_user", (q) => q.eq("userId", args.userId))
+      .filter((q) => q.eq(q.field("name"), args.name))
+      .first();
+
+    if (existing) {
+      await ctx.db.patch(existing._id, { ...args, updatedAt: now });
+      return existing._id;
+    }
+    return await ctx.db.insert("strategies", {
+      ...args,
+      pnl24h: 0,
+      pnl30d: 0,
+      winRate: 0,
+      sharpe: 0,
+      maxDrawdown: 0,
+      trades30d: 0,
+      createdAt: now,
+      updatedAt: now,
+    });
+  },
+});
+
+export const updateStrategyStatus = mutation({
+  args: {
+    strategyId: v.id("strategies"),
+    status: v.union(v.literal("running"), v.literal("paused"), v.literal("stopped"), v.literal("paper")),
+  },
+  handler: async (ctx, args) => {
+    await ctx.db.patch(args.strategyId, { status: args.status, updatedAt: Date.now() });
+  },
+});
+
+export const updateStrategyStats = mutation({
+  args: {
+    strategyId: v.id("strategies"),
+    pnl24h: v.number(),
+    pnl30d: v.number(),
+    winRate: v.number(),
+    sharpe: v.number(),
+    maxDrawdown: v.number(),
+    trades30d: v.number(),
+  },
+  handler: async (ctx, args) => {
+    await ctx.db.patch(args.strategyId, { ...args, updatedAt: Date.now() });
+  },
+});
+
+export const deleteStrategy = mutation({
+  args: { strategyId: v.id("strategies") },
+  handler: async (ctx, args) => {
+    await ctx.db.delete(args.strategyId);
+  },
+});
+
+export const getUserStrategies = query({
+  args: { userId: v.id("users") },
+  handler: async (ctx, args) => {
+    return await ctx.db
+      .query("strategies")
+      .withIndex("by_user", (q) => q.eq("userId", args.userId))
+      .collect();
+  },
+});
+
+// ---- Signals ----
+
+export const insertSignal = mutation({
+  args: {
+    userId: v.id("users"),
+    strategyId: v.string(),
+    direction: v.union(v.literal("LONG"), v.literal("SHORT"), v.literal("NONE")),
+    price: v.number(),
+    confidence: v.number(),
+    reason: v.string(),
+    metadata: v.any(),
+  },
+  handler: async (ctx, args) => {
+    await ctx.db.insert("signals", { ...args, timestamp: Date.now() });
+  },
+});
+
+export const getUserSignals = query({
+  args: { userId: v.id("users"), limit: v.optional(v.number()) },
+  handler: async (ctx, args) => {
+    const limit = args.limit ?? 50;
+    return await ctx.db
+      .query("signals")
+      .withIndex("by_user_time", (q) => q.eq("userId", args.userId))
+      .order("desc")
+      .take(limit);
+  },
+});
+
+// ---- Execution Logs ----
+
+export const insertLogEntry = mutation({
+  args: {
+    userId: v.id("users"),
+    level: v.union(v.literal("INFO"), v.literal("SIGNAL"), v.literal("ORDER"), v.literal("RISK"), v.literal("ERROR")),
+    source: v.string(),
+    message: v.string(),
+  },
+  handler: async (ctx, args) => {
+    await ctx.db.insert("executionLogs", { ...args, timestamp: Date.now() });
+  },
+});
+
+export const getUserLogs = query({
+  args: { userId: v.id("users"), level: v.optional(v.string()), limit: v.optional(v.number()) },
+  handler: async (ctx, args) => {
+    const limit = args.limit ?? 100;
+    let q = ctx.db.query("executionLogs").withIndex("by_user_time", (q) => q.eq("userId", args.userId)).order("desc");
+    const results = await q.take(limit);
+    if (args.level) {
+      return results.filter((r) => r.level === args.level);
+    }
+    return results;
+  },
+});
+
+// ---- Notifications ----
+
+export const insertNotification = mutation({
+  args: {
+    userId: v.id("users"),
+    severity: v.union(v.literal("critical"), v.literal("warning"), v.literal("info")),
+    category: v.union(v.literal("risk"), v.literal("execution"), v.literal("system"), v.literal("performance")),
+    title: v.string(),
+    message: v.string(),
+    source: v.string(),
+  },
+  handler: async (ctx, args) => {
+    await ctx.db.insert("notifications", { ...args, read: false, timestamp: Date.now() });
+  },
+});
+
+export const getUserNotifications = query({
+  args: { userId: v.id("users"), limit: v.optional(v.number()) },
+  handler: async (ctx, args) => {
+    const limit = args.limit ?? 50;
+    return await ctx.db
+      .query("notifications")
+      .withIndex("by_user_time", (q) => q.eq("userId", args.userId))
+      .order("desc")
+      .take(limit);
+  },
+});
+
+export const markNotificationRead = mutation({
+  args: { notificationId: v.id("notifications") },
+  handler: async (ctx, args) => {
+    await ctx.db.patch(args.notificationId, { read: true });
+  },
+});
+
+// ---- Risk Rules ----
+
+export const insertRiskRule = mutation({
+  args: {
+    userId: v.id("users"),
+    name: v.string(),
+    value: v.string(),
+    active: v.boolean(),
+    kind: v.union(v.literal("kill-switch"), v.literal("limit"), v.literal("guard")),
+  },
+  handler: async (ctx, args) => {
+    await ctx.db.insert("riskRules", { ...args, createdAt: Date.now() });
+  },
+});
+
+export const updateRiskRuleActive = mutation({
+  args: { ruleId: v.id("riskRules"), active: v.boolean() },
+  handler: async (ctx, args) => {
+    await ctx.db.patch(args.ruleId, { active: args.active });
+  },
+});
+
+export const getUserRiskRules = query({
+  args: { userId: v.id("users") },
+  handler: async (ctx, args) => {
+    return await ctx.db
+      .query("riskRules")
+      .withIndex("by_user", (q) => q.eq("userId", args.userId))
+      .collect();
+  },
+});
+
+// ---- Backtest Results ----
+
+export const insertBacktestResult = mutation({
+  args: {
+    userId: v.id("users"),
+    strategyId: v.string(),
+    name: v.string(),
+    type: v.string(),
+    pair: v.string(),
+    period: v.string(),
+    returnPct: v.number(),
+    sharpe: v.number(),
+    sortino: v.number(),
+    calmar: v.number(),
+    maxDD: v.number(),
+    winRate: v.number(),
+    trades: v.number(),
+    profitFactor: v.number(),
+    avgWinLoss: v.number(),
+    maxConsecLosses: v.number(),
+    timeInMarket: v.number(),
+    oobReturnPct: v.number(),
+  },
+  handler: async (ctx, args) => {
+    return await ctx.db.insert("backtestResults", { ...args, createdAt: Date.now() });
+  },
+});
+
+export const getUserBacktests = query({
+  args: { userId: v.id("users") },
+  handler: async (ctx, args) => {
+    return await ctx.db
+      .query("backtestResults")
+      .withIndex("by_user", (q) => q.eq("userId", args.userId))
+      .collect();
   },
 });
