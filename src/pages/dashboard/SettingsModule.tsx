@@ -124,6 +124,8 @@ export function SettingsModule() {
         permissions: env === "testnet" ? ["Lecture"] : ["Lecture", "Exécution"],
         status: "connected",
         pingMs: Math.round(60 + Math.random() * 180),
+        endpoint: env === "testnet" ? "wss://wspap.okx.com:8443" : provider === "okx" ? "wss://ws.okx.com:8443" : "wss://fstream.binance.com",
+        uptimePct: 99.9,
       },
     ]);
     setLabel("");

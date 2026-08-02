@@ -422,12 +422,14 @@ export interface Connector {
   permissions: string[];
   status: "connected" | "degraded" | "disconnected";
   pingMs: number;
+  endpoint: string;
+  uptimePct: number;
 }
 
 export const CONNECTORS: Connector[] = [
-  { id: "conn-okx", provider: "okx", label: "Compte principal OKX", env: "production", keyMasked: "8f3a…c21d", permissions: ["Lecture", "Exécution"], status: "connected", pingMs: 84 },
-  { id: "conn-bin", provider: "binance", label: "Compte futures Binance", env: "production", keyMasked: "b91e…77aa", permissions: ["Lecture", "Exécution"], status: "connected", pingMs: 121 },
-  { id: "conn-okx-test", provider: "okx", label: "Sandbox testnet OKX", env: "testnet", keyMasked: "t-4a2c…0f9", permissions: ["Lecture"], status: "degraded", pingMs: 340 },
+  { id: "conn-okx", provider: "okx", label: "Compte principal OKX", env: "production", keyMasked: "8f3a…c21d", permissions: ["Lecture", "Exécution"], status: "connected", pingMs: 84, endpoint: "wss://ws.okx.com:8443", uptimePct: 99.97 },
+  { id: "conn-bin", provider: "binance", label: "Compte futures Binance", env: "production", keyMasked: "b91e…77aa", permissions: ["Lecture", "Exécution"], status: "connected", pingMs: 121, endpoint: "wss://fstream.binance.com", uptimePct: 99.94 },
+  { id: "conn-okx-test", provider: "okx", label: "Sandbox testnet OKX", env: "testnet", keyMasked: "t-4a2c…0f9", permissions: ["Lecture"], status: "degraded", pingMs: 340, endpoint: "wss://wspap.okx.com:8443", uptimePct: 97.2 },
 ];
 
 /* ---------- Series ---------- */
@@ -470,6 +472,82 @@ export const HERO_SERIES = (() => {
   }
   return pts;
 })();
+
+/* ---------- Notifications / Alerts ---------- */
+
+export type AlertSeverity = "critical" | "warning" | "info";
+export type AlertCategory = "risk" | "execution" | "system" | "performance";
+
+export interface Notification {
+  id: string;
+  ts: string;
+  severity: AlertSeverity;
+  category: AlertCategory;
+  title: string;
+  message: string;
+  source: string;
+  read: boolean;
+}
+
+export const NOTIFICATIONS: Notification[] = [
+  { id: "n-1", ts: "2026-08-02 09:14:35", severity: "info", category: "execution", title: "Position ouverte", message: "LONG ETH/USDT @ 3,398.20 — strategy momentum-ethusdt-1h", source: "okx-gw", read: false },
+  { id: "n-2", ts: "2026-08-02 08:12:04", severity: "warning", category: "risk", title: "SL/TP non armés", message: "Position BTC pos-88340 sans stop de protection", source: "risk-engine", read: false },
+  { id: "n-3", ts: "2026-08-02 02:19:14", severity: "critical", category: "execution", title: "Ordre rejeté", message: "OKX-9f1fce — marge insuffisante (code 51008)", source: "okx-gw", read: true },
+  { id: "n-4", ts: "2026-08-02 02:19:15", severity: "warning", category: "risk", title: "Marge élevée", message: "Marge OKX à 68 % de la limite configurée", source: "risk-engine", read: true },
+  { id: "n-5", ts: "2026-08-01 22:40:18", severity: "info", category: "execution", title: "STOP armé", message: "Protection activée — OKX-9f1e77 @ 3,360 sur ETH", source: "okx-gw", read: true },
+  { id: "n-6", ts: "2026-08-01 18:00:00", severity: "info", category: "performance", title: "PnL quotidien", message: "Clôture du 2026-08-01 : +312.40 USDT (+0.31 %)", source: "system", read: true },
+  { id: "n-7", ts: "2026-08-01 08:00:00", severity: "warning", category: "system", title: "Fenêtre de trading", message: "Ouverture de la session 07:00 UTC — 4 stratégies actives", source: "scheduler", read: true },
+  { id: "n-8", ts: "2026-07-31 21:00:00", severity: "info", category: "system", title: "Fermeture session", message: "Clôture trading 21:00 UTC — positions closes: 0, ordes en attente: 2", source: "scheduler", read: true },
+];
+
+/* ---------- Portfolio Allocation ---------- */
+
+export interface Allocation {
+  strategyId: string;
+  strategyName: string;
+  pair: string;
+  provider: Provider;
+  capital: number;
+  pnlPct: number;
+  riskScore: number; // 1-10
+}
+
+export function getPortfolioAllocations(): Allocation[] {
+  return STRATEGIES.filter((s) => s.status !== "stopped" && s.status !== "paper").map((s) => ({
+    strategyId: s.id,
+    strategyName: s.name,
+    pair: s.pair,
+    provider: s.provider,
+    capital: s.capital,
+    pnlPct: (s.pnl30d / s.capital) * 100,
+    riskScore: Math.round(s.maxDrawdown * 1.2),
+  }));
+}
+
+/* ---------- Performance Metrics ---------- */
+
+export interface PerformanceMetric {
+  label: string;
+  value: number;
+  unit: string;
+  good: boolean;
+}
+
+export function getPerformanceMetrics(): PerformanceMetric[] {
+  const kpis = lastKpis();
+  return [
+    { label: "Sharpe ratio", value: 1.54, unit: "", good: true },
+    { label: "Sortino ratio", value: 2.12, unit: "", good: true },
+    { label: "Calmar ratio", value: 1.87, unit: "", good: true },
+    { label: "Max drawdown", value: kpis.maxDrawdown, unit: "%", good: kpis.maxDrawdown > -10 },
+    { label: "Win rate", value: 54.8, unit: "%", good: true },
+    { label: "Profit factor", value: 1.62, unit: "", good: true },
+    { label: "Avg win / loss", value: 2.14, unit: "×", good: true },
+    { label: "Max consecutive losses", value: 4, unit: "", good: true },
+    { label: "Time in market", value: 67.3, unit: "%", good: true },
+    { label: "Fees paid", value: 892, unit: "USDT", good: false },
+  ];
+}
 
 /* ---------- KPI (computed from series) ---------- */
 

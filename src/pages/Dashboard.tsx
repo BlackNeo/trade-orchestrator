@@ -4,36 +4,74 @@ import { cn } from "@/lib/utils";
 import { CONNECTORS } from "@/lib/trading-data";
 import {
   BarChart3,
+  Bell,
   Gauge,
+  Hash,
   Layers,
   LogOut,
+  PieChart,
+  Plug,
   Receipt,
   ScrollText,
   Settings,
   Shield,
+  TestTube2,
   Workflow,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router";
 import { Analytics } from "./dashboard/Analytics";
+import { Backtests } from "./dashboard/Backtests";
 import { Logs } from "./dashboard/Logs";
+import { Notifications } from "./dashboard/Notifications";
 import { Orders } from "./dashboard/Orders";
 import { Overview } from "./dashboard/Overview";
+import { Portfolio } from "./dashboard/Portfolio";
 import { Positions } from "./dashboard/Positions";
+import { Providers } from "./dashboard/Providers";
 import { Risk } from "./dashboard/Risk";
 import { SettingsModule } from "./dashboard/SettingsModule";
+import { SignalJournal } from "./dashboard/SignalJournal";
 import { Strategies } from "./dashboard/Strategies";
 
-const NAV = [
-  { path: "", label: "Vue d'ensemble", icon: Gauge },
-  { path: "strategies", label: "Stratégies", icon: Workflow },
-  { path: "positions", label: "Positions", icon: Layers },
-  { path: "orders", label: "Ordres", icon: Receipt },
-  { path: "risk", label: "Risk cockpit", icon: Shield },
-  { path: "analytics", label: "Analytics", icon: BarChart3 },
-  { path: "logs", label: "Journal", icon: ScrollText },
-  { path: "settings", label: "Paramètres", icon: Settings },
-] as const;
+/* ---- Navigation data ---- */
+const NAV_GROUPS = [
+  {
+    title: "PRINCIPAL",
+    items: [
+      { path: "", label: "Vue d'ensemble", icon: Gauge },
+      { path: "providers", label: "Providers", icon: Plug },
+      { path: "strategies", label: "Stratégies", icon: Workflow },
+      { path: "positions", label: "Positions", icon: Layers },
+      { path: "orders", label: "Ordres", icon: Receipt },
+      { path: "portfolio", label: "Portefeuille", icon: PieChart },
+    ],
+  },
+  {
+    title: "ANALYSE",
+    items: [
+      { path: "backtests", label: "Backtests", icon: TestTube2 },
+      { path: "analytics", label: "Analytics", icon: BarChart3 },
+    ],
+  },
+  {
+    title: "MONITORING",
+    items: [
+      { path: "risk", label: "Risk management", icon: Shield },
+      { path: "signals", label: "Signal journal", icon: Hash },
+      { path: "logs", label: "Execution logs", icon: ScrollText },
+      { path: "notifications", label: "Notifications", icon: Bell },
+    ],
+  },
+  {
+    title: "SYSTÈME",
+    items: [
+      { path: "settings", label: "Paramètres", icon: Settings },
+    ],
+  },
+];
+
+const ALL_NAV = NAV_GROUPS.flatMap((g) => g.items);
 
 function useSection(): string {
   const location = useLocation();
@@ -94,22 +132,32 @@ export default function Dashboard() {
   };
 
   const connectors = CONNECTORS.filter((c) => c.status === "connected");
-  const active = NAV.find((n) => n.path === section) ?? NAV[0];
+  const active = ALL_NAV.find((n: { path: string; label: string }) => n.path === section) ?? ALL_NAV[0];
 
   const module = (() => {
     switch (section) {
+      case "providers":
+        return <Providers />;
       case "strategies":
         return <Strategies />;
       case "positions":
         return <Positions />;
       case "orders":
         return <Orders />;
-      case "risk":
-        return <Risk />;
+      case "portfolio":
+        return <Portfolio />;
+      case "backtests":
+        return <Backtests />;
       case "analytics":
         return <Analytics />;
+      case "risk":
+        return <Risk />;
+      case "signals":
+        return <SignalJournal />;
       case "logs":
         return <Logs />;
+      case "notifications":
+        return <Notifications />;
       case "settings":
         return <SettingsModule />;
       default:
@@ -117,7 +165,7 @@ export default function Dashboard() {
     }
   })();
 
-  if (section !== "" && !NAV.some((n) => n.path === section)) {
+  if (section !== "" && !ALL_NAV.some((n) => n.path === section)) {
     return <Navigate to="/dashboard" replace />;
   }
 
@@ -129,59 +177,62 @@ export default function Dashboard() {
           <Logo />
         </div>
         <nav className="flex-1 overflow-y-auto py-3">
-          <p className="px-4 pb-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-dim">
-            Console
-          </p>
-          <ul className="space-y-0.5 px-2">
-            {NAV.map((item) => {
-              const isActive =
-                item.path === section ||
-                (item.path === "" && section === "");
-              const Icon = item.icon;
-              return (
-                <li key={item.path || "overview"}>
-                  <Link
-                    to={item.path ? `/dashboard/${item.path}` : "/dashboard"}
-                    className={cn(
-                      "group flex items-center gap-2.5 rounded-md border border-transparent px-2.5 py-[7px] text-[12.5px] font-medium transition-colors",
-                      isActive
-                        ? "border-ok/25 bg-accent text-ink"
-                        : "text-dim hover:bg-muted hover:text-ink",
-                    )}
-                  >
-                    <Icon
-                      className={cn(
-                        "size-4",
-                        isActive ? "text-ok" : "text-dim group-hover:text-ink",
-                      )}
-                    />
-                    {item.label}
-                    {item.path === "" && section === "" && (
-                      <span className="ml-auto size-1 rounded-full bg-ok" />
-                    )}
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
+          {NAV_GROUPS.map((group: { title: string; items: { path: string; label: string; icon: typeof Gauge }[] }) => (
+            <div key={group.title} className="mb-3">
+              <p className="px-4 pb-1.5 pt-2 text-[9.5px] font-semibold uppercase tracking-[0.18em] text-dim">
+                {group.title}
+              </p>
+              <ul className="space-y-0.5 px-2">
+                {group.items.map((item: { path: string; label: string; icon: typeof Gauge }) => {
+                  const isActive =
+                    item.path === section ||
+                    (item.path === "" && section === "");
+                  const Icon = item.icon;
+                  return (
+                    <li key={item.path || "overview"}>
+                      <Link
+                        to={item.path ? `/dashboard/${item.path}` : "/dashboard"}
+                        className={cn(
+                          "group flex items-center gap-2.5 rounded-md border border-transparent px-2.5 py-[7px] text-[12.5px] font-medium transition-colors",
+                          isActive
+                            ? "border-ok/25 bg-accent text-ink"
+                            : "text-dim hover:bg-muted hover:text-ink",
+                        )}
+                      >
+                        <Icon
+                          className={cn(
+                            "size-4",
+                            isActive ? "text-ok" : "text-dim group-hover:text-ink",
+                          )}
+                        />
+                        {item.label}
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ))}
 
-          <p className="px-4 pb-2 pt-6 text-[10px] font-semibold uppercase tracking-[0.16em] text-dim">
-            Connecteurs
-          </p>
-          <div className="space-y-1.5 px-4">
-            {connectors.map((c) => (
-              <div
-                key={c.id}
-                className="flex items-center justify-between rounded-md border px-2.5 py-1.5 text-[11px]"
-              >
-                <span className="font-semibold uppercase text-ink">
-                  {c.provider === "okx" ? "OKX" : "Binance"}
-                </span>
-                <Pill tone="ok" pulse>
-                  {c.pingMs} ms
-                </Pill>
-              </div>
-            ))}
+          <div className="mt-2 border-t pt-3">
+            <p className="px-4 pb-1.5 text-[9.5px] font-semibold uppercase tracking-[0.18em] text-dim">
+              Connecteurs
+            </p>
+            <div className="space-y-1.5 px-4">
+              {connectors.map((c) => (
+                <div
+                  key={c.id}
+                  className="flex items-center justify-between rounded-md border px-2.5 py-1.5 text-[11px]"
+                >
+                  <span className="font-semibold uppercase text-ink">
+                    {c.provider === "okx" ? "OKX" : "Binance"}
+                  </span>
+                  <Pill tone="ok" pulse>
+                    {c.pingMs} ms
+                  </Pill>
+                </div>
+              ))}
+            </div>
           </div>
         </nav>
 
@@ -230,8 +281,7 @@ export default function Dashboard() {
           </div>
 
           {/* Mobile nav */}
-          <nav className="flex flex-1 items-center gap-1 overflow-x-auto md:hidden">
-            {NAV.map((item) => {
+          <nav className="flex flex-1 items-center gap-1 overflow-x-auto md:hidden">              {ALL_NAV.map((item: { path: string; label: string; icon: typeof Gauge }) => {
               const isActive = item.path === section;
               const Icon = item.icon;
               return (
@@ -245,9 +295,7 @@ export default function Dashboard() {
                       : "border-transparent text-dim",
                   )}
                 >
-                  <Icon
-                    className={cn("size-3.5", isActive && "text-ok")}
-                  />
+                  <Icon className={cn("size-3.5", isActive && "text-ok")} />
                   {item.label}
                 </Link>
               );
