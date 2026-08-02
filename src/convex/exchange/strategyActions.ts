@@ -41,6 +41,27 @@ import {
   type ExecutionTrace,
   type LogCategory,
 } from "../strategy/events";
+import { computeMarketState, selectConfiguration } from "../strategy/selector";
+
+// ---- Helper: durée d'une barre de timeframe (ms) ----
+
+function timeframeMs(tf: string): number {
+  const m = /^(\d+)(m|h|d|w)$/.exec(tf ?? "1h");
+  if (!m) return 3600_000;
+  const n = parseInt(m[1], 10);
+  switch (m[2]) {
+    case "m":
+      return n * 60_000;
+    case "h":
+      return n * 3600_000;
+    case "d":
+      return n * 86_400_000;
+    case "w":
+      return n * 604_800_000;
+    default:
+      return 3600_000;
+  }
+}
 
 // ---- Helper: fetch klines for a strategy ----
 
@@ -170,6 +191,37 @@ export const evaluateStrategy = action({
   },
 });
 
+// ---- Action: analyse du régime + cadence Swift Custom recommandée ----
+
+export const selectStrategyConfig = action({
+  args: {
+    provider: v.string(),
+    pair: v.string(),
+    timeframe: v.string(),
+    winRate20: v.optional(v.number()),
+    drawdownPct: v.optional(v.number()),
+  },
+  handler: async (_, args) => {
+    const symbol = args.pair.replace("/", "");
+    const klines = await fetchStrategyKlines(
+      args.provider,
+      symbol,
+      args.timeframe,
+      200,
+    );
+    const state = computeMarketState(klines);
+    const selection = selectConfiguration(state, {
+      winRate20: args.winRate20,
+      drawdownPct: args.drawdownPct,
+    });
+    return {
+      state,
+      selection,
+      klineCount: klines.length,
+    };
+  },
+});
+
 // ---- Action: full E2E pipeline — signal → risk → order → position → audit ----
 
 export const runStrategyPipeline = action({
@@ -186,6 +238,8 @@ export const runStrategyPipeline = action({
     leverage: v.number(),
     mode: v.union(v.literal("paper"), v.literal("live")),
     paperOnly: v.optional(v.boolean()), // force paper même si mode=live
+    winRate: v.optional(v.number()), // perf récente (override du sélecteur)
+    maxDrawdownPct: v.optional(v.number()), // drawdown actuel (override du sélecteur)
   },
   handler: async (ctx, args) => {
     const startTime = now();
@@ -230,12 +284,72 @@ export const runStrategyPipeline = action({
       return { success: false, error: e.message, steps: traceSteps };
     }
 
-    // 2. Generate signal
-    const signal = generateSignal(
+    // 2. (swift-custom) Résolution de la cadence — preset manuel ou sélecteur auto
+    let effectiveParams = args.params;
+    let selectorBlocked = false;
+    let selectorNote: string | null = null;
+    if (args.strategyType === "swift-custom") {
+      const userRecord = paramsToRecord(args.params);
+      if (userRecord.variant === "auto") {
+        const state = computeMarketState(klines);
+        const selection = selectConfiguration(state, {
+          winRate20: args.winRate,
+          drawdownPct: args.maxDrawdownPct,
+        });
+        if (selection.variant === "none") {
+          selectorBlocked = true;
+          selectorNote = `régime ${selection.regime} — ${selection.reasons.join(" · ")}`;
+          traceSteps.push(
+            step("selector", "skipped", selectorNote, undefined, { state, selection }),
+          );
+        } else {
+          const presetEntries = Object.entries(selection.params ?? {}).map(([key, value]) => ({
+            key,
+            value,
+          }));
+          const userEntries = args.params.filter((p) => p.key !== "variant");
+          effectiveParams = [
+            ...presetEntries,
+            ...userEntries,
+            { key: "variant", value: selection.variant },
+          ];
+          selectorNote = `régime ${selection.regime} → cadence ${selection.variant} · ${selection.reasons.join(" · ")}`;
+          traceSteps.push(
+            step("selector", "ok", selectorNote, undefined, { state, selection }),
+          );
+        }
+      }
+    }
+
+    // 3. Generate signal
+    let signal = generateSignal(
       args.strategyType as StrategyType,
       klines,
-      paramsToRecord(args.params),
+      paramsToRecord(effectiveParams),
     );
+
+    // 3b. Cadence interdite par le sélecteur → signal forcé NONE
+    if (selectorBlocked) {
+      signal = { ...signal, direction: "NONE", confidence: 0, reason: selectorNote ?? "Aucune cadence autorisée" };
+    }
+
+    // 3c. Throttle cooldown (barres sans ré-entrée après le dernier signal)
+    const cooldownBars =
+      parseInt(paramsToRecord(effectiveParams).cooldown_bars ?? "0", 10) || 0;
+    if (cooldownBars > 0) {
+      const lastSig: any = await ctx.runQuery(
+        "exchange/data:getLastStrategySignal" as any,
+        { userId: args.userId, strategyId: args.strategyId },
+      );
+      if (lastSig && now() - lastSig.timestamp < cooldownBars * timeframeMs(args.timeframe)) {
+        signal = {
+          ...signal,
+          direction: "NONE",
+          confidence: 0,
+          reason: `Cooldown ${cooldownBars} barres — dernier signal ${new Date(lastSig.timestamp).toLocaleTimeString("fr-FR")}`,
+        };
+      }
+    }
     traceSteps.push(
       step(
         "signal",
@@ -294,22 +408,41 @@ export const runStrategyPipeline = action({
     // 6. Size + build order
     const side = signal.direction === "LONG" ? "BUY" : "SELL";
     const stopMult = parseFloat(
-      args.params.find((p) => p.key === "atr_stop" || p.key === "stop")?.value ?? "2",
+      args.params.find((p) => p.key === "atr_stop" || p.key === "stop" || p.key === "stop_atr")?.value ?? "2",
+    );
+    const tpMult = parseFloat(
+      args.params.find((p) => p.key === "take_profit" || p.key === "take_profit_atr")?.value ?? "0",
+    );
+    const trailingMult = parseFloat(
+      args.params.find((p) => p.key === "trailing_stop" || p.key === "trail_distance_atr")?.value ?? "0",
     );
     const atrPct = signal.metadata.atrPct ?? 2;
+    const stopPrice =
+      signal.direction === "LONG"
+        ? signal.price * (1 - (stopMult * atrPct) / 100)
+        : signal.price * (1 + (stopMult * atrPct) / 100);
+    const tpPrice =
+      tpMult > 0
+        ? signal.direction === "LONG"
+          ? signal.price * (1 + (tpMult * atrPct) / 100)
+          : signal.price * (1 - (tpMult * atrPct) / 100)
+        : undefined;
+    const trailPrice =
+      trailingMult > 0
+        ? signal.direction === "LONG"
+          ? signal.price * (1 - (trailingMult * atrPct) / 100)
+          : signal.price * (1 + (trailingMult * atrPct) / 100)
+        : undefined;
 
     const order: ExecOrder = {
       strategyId: args.strategyId,
       symbol: args.pair,
       side,
       type: "MARKET",
-      size: calculatePositionSize(
-        portfolio.totalEquity,
-        2.5,
-        signal.price,
-        signal.price * (1 - (stopMult * atrPct) / 100),
-      ),
+      size: calculatePositionSize(portfolio.totalEquity, 2.5, signal.price, stopPrice),
       price: signal.price,
+      stopPrice,
+      takeProfitPrice: tpPrice,
       leverage: args.leverage,
     };
 
@@ -490,8 +623,9 @@ export const runStrategyPipeline = action({
         liquidationPrice: side === "BUY"
           ? result.fillPrice * (1 - 1 / args.leverage * 0.9)
           : result.fillPrice * (1 + 1 / args.leverage * 0.9),
-        stopLoss: signal.metadata.stopLoss,
-        takeProfit: signal.metadata.takeProfit,
+        stopLoss: stopPrice,
+        takeProfit: tpPrice,
+        trailingStop: trailPrice,
         status: "open",
         openedAt: now(),
       });
@@ -636,6 +770,8 @@ export const runActiveStrategiesCycle = action({
           leverage: strat.leverage,
           mode: strat.mode ?? "paper",
           paperOnly: args.paperOnly ?? true,
+          winRate: strat.winRate,
+          maxDrawdownPct: strat.maxDrawdown,
         });
         results.push({ strategyId: strat._id, name: strat.name, ...res });
       } catch (e: any) {

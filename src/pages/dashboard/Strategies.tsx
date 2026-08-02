@@ -22,6 +22,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { validateStrategyParams } from "@/convex/strategy/params";
+import { SWIFT_PRESETS } from "@/convex/strategy/schema";
 import { useMarketTickers, useSyncExchangeData } from "@/hooks/use-exchange";
 import { useStrategies, useStrategyExecution, useStrategyVersions } from "@/hooks/use-business";
 import {
@@ -38,7 +39,7 @@ import {
   type StrategyType,
 } from "@/lib/trading-data";
 import { cn } from "@/lib/utils";
-import { Pause, Play, Plus, RefreshCw, Settings2, ShieldAlert, Copy, GitBranch, PlayCircle, Loader2 } from "lucide-react";
+import { Pause, Play, Plus, RefreshCw, Settings2, ShieldAlert, Copy, GitBranch, PlayCircle, Loader2, Activity } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -86,6 +87,14 @@ function NewStrategyDialog({ onAdd }: { onAdd: (o: CreateOpts) => Promise<unknow
   };
 
   const setParam = (key: string, value: string) => {
+    // Swift Custom : changer la cadence recharge le preset complet de la variante
+    if (key === "variant" && type === "swift-custom" && value !== "auto") {
+      const preset = (SWIFT_PRESETS as Record<string, Record<string, string>>)[value];
+      if (preset) {
+        setParams(Object.entries(preset).map(([k, v]) => ({ key: k, value: v })));
+        return;
+      }
+    }
     setParams((prev) => prev.map((p) => (p.key === key ? { ...p, value } : p)));
   };
 
@@ -261,6 +270,14 @@ function EditParamsDialog({
   }, [open, strategy.params]);
 
   const setParam = (key: string, value: string) => {
+    // Swift Custom : changer la cadence recharge le preset complet de la variante
+    if (key === "variant" && strategy.type === "swift-custom" && value !== "auto") {
+      const preset = (SWIFT_PRESETS as Record<string, Record<string, string>>)[value];
+      if (preset) {
+        setParams(Object.entries(preset).map(([k, v]) => ({ key: k, value: v })));
+        return;
+      }
+    }
     setParams((prev) => prev.map((p) => (p.key === key ? { ...p, value } : p)));
   };
 
@@ -438,6 +455,75 @@ function RiskRules({ strategy }: { strategy: any }) {
   );
 }
 
+/** Analyse du régime de marché + cadence Swift Custom recommandée (sélecteur auto). */
+function SwiftSelectorPanel({ strategy }: { strategy: any }) {
+  const { selectConfig } = useStrategyExecution();
+  const [result, setResult] = useState<{ regime: string; variant: string; reasons: string[] } | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  const analyze = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res: any = await selectConfig({
+        provider: strategy.provider,
+        pair: strategy.pair,
+        timeframe: strategy.timeframe,
+        winRate20: strategy.winRate,
+        drawdownPct: strategy.maxDrawdown,
+      });
+      setResult({
+        regime: res?.selection?.regime ?? "—",
+        variant: res?.selection?.variant ?? "—",
+        reasons: res?.selection?.reasons ?? [],
+      });
+    } catch {
+      setResult(null);
+    } finally {
+      setLoading(false);
+    }
+  }, [selectConfig, strategy.provider, strategy.pair, strategy.timeframe, strategy.winRate, strategy.maxDrawdown]);
+
+  useEffect(() => {
+    analyze();
+  }, [analyze]);
+
+  return (
+    <TermWindow title="swift://selecteur-regime" accent="amber" right={<Activity className="size-3.5 text-dim" />}>
+      <div className="space-y-2 px-3.5 py-3">
+        <div className="flex items-center justify-between">
+          <span className="text-[11px] text-dim">régime détecté</span>
+          {loading ? (
+            <Loader2 className="size-3.5 animate-spin text-warn" />
+          ) : (
+            <span className="rounded border border-warn/30 bg-warn/5 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-warn">
+              {result?.regime ?? "—"}
+            </span>
+          )}
+        </div>
+        <div className="flex items-center justify-between">
+          <span className="text-[11px] text-dim">cadence recommandée</span>
+          <span className="text-[12px] font-semibold text-ink">
+            {result?.variant === "none" ? "aucun trade" : result?.variant ?? "—"}
+          </span>
+        </div>
+        {result && result.reasons.length > 0 && (
+          <ul className="space-y-1 border-t border-border/60 pt-2">
+            {result.reasons.map((r, i) => (
+              <li key={i} className="text-[10px] leading-relaxed text-dim">
+                ▸ {r}
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="border-t border-border/60 pt-2 text-[10px] text-dim">
+          Cadence effective au prochain cycle : variante « auto » → le sélecteur choisit ; sinon preset
+          figé dans les paramètres.
+        </p>
+      </div>
+    </TermWindow>
+  );
+}
+
 export function Strategies() {
   const { strategies, isLoading, add, toggleStatus, updateParams, duplicate, autoDisable, remove } = useStrategies();
   const { tickers, isLoading: tickersLoading } = useMarketTickers();
@@ -526,6 +612,8 @@ export function Strategies() {
         leverage: strategy.leverage ?? 3,
         mode: "paper",
         paperOnly: true,
+        winRate: strategy.winRate,
+        maxDrawdownPct: strategy.maxDrawdown,
       });
       setLastTrace(res?.trace ?? null);
       if (res?.executed) {
@@ -681,6 +769,8 @@ export function Strategies() {
                 Le pipeline exécute la version active (v{selected.version ?? 1}).
               </div>
             </TermWindow>
+
+            {selected.type === "swift-custom" && <SwiftSelectorPanel strategy={selected} />}
 
             <TermWindow title="versions://historique" accent="green">
               {versions.length === 0 ? (

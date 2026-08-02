@@ -5,8 +5,92 @@
    breakout, ema-atr.
    ============================================================ */
 
-export type StrategyType = "momentum" | "trend-following" | "breakout" | "ema-atr";
+export type StrategyType =
+  | "momentum"
+  | "trend-following"
+  | "breakout"
+  | "ema-atr"
+  | "swift-custom";
 export type SignalDirection = "LONG" | "SHORT" | "NONE";
+
+// ---- Swift Custom family ----
+
+export type SwiftVariant = "fast" | "mid" | "prudent";
+export type SwiftVariantOption = "auto" | SwiftVariant;
+
+export const SWIFT_VARIANTS: SwiftVariant[] = ["fast", "mid", "prudent"];
+/** Valeur « auto » = cadence choisie par le sélecteur de régime à chaque cycle. */
+export const SWIFT_VARIANT_OPTIONS: SwiftVariantOption[] = ["auto", ...SWIFT_VARIANTS];
+
+/**
+ * Presets « Swift Custom » — un seul squelette (EMA + momentum + bande ATR),
+ * trois réglages de réactivité. Triplet : stop ×ATR / EMA rapide / EMA lente.
+ * Tous les seuils sont normalisés (×ATR ou %) : robustes d'une paire à l'autre.
+ */
+export const SWIFT_PRESETS: Record<SwiftVariant, Record<string, string>> = {
+  fast: {
+    variant: "fast",
+    ema_fast: "5",
+    ema_slow: "15",
+    min_gap_atr: "0.3",
+    min_momentum_atr: "0.5",
+    vol_floor_pct: "0.4",
+    vol_ceiling_pct: "3.5",
+    stop_atr: "1.0",
+    take_profit_atr: "1.5",
+    trail_activation_atr: "1.5",
+    trail_distance_atr: "1.0",
+    cooldown_bars: "3",
+    adx_min: "0",
+    volume_mult: "0",
+    risk_per_trade_pct: "0.5",
+    max_trades_day: "20",
+    max_leverage: "3",
+  },
+  mid: {
+    variant: "mid",
+    ema_fast: "7",
+    ema_slow: "20",
+    min_gap_atr: "0.4",
+    min_momentum_atr: "0.7",
+    vol_floor_pct: "0.5",
+    vol_ceiling_pct: "4.5",
+    stop_atr: "1.0",
+    take_profit_atr: "2.0",
+    trail_activation_atr: "2.0",
+    trail_distance_atr: "1.2",
+    cooldown_bars: "5",
+    adx_min: "18",
+    volume_mult: "1.2",
+    risk_per_trade_pct: "0.75",
+    max_trades_day: "12",
+    max_leverage: "3",
+  },
+  prudent: {
+    variant: "prudent",
+    ema_fast: "10",
+    ema_slow: "30",
+    min_gap_atr: "0.5",
+    min_momentum_atr: "1.0",
+    vol_floor_pct: "0.6",
+    vol_ceiling_pct: "6.0",
+    stop_atr: "1.0",
+    take_profit_atr: "3.0",
+    trail_activation_atr: "2.5",
+    trail_distance_atr: "1.5",
+    cooldown_bars: "8",
+    adx_min: "22",
+    volume_mult: "1.5",
+    risk_per_trade_pct: "1.0",
+    max_trades_day: "8",
+    max_leverage: "2",
+  },
+};
+
+/** Params d'une cadence sous forme de paires key/value (pour l'UI et la persistance). */
+export function swiftDefaultParams(variant: SwiftVariant): Array<{ key: string; value: string }> {
+  return Object.entries(SWIFT_PRESETS[variant]).map(([key, value]) => ({ key, value }));
+}
 
 export interface Kline {
   openTime: number;
@@ -353,6 +437,118 @@ export function emaAtrSignal(klines: Kline[], params: Record<string, string>): S
   };
 }
 
+// ---- Swift Custom Strategy ----
+
+/**
+ * Squelette commun Swift Custom :
+ *   Tendance  → écart EMA rapide / EMA lente ≥ min_gap_atr × ATR
+ *   Impulsion → prix vs EMA rapide ≥ min_momentum_atr × ATR
+ *   Volatilité→ ATR % dans [vol_floor_pct, vol_ceiling_pct]
+ *   Filtres   → ADX (optionnel) + volume (optionnel)
+ * La cadence (variant) fournit le preset de base ; les params utilisateur
+ * écrasent les clés qu'ils fixent explicitement.
+ */
+export function swiftCustomSignal(klines: Kline[], params: Record<string, string>): SignalResult {
+  const variant = (params.variant as SwiftVariantOption) ?? "mid";
+  const base = SWIFT_PRESETS[variant === "auto" ? "mid" : (variant as SwiftVariant)] ?? SWIFT_PRESETS.mid;
+  const p = { ...base, ...params };
+
+  const closes = klines.map((k) => k.close);
+  const volumes = klines.map((k) => k.volume);
+  const emaFastP = parseInt(p.ema_fast ?? "7", 10);
+  const emaSlowP = parseInt(p.ema_slow ?? "20", 10);
+  const minGapAtr = parseFloat(p.min_gap_atr ?? "0.4");
+  const minMomAtr = parseFloat(p.min_momentum_atr ?? "0.7");
+  const volFloor = parseFloat(p.vol_floor_pct ?? "0.5") / 100;
+  const volCeiling = parseFloat(p.vol_ceiling_pct ?? "4.5") / 100;
+  const adxMin = parseFloat(p.adx_min ?? "0");
+  const volumeMult = parseFloat(p.volume_mult ?? "0");
+
+  const fastEMA = ema(closes, emaFastP);
+  const slowEMA = ema(closes, emaSlowP);
+  const atrValues = atr(klines, 14);
+  const adxValues = adx(klines, 14);
+  const volSMA = sma(volumes, 20);
+
+  const last = closes[closes.length - 1];
+  const lastATR = atrValues[atrValues.length - 1] || last * 0.01;
+  const atrPct = (lastATR / last) * 100;
+  const currFast = fastEMA[fastEMA.length - 1];
+  const currSlow = slowEMA[slowEMA.length - 1];
+  const gap = (currFast - currSlow) / lastATR;
+  const momentum = (last - currFast) / lastATR;
+  const currentADX = adxValues[adxValues.length - 1];
+  const volRatio = volumes[volumes.length - 1] / (volSMA[volSMA.length - 1] || 1);
+
+  const trendUp = gap >= minGapAtr;
+  const trendDown = gap <= -minGapAtr;
+  const momUp = momentum >= minMomAtr;
+  const momDown = momentum <= -minMomAtr;
+  const volOk = atrPct >= volFloor && atrPct <= volCeiling;
+  const adxOk = adxMin <= 0 || currentADX >= adxMin;
+  const volumeOk = volumeMult <= 0 || volRatio >= volumeMult;
+
+  let direction: SignalDirection = "NONE";
+  let confidence = 0;
+  let reason = "Conditions non remplies";
+
+  if (!volOk) {
+    reason =
+      atrPct > volCeiling
+        ? `Volatilité anormale (${atrPct.toFixed(2)} % > ${volCeiling} %) — entrée interdite`
+        : `Volatilité trop faible (${atrPct.toFixed(2)} %) — régime de range`;
+  } else if (!adxOk) {
+    reason = `Tendance insuffisante — ADX ${currentADX.toFixed(1)} < ${adxMin}`;
+  } else if (!volumeOk) {
+    reason = `Volume insuffisant — x${volRatio.toFixed(2)} < ${volumeMult}`;
+  } else if (trendUp && momUp) {
+    direction = "LONG";
+    confidence = Math.min(
+      1,
+      0.4 * Math.min(1, gap / minGapAtr) +
+        0.4 * Math.min(1, momentum / minMomAtr) +
+        0.2 * Math.min(1, currentADX / 30),
+    );
+    reason = `Swift ${variant} LONG — gap ${gap.toFixed(2)}×ATR, momentum ${momentum.toFixed(2)}×ATR, ADX ${currentADX.toFixed(1)}`;
+  } else if (trendDown && momDown) {
+    direction = "SHORT";
+    confidence = Math.min(
+      1,
+      0.4 * Math.min(1, gap / minGapAtr) +
+        0.4 * Math.min(1, Math.abs(momentum) / minMomAtr) +
+        0.2 * Math.min(1, currentADX / 30),
+    );
+    reason = `Swift ${variant} SHORT — gap ${gap.toFixed(2)}×ATR, momentum ${momentum.toFixed(2)}×ATR, ADX ${currentADX.toFixed(1)}`;
+  } else if (!trendUp && !trendDown) {
+    reason = `Écart EMA insuffisant (${gap.toFixed(2)}×ATR < ${minGapAtr})`;
+  } else {
+    reason = `Momentum insuffisant (${momentum.toFixed(2)}×ATR < ${minMomAtr})`;
+  }
+
+  return {
+    direction,
+    price: last,
+    timestamp: klines[klines.length - 1].openTime,
+    confidence,
+    reason,
+    metadata: {
+      emaFast: currFast,
+      emaSlow: currSlow,
+      gap,
+      momentum,
+      atrPct,
+      adx: currentADX,
+      volumeRatio: volRatio,
+      cooldownBars: parseFloat(p.cooldown_bars ?? "5"),
+      stopAtr: parseFloat(p.stop_atr ?? "1.0"),
+      takeProfitAtr: parseFloat(p.take_profit_atr ?? "2.0"),
+      trailActivationAtr: parseFloat(p.trail_activation_atr ?? "2.0"),
+      trailDistanceAtr: parseFloat(p.trail_distance_atr ?? "1.2"),
+      riskPerTradePct: parseFloat(p.risk_per_trade_pct ?? "0.75"),
+    },
+  };
+}
+
 // ---- Signal Router ----
 
 export function generateSignal(
@@ -369,6 +565,8 @@ export function generateSignal(
       return breakoutSignal(klines, params);
     case "ema-atr":
       return emaAtrSignal(klines, params);
+    case "swift-custom":
+      return swiftCustomSignal(klines, params);
   }
 }
 

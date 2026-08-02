@@ -22,7 +22,7 @@ export function useStrategies() {
   const add = useCallback(
     async (opts: {
       name: string;
-      type: "momentum" | "trend-following" | "breakout" | "ema-atr";
+      type: "momentum" | "trend-following" | "breakout" | "ema-atr" | "swift-custom";
       provider: "binance" | "okx";
       pair: string;
       timeframe: string;
@@ -384,6 +384,7 @@ export function useStrategyExecution() {
   const evaluateStrategy = useAction(api.exchange.strategyActions.evaluateStrategy);
   const runPipeline = useAction(api.exchange.strategyActions.runStrategyPipeline);
   const runCycle = useAction(api.exchange.strategyActions.runActiveStrategiesCycle);
+  const selectConfigAction = useAction(api.exchange.strategyActions.selectStrategyConfig);
 
   const evaluate = useCallback(
     async (opts: {
@@ -413,6 +414,8 @@ export function useStrategyExecution() {
       leverage: number;
       mode: "paper" | "live";
       paperOnly?: boolean;
+      winRate?: number;
+      maxDrawdownPct?: number;
     }) => {
       if (!user) throw new Error("Not authenticated");
       return runPipeline({
@@ -432,7 +435,21 @@ export function useStrategyExecution() {
     [user, runCycle]
   );
 
-  return { evaluate, execute, runAll };
+  /** Analyse du régime de marché + cadence Swift Custom recommandée. */
+  const selectConfig = useCallback(
+    async (opts: {
+      provider: string;
+      pair: string;
+      timeframe: string;
+      winRate20?: number;
+      drawdownPct?: number;
+    }) => {
+      return selectConfigAction(opts);
+    },
+    [selectConfigAction]
+  );
+
+  return { evaluate, execute, runAll, selectConfig };
 }
 
 // ---- Execution Traces (piste d'audit du pipeline) ----

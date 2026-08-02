@@ -165,6 +165,7 @@ const schema = defineSchema(
         v.literal("trend-following"),
         v.literal("breakout"),
         v.literal("ema-atr"),
+        v.literal("swift-custom"),
       ),
       provider: v.union(v.literal("binance"), v.literal("okx")),
       pair: v.string(),

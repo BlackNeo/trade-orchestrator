@@ -581,7 +581,7 @@ export const upsertStrategy = mutation({
   args: {
     userId: v.id("users"),
     name: v.string(),
-    type: v.union(v.literal("momentum"), v.literal("trend-following"), v.literal("breakout"), v.literal("ema-atr")),
+    type: v.union(v.literal("momentum"), v.literal("trend-following"), v.literal("breakout"), v.literal("ema-atr"), v.literal("swift-custom")),
     provider: v.union(v.literal("binance"), v.literal("okx")),
     pair: v.string(),
     timeframe: v.string(),
@@ -829,6 +829,17 @@ export const getUserSignals = query({
       .withIndex("by_user_time", (q) => q.eq("userId", args.userId))
       .order("desc")
       .take(limit);
+  },
+});
+
+export const getLastStrategySignal = query({
+  args: { userId: v.id("users"), strategyId: v.string() },
+  handler: async (ctx, args) => {
+    return await ctx.db
+      .query("signals")
+      .withIndex("by_strategy", (q) => q.eq("strategyId", args.strategyId))
+      .order("desc")
+      .first();
   },
 });
 

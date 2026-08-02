@@ -108,16 +108,18 @@ export function runBacktest(req: BacktestRequest): BacktestResult {
   const initialCapital = req.initialCapital ?? 10000;
   const feesBps = req.feesBps ?? 5;
   const slippageBps = req.slippageBps ?? 5;
-  const riskPct = req.riskPct ?? 2.5;
   const maxPositionPct = req.maxPositionPct ?? 25;
 
   const feeFactor = feesBps / 10000;
   const slipFactor = slippageBps / 10000;
   const record = paramsToRecord(params);
 
-  const stopMult = clamp(Number(record.stop ?? record.atr_stop ?? 2), 0.1, 20);
-  const tpMult = clamp(Number(record.take_profit ?? 3), 0.1, 30);
-  const trailingMult = clamp(Number(record.trailing_stop ?? 0), 0, 20);
+  const riskPct = req.riskPct ?? clamp(Number(record.risk_per_trade_pct ?? 2.5), 0.05, 5);
+  const stopMult = clamp(Number(record.stop ?? record.atr_stop ?? record.stop_atr ?? 2), 0.1, 20);
+  const tpMult = clamp(Number(record.take_profit ?? record.take_profit_atr ?? 3), 0.1, 30);
+  const trailingMult = clamp(Number(record.trailing_stop ?? record.trail_distance_atr ?? 0), 0, 20);
+  const trailActivationMult = clamp(Number(record.trail_activation_atr ?? 0), 0, 20);
+  const cooldownBars = clamp(Math.round(Number(record.cooldown_bars ?? 0) || 0), 0, 200);
 
   const trades: BacktestTrade[] = [];
   const equityCurve: number[] = [];
@@ -148,9 +150,13 @@ export function runBacktest(req: BacktestRequest): BacktestResult {
     stop: number;
     takeProfit: number;
     trailing: number; // 0 = désactivé
+    trailActive: boolean; // trailing activé après trail_activation_atr × ATR de gain
     entryBar: number;
     feesPaid: number;
   } | null = null;
+
+  // Dernière barre de sortie (garde-fou cooldown_bars)
+  let lastExitBar = -1;
 
   const warmup = Math.min(220, klines.length - 60);
 
@@ -184,20 +190,23 @@ export function runBacktest(req: BacktestRequest): BacktestResult {
         }
       }
 
-      // Trailing stop ratcheté
+      // Trailing stop ratcheté (activé après trail_activation_atr × ATR de gain)
       let nextTrailing = trailing;
       if (trailingMult > 0) {
         const atrValues = atr(klines.slice(0, i + 1), 14);
         const atrNow = atrValues[atrValues.length - 1];
-        const newStop =
-          side === "LONG" ? bar.close - trailingMult * atrNow : bar.close + trailingMult * atrNow;
-        nextTrailing =
-          side === "LONG" ? Math.max(newStop, trailing) : Math.min(newStop, trailing);
-        if (exitPrice === null) {
-          if (side === "LONG" && bar.low <= nextTrailing) {
-            exitPrice = nextTrailing;
-            exitReason = "trailing";
-          } else if (side === "SHORT" && bar.high >= nextTrailing) {
+        const profit = side === "LONG" ? bar.close - entryPrice : entryPrice - bar.close;
+        const activationDist = trailActivationMult * atrNow;
+        if (!pos.trailActive && profit >= activationDist) pos.trailActive = true;
+        if (pos.trailActive) {
+          const newStop =
+            side === "LONG" ? bar.close - trailingMult * atrNow : bar.close + trailingMult * atrNow;
+          nextTrailing =
+            side === "LONG" ? Math.max(newStop, trailing) : Math.min(newStop, trailing);
+          if (
+            exitPrice === null &&
+            (side === "LONG" ? bar.low <= nextTrailing : bar.high >= nextTrailing)
+          ) {
             exitPrice = nextTrailing;
             exitReason = "trailing";
           }
@@ -214,6 +223,7 @@ export function runBacktest(req: BacktestRequest): BacktestResult {
       }
 
       if (exitPrice !== null && exitReason) {
+        lastExitBar = i;
         // Frais de sortie + slippage sur sortie par signal (les stops sont nets)
         const slip = exitReason === "signal" ? (side === "LONG" ? -slipFactor : slipFactor) : 0;
         const netExit = exitPrice * (1 + slip);
@@ -276,8 +286,8 @@ export function runBacktest(req: BacktestRequest): BacktestResult {
     if (lastEquity > 0) dailyReturns.push(equity / lastEquity - 1);
     lastEquity = equity;
 
-    // --- Entrée sur signal ---
-    if (!pos) {
+    // --- Entrée sur signal (respect du cooldown après sortie) ---
+    if (!pos && (lastExitBar < 0 || i - lastExitBar >= cooldownBars)) {
       const sig = generateSignal(type, klines.slice(0, i + 1), record);
       if (sig.direction === "LONG" || sig.direction === "SHORT") {
         const side = sig.direction;
@@ -303,6 +313,7 @@ export function runBacktest(req: BacktestRequest): BacktestResult {
           stop: side === "LONG" ? entryPrice - stopDist : entryPrice + stopDist,
           takeProfit: side === "LONG" ? entryPrice + tpMult * atrNow : entryPrice - tpMult * atrNow,
           trailing: 0,
+          trailActive: false,
           entryBar: i,
           feesPaid: fee,
         };

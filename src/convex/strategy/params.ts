@@ -5,7 +5,7 @@
    Pure TS — partagé backend (mutations) et frontend (formulaire).
    ============================================================ */
 
-import type { StrategyType } from "./schema";
+import { SWIFT_PRESETS, type StrategyType, type SwiftVariant } from "./schema";
 
 export interface StrategyParamValue {
   key: string;
@@ -40,12 +40,26 @@ const PARAM_RULES: Record<string, { min: number; max: number; integer?: boolean 
   filter_atr_min: { min: 0.05, max: 5 },
   atr_channel: { min: 0.1, max: 10 },
   vol_ceiling: { min: 0.5, max: 20 },
+  // --- Swift Custom ---
+  min_gap_atr: { min: 0.1, max: 3 },
+  min_momentum_atr: { min: 0.2, max: 4 },
+  vol_floor_pct: { min: 0.1, max: 5 },
+  stop_atr: { min: 0.1, max: 10 },
+  take_profit_atr: { min: 0.1, max: 15 },
+  trail_activation_atr: { min: 0, max: 15 },
+  trail_distance_atr: { min: 0, max: 10 },
+  cooldown_bars: { min: 0, max: 200, integer: true },
+  adx_min: { min: 0, max: 45 },
+  risk_per_trade_pct: { min: 0.05, max: 5 },
+  max_trades_day: { min: 1, max: 100, integer: true },
+  max_leverage: { min: 1, max: 10, integer: true },
 };
 
 /** Clés enum (non numériques) autorisées. */
 const ENUM_KEYS: Record<string, string[]> = {
   trend_filter: ["ema50", "adx", "aucun"],
   regime_filter: ["adx14>22", "adx14>25", "aucun"],
+  variant: ["auto", "fast", "mid", "prudent"],
 };
 
 const REQUIRED_KEYS: Record<StrategyType, string[]> = {
@@ -53,6 +67,7 @@ const REQUIRED_KEYS: Record<StrategyType, string[]> = {
   "trend-following": ["ema_fast", "ema_slow", "stop"],
   breakout: ["range_lookback", "breakout_pct", "stop"],
   "ema-atr": ["ema_fast", "ema_slow", "atr_channel", "stop"],
+  "swift-custom": ["variant", "ema_fast", "ema_slow", "min_gap_atr", "min_momentum_atr", "stop_atr", "cooldown_bars"],
 };
 
 const MAX_PARAMS = 12; // pénalité de complexité
@@ -107,10 +122,37 @@ export function validateStrategyParams(
     errors.push("ema_fast doit être strictement inférieur à ema_slow");
   }
 
-  const stop = Number(record.get("stop") ?? record.get("atr_stop"));
-  const tp = Number(record.get("take_profit"));
+  const stop = Number(record.get("stop") ?? record.get("atr_stop") ?? record.get("stop_atr"));
+  const tp = Number(record.get("take_profit") ?? record.get("take_profit_atr"));
   if (Number.isFinite(stop) && Number.isFinite(tp) && tp <= stop) {
     warnings.push("take_profit ≤ stop : ratio risque/rendement défavorable (< 1)");
+  }
+
+  // Swift Custom : bande de volatilité cohérente + cooldown minimal
+  const volFloor = Number(record.get("vol_floor_pct"));
+  const volCeiling = Number(record.get("vol_ceiling_pct"));
+  if (
+    Number.isFinite(volFloor) &&
+    Number.isFinite(volCeiling) &&
+    volFloor >= volCeiling
+  ) {
+    errors.push("vol_floor_pct doit être strictement inférieur à vol_ceiling_pct");
+  }
+  const cooldown = Number(record.get("cooldown_bars"));
+  if (Number.isFinite(cooldown) && cooldown > 0 && cooldown < 3) {
+    warnings.push(`cooldown_bars = ${cooldown} < 3 : ré-entrées possibles dès la barre suivante`);
+  }
+  const variant = record.get("variant");
+  if (variant && variant !== "auto" && (SWIFT_PRESETS as Record<string, Record<string, string>>)[variant]) {
+    const preset = (SWIFT_PRESETS as Record<string, Record<string, string>>)[variant];
+    const pf = Number(record.get("ema_fast"));
+    const ps = Number(record.get("ema_slow"));
+    if (Number.isFinite(pf) && Math.abs(pf - Number(preset.ema_fast)) > 2) {
+      warnings.push(`ema_fast (${pf}) éloigné du preset ${variant} (${preset.ema_fast}) : la cadence définit la réactivité`);
+    }
+    if (Number.isFinite(ps) && Math.abs(ps - Number(preset.ema_slow)) > 2) {
+      warnings.push(`ema_slow (${ps}) éloigné du preset ${variant} (${preset.ema_slow})`);
+    }
   }
 
   const lookback = Number(record.get("lookback") ?? record.get("range_lookback"));
@@ -120,8 +162,20 @@ export function validateStrategyParams(
   }
 
   // 4. Garde-fous anti sur-optimizing
-  if (params.length > MAX_PARAMS) {
+  // Swift Custom : famille de presets structurés — pas de pénalité de complexité brute,
+  // mais un avertissement si l'utilisateur s'écarte des réglages de la cadence.
+  if (params.length > MAX_PARAMS && type !== "swift-custom") {
     warnings.push(`Complexité élevée (${params.length} paramètres > ${MAX_PARAMS}) : risque de sur-optimisation`);
+  }
+  if (type === "swift-custom") {
+    const rp = Number(record.get("risk_per_trade_pct"));
+    const cap = Number(record.get("max_leverage"));
+    if (Number.isFinite(rp) && rp > 1.5) {
+      warnings.push(`risk_per_trade_pct > 1.5 % : sizing agressif — 0.5–1 % recommandé`);
+    }
+    if (Number.isFinite(cap) && cap > 5) {
+      warnings.push(`max_leverage > 5× : liquations rapides possibles sur les stops ATR serrés`);
+    }
   }
   if (type === "momentum" && Number(record.get("seuil_momentum") ?? 0) < 0.3) {
     warnings.push("seuil_momentum très bas : signaux fréquents, sensibilité aux faux positifs");
@@ -137,9 +191,11 @@ export function validateStrategyParams(
 export function extractRiskMultipliers(params: StrategyParamValue[]) {
   const record = new Map(params.map((p) => [p.key, p.value.trim()]));
   return {
-    stopMult: clamp(Number(record.get("stop") ?? record.get("atr_stop") ?? 2), 0.1, 20),
-    takeProfitMult: clamp(Number(record.get("take_profit") ?? 3), 0.1, 30),
-    trailingMult: clamp(Number(record.get("trailing_stop") ?? 0), 0, 20),
+    stopMult: clamp(Number(record.get("stop") ?? record.get("atr_stop") ?? record.get("stop_atr") ?? 2), 0.1, 20),
+    takeProfitMult: clamp(Number(record.get("take_profit") ?? record.get("take_profit_atr") ?? 3), 0.1, 30),
+    trailingMult: clamp(Number(record.get("trailing_stop") ?? record.get("trail_distance_atr") ?? 0), 0, 20),
+    trailActivationMult: clamp(Number(record.get("trail_activation_atr") ?? 0), 0, 20),
+    variant: (record.get("variant") ?? "mid") as SwiftVariant,
   };
 }
 

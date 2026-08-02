@@ -152,6 +152,7 @@ export interface LogEvent {
 
 export type TraceStepType =
   | "signal"
+  | "selector"
   | "risk"
   | "order"
   | "position"

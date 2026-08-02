@@ -9,7 +9,8 @@ export type StrategyType =
   | "momentum"
   | "trend-following"
   | "breakout"
-  | "ema-atr";
+  | "ema-atr"
+  | "swift-custom";
 export type StrategyStatus = "running" | "paused" | "stopped" | "paper";
 export type Side = "LONG" | "SHORT";
 export type OrderStatus = "filled" | "open" | "canceled" | "rejected";
@@ -21,6 +22,7 @@ export const STRATEGY_TYPE_LABEL: Record<StrategyType, string> = {
   "trend-following": "Trend following",
   breakout: "Breakout",
   "ema-atr": "EMA / ATR",
+  "swift-custom": "Swift Custom",
 };
 
 export const PROVIDER_LABEL: Record<Provider, string> = {
@@ -90,6 +92,25 @@ export const STRATEGY_PARAM_FIELDS: Record<StrategyType, StrategyParamField[]> =
     { key: "take_profit", label: "take_profit", default: "2.2", hint: "× ATR(14)", type: "number" },
     { key: "stop", label: "stop", default: "1.8", hint: "× ATR(14)", type: "number" },
     { key: "vol_ceiling", label: "vol_ceiling", default: "6.0", hint: "ATR % max", type: "number" },
+  ],
+  "swift-custom": [
+    { key: "variant", label: "variant", default: "mid", type: "select", options: ["auto", "fast", "mid", "prudent"], hint: "auto = sélecteur de régime" },
+    { key: "ema_fast", label: "ema_fast", default: "7", hint: "rapide", type: "number" },
+    { key: "ema_slow", label: "ema_slow", default: "20", hint: "lente", type: "number" },
+    { key: "min_gap_atr", label: "min_gap_atr", default: "0.4", hint: "écart EMA min (×ATR)", type: "number" },
+    { key: "min_momentum_atr", label: "min_momentum_atr", default: "0.7", hint: "prix vs EMA rapide (×ATR)", type: "number" },
+    { key: "vol_floor_pct", label: "vol_floor_pct", default: "0.5", hint: "ATR % min", type: "number" },
+    { key: "vol_ceiling_pct", label: "vol_ceiling_pct", default: "4.5", hint: "ATR % max", type: "number" },
+    { key: "stop_atr", label: "stop_atr", default: "1.0", hint: "× ATR(14)", type: "number" },
+    { key: "take_profit_atr", label: "take_profit_atr", default: "2.0", hint: "× ATR(14)", type: "number" },
+    { key: "trail_activation_atr", label: "trail_activation_atr", default: "2.0", hint: "× ATR(14)", type: "number" },
+    { key: "trail_distance_atr", label: "trail_distance_atr", default: "1.2", hint: "× ATR(14)", type: "number" },
+    { key: "cooldown_bars", label: "cooldown_bars", default: "5", hint: "barres sans ré-entrée", type: "number" },
+    { key: "adx_min", label: "adx_min", default: "18", hint: "0 = désactivé", type: "number" },
+    { key: "volume_mult", label: "volume_mult", default: "1.2", hint: "0 = désactivé", type: "number" },
+    { key: "risk_per_trade_pct", label: "risk_per_trade_pct", default: "0.75", hint: "% capital par trade", type: "number" },
+    { key: "max_trades_day", label: "max_trades_day", default: "12", type: "number" },
+    { key: "max_leverage", label: "max_leverage", default: "3", type: "number" },
   ],
 };
 
@@ -246,6 +267,41 @@ export const STRATEGIES: Strategy[] = [
       { key: "ema_slow", value: "100" },
       { key: "regime_filter", value: "ADX(14) > 22" },
       { key: "stop", value: "3 × ATR(14)" },
+    ],
+  },
+  {
+    id: "strat-swift-btc",
+    name: "swift-mid-btcusdt-1h",
+    type: "swift-custom",
+    provider: "binance",
+    pair: "BTC/USDT",
+    timeframe: "1h",
+    status: "paper",
+    capital: 20000,
+    pnl24h: 0,
+    pnl30d: 0,
+    winRate: 0,
+    sharpe: 0,
+    maxDrawdown: 0,
+    trades30d: 0,
+    params: [
+      { key: "variant", value: "mid" },
+      { key: "ema_fast", value: "7" },
+      { key: "ema_slow", value: "20" },
+      { key: "min_gap_atr", value: "0.4" },
+      { key: "min_momentum_atr", value: "0.7" },
+      { key: "vol_floor_pct", value: "0.5" },
+      { key: "vol_ceiling_pct", value: "4.5" },
+      { key: "stop_atr", value: "1.0" },
+      { key: "take_profit_atr", value: "2.0" },
+      { key: "trail_activation_atr", value: "2.0" },
+      { key: "trail_distance_atr", value: "1.2" },
+      { key: "cooldown_bars", value: "5" },
+      { key: "adx_min", value: "18" },
+      { key: "volume_mult", value: "1.2" },
+      { key: "risk_per_trade_pct", value: "0.75" },
+      { key: "max_trades_day", value: "12" },
+      { key: "max_leverage", value: "3" },
     ],
   },
 ];
