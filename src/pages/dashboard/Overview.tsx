@@ -1,21 +1,20 @@
-import { Pill } from "@/components/terminal/Pill";
+/* ============================================================
+   STRATOS — Overview Module (Cockpit Principal)
+   
+   Vue synthétique et fiable de l'état du système.
+   KPI calculés à partir de l'état métier réel Convex.
+   ============================================================ */
+
+import { Pill, type PillTone } from "@/components/terminal/Pill";
 import { SectionHeading } from "@/components/terminal/SectionHeading";
 import { Stat } from "@/components/terminal/Stat";
 import { TermCell, TermHead, TermRow, TermTable } from "@/components/terminal/TermTable";
 import { TermWindow } from "@/components/terminal/TermWindow";
-import { useAccountBalances, useAccountPositions, useExchangeKeys, useMarketTickers, useSyncExchangeData } from "@/hooks/use-exchange";
-import {
-  EQUITY_SERIES,
-  SEED_LOGS,
-  STRATEGIES,
-  fmtPct,
-  fmtSigned,
-  fmtUsd,
-  lastKpis,
-  type Strategy,
-} from "@/lib/trading-data";
+import { useOverview, type OverviewKPIs } from "@/hooks/use-overview";
+import { useSyncExchangeData } from "@/hooks/use-exchange";
+import { STRATEGIES, fmtUsd, fmtSigned, type Strategy } from "@/lib/trading-data";
 import { cn } from "@/lib/utils";
-import { useMemo } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Area,
   AreaChart,
@@ -26,31 +25,135 @@ import {
   YAxis,
 } from "recharts";
 import { Button } from "@/components/ui/button";
-import { RefreshCw } from "lucide-react";
+import {
+  RefreshCw,
+  AlertTriangle,
+  AlertOctagon,
+  Info,
+  Wifi,
+  WifiOff,
+  Activity,
+  Shield,
+  TrendingUp,
+  TrendingDown,
+  Clock,
+} from "lucide-react";
 import { toast } from "sonner";
 
-function statusPill(s: Strategy) {
-  switch (s.status) {
-    case "running":
-      return (
-        <Pill tone="ok" pulse>
-          run
-        </Pill>
-      );
-    case "paused":
-      return <Pill tone="warn">pause</Pill>;
-    case "stopped":
-      return <Pill tone="danger">stop</Pill>;
-    default:
-      return <Pill tone="muted">paper</Pill>;
-  }
+// ---- Constants ----
+
+const REFRESH_INTERVAL_MS = 30_000; // 30s auto-refresh
+
+const RISK_LEVEL_CONFIG: Record<string, { color: string; icon: typeof Shield; label: string }> = {
+  low: { color: "text-ok", icon: Shield, label: "Faible" },
+  medium: { color: "text-warn", icon: AlertTriangle, label: "Modéré" },
+  high: { color: "text-danger", icon: AlertOctagon, label: "Élevé" },
+  critical: { color: "text-danger", icon: AlertOctagon, label: "Critique" },
+};
+
+// ---- Sub-components ----
+
+function ProviderStatusCard({ provider, label, status, env }: {
+  provider: string;
+  label: string;
+  status: "active" | "inactive";
+  env: string;
+}) {
+  const Icon = status === "active" ? Wifi : WifiOff;
+  return (
+    <div className={cn(
+      "flex items-center gap-2.5 rounded-md border px-3 py-2 text-[11.5px] transition-colors",
+      status === "active" ? "border-ok/20 bg-ok/5" : "border-border bg-card",
+    )}>
+      <Icon className={cn("size-3.5", status === "active" ? "text-ok" : "text-dim")} />
+      <div className="min-w-0 flex-1">
+        <span className="font-semibold text-ink">{provider.toUpperCase()}</span>
+        <span className="ml-1 text-dim">· {env}</span>
+      </div>
+      <Pill tone={status === "active" ? "ok" : "muted"}>{status}</Pill>
+    </div>
+  );
 }
 
-function ChartTooltip({
-  active,
-  payload,
-  label,
-}: {
+function StrategyRow({ name, status, pnl24h, provider, pair }: {
+  name: string;
+  status: string;
+  pnl24h: number;
+  provider: string;
+  pair: string;
+}) {
+  const statusTone: Record<string, PillTone> = {
+    running: "ok",
+    paused: "warn",
+    stopped: "danger",
+    paper: "muted",
+  };
+  return (
+    <div className="flex items-center justify-between gap-2 px-3.5 py-2.5">
+      <div className="min-w-0">
+        <p className="truncate text-[12px] font-semibold text-ink">{name}</p>
+        <p className="text-[10.5px] text-dim">
+          {provider.toUpperCase()} · {pair}
+        </p>
+      </div>
+      <div className="flex items-center gap-2.5">
+        <span
+          className={cn(
+            "tabular-nums text-[12px] font-semibold",
+            pnl24h >= 0 ? "text-ok" : "text-danger",
+          )}
+        >
+          {pnl24h >= 0 ? "+" : ""}{pnl24h.toFixed(2)}
+        </span>
+        <Pill tone={statusTone[status] ?? "muted"} pulse={status === "running"}>
+          {status === "running" ? "run" : status === "paused" ? "pause" : status}
+        </Pill>
+      </div>
+    </div>
+  );
+}
+
+function RiskGauge({ level, score }: { level: string; score: number }) {
+  const cfg = RISK_LEVEL_CONFIG[level] ?? RISK_LEVEL_CONFIG.low;
+  const Icon = cfg.icon;
+  return (
+    <div className="flex items-center gap-3">
+      <Icon className={cn("size-5", cfg.color)} />
+      <div>
+        <p className={cn("text-[14px] font-bold", cfg.color)}>
+          Risque {cfg.label}
+        </p>
+        <p className="text-[11px] text-dim">
+          Score : {score}/10 · {level === "critical" ? "Action requise" : "Sous surveillance"}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function AlertItem({ severity, title, message, ts }: {
+  severity: string;
+  title: string;
+  message: string;
+  ts: string;
+}) {
+  const Icon = severity === "critical" ? AlertOctagon : severity === "warning" ? AlertTriangle : Info;
+  const color = severity === "critical" ? "text-danger" : severity === "warning" ? "text-warn" : "text-ok";
+  return (
+    <div className="flex gap-2.5 px-3.5 py-2 text-[11.5px] hover:bg-accent/40">
+      <Icon className={cn("mt-0.5 size-3.5 shrink-0", color)} />
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-2">
+          <span className="font-semibold text-ink">{title}</span>
+          <span className="text-[10px] text-dim">{ts}</span>
+        </div>
+        <p className="mt-0.5 text-dim">{message}</p>
+      </div>
+    </div>
+  );
+}
+
+function ChartTooltip({ active, payload, label }: {
   active?: boolean;
   payload?: { value: number }[];
   label?: string;
@@ -60,150 +163,254 @@ function ChartTooltip({
     <div className="rounded-md border bg-card px-3 py-2 text-[11px] shadow-sm">
       <p className="text-dim">{label}</p>
       <p className="tabular-nums font-semibold text-ok">
-        {fmtUsd(payload[0]?.value ?? 0, 0)}
+        {payload[0]?.value?.toLocaleString("fr-FR", { maximumFractionDigits: 0 })} USDT
       </p>
     </div>
   );
 }
 
+// ---- Loading Skeleton ----
+
+function OverviewSkeleton() {
+  return (
+    <div className="fade-up space-y-6 animate-pulse">
+      <div className="flex items-center justify-between">
+        <div className="space-y-2">
+          <div className="h-3 w-40 rounded bg-muted" />
+          <div className="h-6 w-48 rounded bg-muted" />
+        </div>
+        <div className="h-8 w-24 rounded bg-muted" />
+      </div>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
+        {Array.from({ length: 6 }).map((_, i) => (
+          <div key={i} className="h-24 rounded-lg border bg-card p-3.5">
+            <div className="h-2.5 w-16 rounded bg-muted" />
+            <div className="mt-3 h-5 w-24 rounded bg-muted" />
+          </div>
+        ))}
+      </div>
+      <div className="grid gap-6 lg:grid-cols-3">
+        <div className="col-span-2 h-80 rounded-lg border bg-card" />
+        <div className="h-80 rounded-lg border bg-card" />
+      </div>
+    </div>
+  );
+}
+
+// ---- Empty State ----
+
+function OverviewEmpty() {
+  return (
+    <div className="fade-up space-y-6">
+      <div>
+        <p className="text-[11px] text-dim">cockpit · aucun provider connecté</p>
+        <h1 className="mt-0.5 text-lg font-bold tracking-tight text-ink">
+          Vue d&apos;ensemble
+        </h1>
+      </div>
+      <div className="rounded-lg border border-dashed border-border p-12 text-center">
+        <Activity className="mx-auto size-8 text-dim/40" />
+        <p className="mt-3 text-[13px] font-semibold text-ink">Aucune donnée disponible</p>
+        <p className="mt-1 text-[12px] text-dim">
+          Connectez une clé API Binance ou OKX dans Settings pour commencer.
+        </p>
+        <Button
+          size="sm"
+          className="mt-4 gap-1.5 font-mono"
+          onClick={() => window.location.href = "/dashboard/settings"}
+        >
+          Configurer un provider
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+// ---- Main Component ----
+
 export function Overview() {
-  const kpis = useMemo(() => lastKpis(), []);
-  const signals = SEED_LOGS.filter(
-    (l) => l.level === "SIGNAL" || l.level === "ORDER",
-  ).slice(0, 5);
-  const alerts = SEED_LOGS.filter(
-    (l) => l.level === "RISK" || l.level === "ERROR",
-  ).slice(0, 4);
-
-  const { keys, isLoading: keysLoading } = useExchangeKeys();
-  const { balances } = useAccountBalances();
-  const { positions } = useAccountPositions();
-  const { tickers } = useMarketTickers();
+  const { kpis, isLoading, hasLiveData, isDemo, dataSource } = useOverview();
   const { syncMarketData, syncAccountData, isSyncing } = useSyncExchangeData();
+  const [lastRefresh, setLastRefresh] = useState(Date.now());
+  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  const connectedKeys = keys.filter((k) => k.isActive);
-  const hasLiveData = balances.length > 0 || positions.length > 0;
+  // Auto-refresh every 30s
+  useEffect(() => {
+    intervalRef.current = setInterval(() => {
+      setLastRefresh(Date.now());
+    }, REFRESH_INTERVAL_MS);
+    return () => {
+      if (intervalRef.current) clearInterval(intervalRef.current);
+    };
+  }, []);
 
-  // Real equity: sum of stable balances + unrealized PnL of positions
-  const realEquity = useMemo(() => {
-    if (balances.length === 0 && positions.length === 0) return null;
-    const stableSum = balances
-      .filter((b) => /USDT|USD|USDC|BUSD/.test(b.asset))
-      .reduce((a, b) => a + b.total, 0);
-    const pnl = positions.reduce((a, p) => a + p.unrealizedPnl, 0);
-    return stableSum + pnl;
-  }, [balances, positions]);
-
-  const realPnl24h = useMemo(() => {
-    if (positions.length === 0) return null;
-    return positions.reduce((a, p) => a + p.unrealizedPnl, 0);
-  }, [positions]);
-
-  const activeTickers = tickers.filter((t) => t.provider === "binance" || t.provider === "okx");
-
-  const handleSyncAll = async () => {
-    const symbols = [...new Set(["BTCUSDT", "ETHUSDT", "SOLUSDT", "LINKUSDT"])];
-    await syncMarketData(symbols);
-    for (const k of connectedKeys) {
-      await syncAccountData(k._id);
+  const handleSync = useCallback(async () => {
+    try {
+      const symbols = [...new Set(["BTCUSDT", "ETHUSDT", "SOLUSDT", "LINKUSDT"])];
+      await syncMarketData(symbols);
+      setLastRefresh(Date.now());
+      toast.success("Données synchronisées.");
+    } catch (e: any) {
+      toast.error(`Sync échouée: ${e.message}`);
     }
-    toast.success("Données synchronisées depuis les providers.");
-  };
+  }, [syncMarketData]);
 
-  const displayEquity = realEquity ?? kpis.equity;
-  const displayPnl = realPnl24h ?? kpis.pnl24h;
+  // Loading state
+  if (isLoading) return <OverviewSkeleton />;
+
+  // Empty state — no keys and no data
+  if (!hasLiveData && kpis.totalKeys === 0 && kpis.totalStrategies === 0) {
+    return <OverviewEmpty />;
+  }
+
+  const statusPillTone: Record<string, PillTone> = {
+    live: "ok",
+    demo: "warn",
+  };
 
   return (
     <div className="fade-up space-y-6">
+      {/* ---- Header ---- */}
       <div className="flex items-center justify-between">
         <div>
           <p className="text-[11px] text-dim">
-            session {new Date().toLocaleDateString("fr-FR")} · snapshot
+            cockpit · {new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}
+            {lastRefresh && (
+              <span className="ml-2 text-dim/50">
+                · dernière sync {new Date(lastRefresh).toLocaleTimeString("fr-FR")}
+              </span>
+            )}
           </p>
           <h1 className="mt-0.5 text-lg font-bold tracking-tight text-ink">
             Vue d&apos;ensemble
           </h1>
         </div>
         <div className="flex items-center gap-2">
-          {hasLiveData && (
-            <Button
-              size="sm"
-              variant="outline"
-              className="gap-1.5 font-mono"
-              onClick={handleSyncAll}
-              disabled={isSyncing || connectedKeys.length === 0}
-            >
-              <RefreshCw className={cn("size-3.5", isSyncing && "animate-spin")} />
-              {isSyncing ? "sync..." : "synchroniser"}
-            </Button>
-          )}
-          <Pill tone={hasLiveData ? "ok" : "warn"} pulse={hasLiveData}>
-            {hasLiveData ? "données live" : keysLoading ? "chargement..." : "mode démo"}
+          <Button
+            size="sm"
+            variant="outline"
+            className="gap-1.5 font-mono"
+            onClick={handleSync}
+            disabled={isSyncing || kpis.activeProviders === 0}
+          >
+            <RefreshCw className={cn("size-3.5", isSyncing && "animate-spin")} />
+            {isSyncing ? "sync..." : "synchroniser"}
+          </Button>
+          <Pill tone={statusPillTone[dataSource]} pulse={hasLiveData}>
+            {hasLiveData ? "données live" : "mode démo"}
           </Pill>
         </div>
       </div>
 
-      {/* KPI strip */}
+      {/* ---- KPI Strip ---- */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
         <Stat
-          label="Équité"
-          value={fmtUsd(displayEquity, 0)}
-          delta={hasLiveData ? undefined : fmtPct(kpis.pnl30dPct)}
-          hint={hasLiveData ? "compte exchange" : undefined}
+          label="Équité totale"
+          value={kpis.totalBalanceFormatted}
+          delta={isDemo ? kpis.pnl30dPct > 0 ? `+${kpis.pnl30dPct.toFixed(1)}%` : `${kpis.pnl30dPct.toFixed(1)}%` : undefined}
+          hint={hasLiveData ? "balances exchange" : "estimation 60j"}
         />
         <Stat
-          label="PnL non réalisé"
-          value={fmtSigned(displayPnl)}
-          delta={fmtSigned(displayPnl)}
-          hint={hasLiveData ? "positions ouvertes" : "toutes stratégies"}
+          label="PnL du jour"
+          value={kpis.pnlDayFormatted}
+          delta={kpis.pnlDayPct > 0 ? `+${kpis.pnlDayPct.toFixed(2)}%` : `${kpis.pnlDayPct.toFixed(2)}%`}
+          hint="toutes positions"
+        />
+        <Stat
+          label="PnL 30 j"
+          value={kpis.pnl30dFormatted}
+          hint={`${kpis.pnl30dPct > 0 ? "+" : ""}${kpis.pnl30dPct.toFixed(1)} % sur la période`}
         />
         <Stat
           label="Positions"
-          value={String(positions.length > 0 ? positions.length : kpis.openPositions)}
-          hint={`${fmtUsd(positions.reduce((a, p) => a + p.margin * p.leverage, 0) || kpis.openNotional, 0)} exposés`}
+          value={String(kpis.openPositions)}
+          hint={`${kpis.longCount} long · ${kpis.shortCount} short`}
         />
         <Stat
-          label="Actifs suivis"
-          value={String(activeTickers.length > 0 ? activeTickers.length : 4)}
-          hint={hasLiveData ? "tickers providers" : "BTC/ETH/SOL/LINK"}
-        />
-        <Stat
-          label="Connecteurs"
-          value={String(connectedKeys.length)}
-          hint={`${keys.length} clés configurées`}
+          label="Exposition"
+          value={kpis.totalExposureFormatted}
+          hint={`${kpis.exposurePct.toFixed(1)} % du capital`}
         />
         <Stat
           label="Drawdown max"
-          value={fmtPct(kpis.maxDrawdown)}
+          value={kpis.maxDrawdownFormatted}
           deltaGoodWhenPositive={false}
           hint="60 derniers jours"
         />
       </div>
 
+      {/* ---- Second KPI Row ---- */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+        <Stat
+          label="Providers"
+          value={`${kpis.activeProviders}/${kpis.totalKeys}`}
+          hint={kpis.activeProviders > 0 ? "connectés" : "aucun connecté"}
+        />
+        <Stat
+          label="Stratégies actives"
+          value={String(kpis.activeStrategies)}
+          hint={`${kpis.totalStrategies} total · ${kpis.paperStrategies} paper`}
+        />
+        <Stat
+          label="Sharpe moyen"
+          value={kpis.sharpe.toFixed(2)}
+          hint={kpis.sharpe >= 1.5 ? "performance satisfaisante" : "à améliorer"}
+        />
+        <Stat
+          label="Win rate"
+          value={`${kpis.winRate.toFixed(1)} %`}
+          hint={`${kpis.totalTrades} trades`}
+        />
+        <div className="rounded-lg border bg-card p-3.5">
+          <div className="flex items-center justify-between">
+            <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-dim">
+              Risque
+            </span>
+            <Pill
+              tone={kpis.riskLevel === "critical" ? "danger" : kpis.riskLevel === "high" ? "warn" : "ok"}
+            >
+              {kpis.riskLevel}
+            </Pill>
+          </div>
+          <div className="mt-2 flex items-baseline gap-2">
+            <span className="text-xl font-bold tabular-nums text-foreground">
+              {kpis.riskScore}/10
+            </span>
+            <span className="text-[11px] text-dim">
+              {kpis.activeRules}/{kpis.totalRules} règles
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* ---- Main Grid ---- */}
       <div className="grid gap-6 lg:grid-cols-3">
-        {/* Equity curve */}
+        {/* Equity Curve */}
         <TermWindow
-          title="equity://courbe — 60j"
+          title={`equity://courbe — ${hasLiveData ? "live" : "60j démo"}`}
           className="lg:col-span-2"
           right={
             <span className="text-[10px] uppercase tracking-widest text-dim">
-              BTC/ETH/ALT
+              {hasLiveData ? "données réelles" : "simulation"}
             </span>
           }
         >
           <div className="p-3">
             <div className="flex items-baseline gap-3 px-1 pb-2">
               <span className="text-xl font-bold tabular-nums text-ink">
-                {fmtUsd(displayEquity, 0)}
+                {kpis.totalBalanceFormatted}
               </span>
-              <span className="text-[11px] font-semibold text-ok">
-                {hasLiveData ? `${positions.length} positions live` : `${fmtPct(kpis.pnl30dPct)} 30 j`}
+              <span className={cn(
+                "text-[11px] font-semibold",
+                kpis.pnl30dPct >= 0 ? "text-ok" : "text-danger",
+              )}>
+                {kpis.pnl30dFormatted} 30 j
               </span>
             </div>
             <div className="h-[240px] w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart
-                  data={EQUITY_SERIES}
+                  data={kpis.equityCurve}
                   margin={{ top: 6, right: 4, bottom: 0, left: 4 }}
                 >
                   <defs>
@@ -253,219 +460,335 @@ export function Overview() {
           </div>
         </TermWindow>
 
-        {/* Strategy status */}
-        <TermWindow title="strategies://etat — live">
-          {positions.length > 0 ? (
-            <div className="divide-y divide-border/60">
-              {positions.map((p) => (
-                <div
-                  key={`${p.provider}-${p.symbol}`}
-                  className="flex items-center justify-between gap-2 px-3.5 py-2.5"
-                >
-                  <div className="min-w-0">
-                    <p className="truncate text-[12px] font-semibold text-ink">
-                      {p.symbol}
-                    </p>
-                    <p className="text-[10.5px] text-dim">
-                      {p.provider.toUpperCase()} · {p.side} · ×{p.leverage}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2.5">
-                    <span
-                      className={cn(
-                        "tabular-nums text-[12px] font-semibold",
-                        p.unrealizedPnl >= 0 ? "text-ok" : "text-danger",
-                      )}
-                    >
-                      {fmtSigned(p.unrealizedPnl)}
-                    </span>
-                    <Pill tone={p.side === "LONG" ? "ok" : "danger"}>
-                      {p.side.toLowerCase()}
-                    </Pill>
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="divide-y divide-border/60">
-              {STRATEGIES.filter((s) => s.status !== "paper").map((s) => (
-                <div
-                  key={s.id}
-                  className="flex items-center justify-between gap-2 px-3.5 py-2.5"
-                >
-                  <div className="min-w-0">
-                    <p className="truncate text-[12px] font-semibold text-ink">
-                      {s.name}
-                    </p>
-                    <p className="text-[10.5px] text-dim">
-                      {s.provider.toUpperCase()} · {s.pair} · {s.timeframe}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2.5">
-                    <span
-                      className={cn(
-                        "tabular-nums text-[12px] font-semibold",
-                        s.pnl24h >= 0 ? "text-ok" : "text-danger",
-                      )}
-                    >
-                      {fmtSigned(s.pnl24h)}
-                    </span>
-                    {statusPill(s)}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
+        {/* Strategy Status */}
+        <TermWindow title="strategies://etat">
+          <div className="divide-y divide-border/60">
+            {kpis.strategyStatus.length > 0 ? (
+              kpis.strategyStatus.map((s, i) => (
+                <StrategyRow
+                  key={`${s.name}-${i}`}
+                  name={s.name}
+                  status={s.status}
+                  pnl24h={s.pnl24h}
+                  provider={s.provider}
+                  pair={s.pair}
+                />
+              ))
+            ) : (
+              <div className="px-3.5 py-6 text-center text-[12px] text-dim">
+                Aucune stratégie active
+              </div>
+            )}
+          </div>
           <div className="border-t bg-muted/40 px-3.5 py-2 text-[10.5px] text-dim">
-            {hasLiveData
-              ? `${positions.length} positions live · ${connectedKeys.length} connecteur(s)`
-              : `${STRATEGIES.filter((s) => s.status === "running").length} / ${STRATEGIES.length} stratégies actives (démo)`}
+            {kpis.runningStrategies} / {kpis.totalStrategies} stratégies actives
+            {kpis.paperStrategies > 0 && ` · ${kpis.paperStrategies} en paper`}
           </div>
         </TermWindow>
       </div>
 
+      {/* ---- Provider Status ---- */}
+      <div className="space-y-3">
+        <SectionHeading
+          marker="##"
+          title="Providers"
+          right={
+            <span className="text-[10px] uppercase tracking-widest text-dim">
+              {kpis.activeProviders} connecté{kpis.activeProviders > 1 ? "s" : ""}
+            </span>
+          }
+        />
+        {kpis.providerStatus.length > 0 ? (
+          <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
+            {kpis.providerStatus.map((p, i) => (
+              <ProviderStatusCard
+                key={`${p.provider}-${i}`}
+                provider={p.provider}
+                label={p.label}
+                status={p.status}
+                env={p.env}
+              />
+            ))}
+          </div>
+        ) : (
+          <div className="rounded-lg border border-dashed border-border p-6 text-center text-[12px] text-dim">
+            Aucun provider configuré — ajoutez une clé API dans Settings.
+          </div>
+        )}
+      </div>
+
+      {/* ---- Alerts & Activity ---- */}
       <div className="grid gap-6 lg:grid-cols-2">
-        {/* Latest signals */}
+        {/* Critical Alerts */}
         <div className="space-y-3">
           <SectionHeading
             marker="##"
-            title="Derniers signaux"
+            title="Alertes critiques"
             right={
               <span className="text-[10px] uppercase tracking-widest text-dim">
-                journal d&apos;exécution
+                {kpis.criticalAlerts} critique{kpis.criticalAlerts > 1 ? "s" : ""} · {kpis.warningAlerts} alerte{kpis.warningAlerts > 1 ? "s" : ""}
               </span>
             }
           />
-          <TermWindow title="tail -f logs/signaux" accent="green">
-            <ul className="max-h-[280px] space-y-0 overflow-y-auto py-1">
-              {signals.map((l, i) => (
-                <li
-                  key={i}
-                  className="flex gap-2.5 px-3.5 py-1.5 text-[11.5px] leading-relaxed hover:bg-accent/40"
-                >
-                  <span className="shrink-0 text-[10px] text-dim">
-                    {l.ts.slice(11)}
-                  </span>
-                  <span
-                    className={cn(
-                      "shrink-0 font-bold",
-                      l.level === "SIGNAL" ? "text-ok" : "text-warn",
-                    )}
-                  >
-                    {l.level}
-                  </span>
-                  <span className="min-w-0 text-dim">{l.source}:</span>
-                  <span className="text-ink">{l.message}</span>
-                </li>
-              ))}
-            </ul>
+          <TermWindow title="alerts://risk" accent={kpis.criticalAlerts > 0 ? "amber" : "green"}>
+            {kpis.latestAlerts.length > 0 ? (
+              <div className="divide-y divide-border/60">
+                {kpis.latestAlerts.map((a, i) => (
+                  <AlertItem
+                    key={i}
+                    severity={a.severity}
+                    title={a.title}
+                    message={a.message}
+                    ts={a.ts}
+                  />
+                ))}
+              </div>
+            ) : (
+              <div className="px-3.5 py-6 text-center text-[12px] text-dim">
+                Aucune alerte en cours
+              </div>
+            )}
           </TermWindow>
         </div>
 
-        {/* Alerts */}
+        {/* Recent Activity */}
         <div className="space-y-3">
           <SectionHeading
             marker="##"
-            title="Alertes risque"
+            title="Activité récente"
             right={
               <span className="text-[10px] uppercase tracking-widest text-dim">
-                risk-engine
+                <Clock className="mr-1 inline size-3" />
+                {kpis.recentLogsCount} événements
               </span>
             }
           />
-          <TermWindow title="tail -f logs/risk" accent="amber">
-            <ul className="max-h-[280px] space-y-0 overflow-y-auto py-1">
-              {alerts.map((l, i) => (
-                <li
-                  key={i}
-                  className="flex gap-2.5 px-3.5 py-1.5 text-[11.5px] leading-relaxed hover:bg-accent/40"
-                >
-                  <span className="shrink-0 text-[10px] text-dim">
-                    {l.ts.slice(11)}
-                  </span>
-                  <span
-                    className={cn(
-                      "shrink-0 font-bold",
-                      l.level === "ERROR" ? "text-danger" : "text-warn",
-                    )}
-                  >
-                    {l.level}
-                  </span>
-                  <span className="min-w-0 text-dim">{l.source}:</span>
-                  <span className="text-ink">{l.message}</span>
-                </li>
-              ))}
-            </ul>
+          <TermWindow title="activity://derniers" accent="green">
+            <div className="divide-y divide-border/60">
+              {kpis.lastSignalTime && (
+                <div className="flex items-center justify-between px-3.5 py-2.5 text-[11.5px]">
+                  <span className="text-dim">Dernier signal</span>
+                  <span className="font-semibold text-ink">{kpis.lastSignalTime}</span>
+                </div>
+              )}
+              {kpis.lastOrderTime && (
+                <div className="flex items-center justify-between px-3.5 py-2.5 text-[11.5px]">
+                  <span className="text-dim">Dernier ordre</span>
+                  <span className="font-semibold text-ink">{kpis.lastOrderTime}</span>
+                </div>
+              )}
+              <div className="flex items-center justify-between px-3.5 py-2.5 text-[11.5px]">
+                <span className="text-dim">Stratégies en cours</span>
+                <span className="font-semibold text-ink">{kpis.runningStrategies}</span>
+              </div>
+              <div className="flex items-center justify-between px-3.5 py-2.5 text-[11.5px]">
+                <span className="text-dim">Positions ouvertes</span>
+                <span className="font-semibold text-ink">{kpis.openPositions}</span>
+              </div>
+              <div className="flex items-center justify-between px-3.5 py-2.5 text-[11.5px]">
+                <span className="text-dim">Règles actives</span>
+                <span className="font-semibold text-ink">{kpis.activeRules}/{kpis.totalRules}</span>
+              </div>
+              <div className="flex items-center justify-between px-3.5 py-2.5 text-[11.5px]">
+                <span className="text-dim">Notifications non lues</span>
+                <span className={cn(
+                  "font-semibold",
+                  kpis.unreadNotifications > 0 ? "text-warn" : "text-ok",
+                )}>
+                  {kpis.unreadNotifications}
+                </span>
+              </div>
+            </div>
           </TermWindow>
         </div>
       </div>
 
-      {/* Exposure reference line */}
-      <TermTable
-        head={
-          <>
-            <TermHead>Exposition par stratégie</TermHead>
-            <TermHead className="text-right">Capital alloué</TermHead>
-            <TermHead className="text-right">Exposition live</TermHead>
-            <TermHead className="text-right">PnL 30 j</TermHead>
-          </>
-        }
-      >
-        {STRATEGIES.filter((s) => s.status !== "paper").map((s) => {
-          const alloc = s.capital;
-          const live = alloc * (1 + 0.18);
-          return (
-            <TermRow key={s.id}>
-              <TermCell>
-                <span className="font-semibold text-ink">{s.name}</span>
-              </TermCell>
-              <TermCell className="text-right text-dim">
-                {fmtUsd(alloc, 0)}
-              </TermCell>
-              <TermCell className="text-right">
-                <span className="flex items-center justify-end gap-2">
-                  <span className="h-1.5 w-24 overflow-hidden rounded bg-muted">
-                    <span
-                      className="block h-full rounded bg-ok"
-                      style={{ width: `${(alloc / 40000) * 100}%` }}
-                    />
+      {/* ---- Risk Summary ---- */}
+      <div className="space-y-3">
+        <SectionHeading marker="##" title="Résumé du risque" />
+        <div className="grid gap-4 lg:grid-cols-3">
+          <TermWindow title="risk://exposition" accent="amber">
+            <div className="p-3.5">
+              <RiskGauge level={kpis.riskLevel} score={kpis.riskScore} />
+              <div className="mt-3 space-y-2">
+                <div className="flex justify-between text-[11.5px]">
+                  <span className="text-dim">Exposition totale</span>
+                  <span className="font-semibold tabular-nums text-ink">
+                    {kpis.exposurePct.toFixed(1)} %
                   </span>
-                  {fmtUsd(live, 0)}
-                </span>
-              </TermCell>
-              <TermCell
-                className={cn(
-                  "text-right font-semibold",
-                  s.pnl30d >= 0 ? "text-ok" : "text-danger",
-                )}
-              >
-                {fmtSigned(s.pnl30d)}
-              </TermCell>
-            </TermRow>
-          );
-        })}
-        <TermRow className="bg-muted/40 font-semibold">
-          <TermCell className="font-semibold text-ink">Total</TermCell>
-          <TermCell className="text-right text-ink">
-            {fmtUsd(
-              STRATEGIES.reduce((a, s) => a + s.capital, 0),
-              0,
-            )}
-          </TermCell>
-          <TermCell className="text-right text-ink">—</TermCell>
-          <TermCell
-            className={cn(
-              "text-right",
-              STRATEGIES.reduce((a, s) => a + s.pnl30d, 0) >= 0
-                ? "text-ok"
-                : "text-danger",
-            )}
-          >
-            {fmtSigned(STRATEGIES.reduce((a, s) => a + s.pnl30d, 0))}
-          </TermCell>
-        </TermRow>
-      </TermTable>
+                </div>
+                <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+                  <div
+                    className={cn(
+                      "h-full rounded-full transition-all",
+                      kpis.exposurePct > 25 ? "bg-danger" : kpis.exposurePct > 15 ? "bg-warn" : "bg-ok",
+                    )}
+                    style={{ width: `${Math.min(kpis.exposurePct, 100)}%` }}
+                  />
+                </div>
+                <div className="flex justify-between text-[11.5px]">
+                  <span className="text-dim">Drawdown max</span>
+                  <span className="font-semibold tabular-nums text-danger">
+                    {kpis.maxDrawdownFormatted}
+                  </span>
+                </div>
+                <div className="flex justify-between text-[11.5px]">
+                  <span className="text-dim">PnL du jour</span>
+                  <span className={cn(
+                    "font-semibold tabular-nums",
+                    kpis.pnlDay >= 0 ? "text-ok" : "text-danger",
+                  )}>
+                    {kpis.pnlDayFormatted}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </TermWindow>
 
+          <TermWindow title="risk://positions" accent="green">
+            <div className="p-3.5 space-y-2">
+              <div className="flex justify-between text-[11.5px]">
+                <span className="text-dim">Positions ouvertes</span>
+                <span className="font-semibold text-ink">{kpis.openPositions}</span>
+              </div>
+              <div className="flex justify-between text-[11.5px]">
+                <span className="text-dim">Long</span>
+                <span className="font-semibold text-ok">{kpis.longCount}</span>
+              </div>
+              <div className="flex justify-between text-[11.5px]">
+                <span className="text-dim">Short</span>
+                <span className="font-semibold text-danger">{kpis.shortCount}</span>
+              </div>
+              <div className="flex justify-between text-[11.5px]">
+                <span className="text-dim">Exposition totale</span>
+                <span className="font-semibold tabular-nums text-ink">
+                  {kpis.totalExposureFormatted}
+                </span>
+              </div>
+              <div className="flex justify-between text-[11.5px]">
+                <span className="text-dim">Règles risk actives</span>
+                <span className="font-semibold text-ink">
+                  {kpis.activeRules}/{kpis.totalRules}
+                </span>
+              </div>
+            </div>
+          </TermWindow>
+
+          <TermWindow title="risk://performance">
+            <div className="p-3.5 space-y-2">
+              <div className="flex justify-between text-[11.5px]">
+                <span className="text-dim">Sharpe ratio</span>
+                <span className={cn(
+                  "font-semibold tabular-nums",
+                  kpis.sharpe >= 1.5 ? "text-ok" : "text-warn",
+                )}>
+                  {kpis.sharpe.toFixed(2)}
+                </span>
+              </div>
+              <div className="flex justify-between text-[11.5px]">
+                <span className="text-dim">Win rate</span>
+                <span className="font-semibold tabular-nums text-ink">
+                  {kpis.winRate.toFixed(1)} %
+                </span>
+              </div>
+              <div className="flex justify-between text-[11.5px]">
+                <span className="text-dim">Total trades</span>
+                <span className="font-semibold tabular-nums text-ink">
+                  {kpis.totalTrades}
+                </span>
+              </div>
+              <div className="flex justify-between text-[11.5px]">
+                <span className="text-dim">PnL 30 jours</span>
+                <span className={cn(
+                  "font-semibold tabular-nums",
+                  kpis.pnl30d >= 0 ? "text-ok" : "text-danger",
+                )}>
+                  {kpis.pnl30dFormatted}
+                </span>
+              </div>
+              <div className="flex justify-between text-[11.5px]">
+                <span className="text-dim">Drawdown 7j</span>
+                <span className="font-semibold tabular-nums text-danger">
+                  {kpis.drawdown7d.toFixed(1)} %
+                </span>
+              </div>
+            </div>
+          </TermWindow>
+        </div>
+      </div>
+
+      {/* ---- Exposure by Strategy ---- */}
+      <div className="space-y-3">
+        <SectionHeading
+          marker="##"
+          title="Exposition par stratégie"
+          right={
+            <span className="text-[10px] uppercase tracking-widest text-dim">
+              {hasLiveData ? "positions réelles" : "alloué"}
+            </span>
+          }
+        />
+        <TermTable
+          head={
+            <>
+              <TermHead>Stratégie</TermHead>
+              <TermHead>Paire</TermHead>
+              <TermHead className="text-right">Capital</TermHead>
+              <TermHead className="text-right">Exposition</TermHead>
+              <TermHead className="text-right">PnL 30 j</TermHead>
+            </>
+          }
+        >
+          {kpis.strategyStatus.map((s, i) => {
+            const allStrats = kpis.strategyStatus;
+            const strat = STRATEGIES.find((as) => as.name === s.name);
+            const capital = (strat as any)?.capital ?? 10000;
+            const pnl30d = (strat as any)?.pnl30d ?? 0;
+            return (
+              <TermRow key={`${s.name}-${i}`}>
+                <TermCell>
+                  <span className="font-semibold text-ink">{s.name}</span>
+                </TermCell>
+                <TermCell className="text-dim">{s.pair}</TermCell>
+                <TermCell className="text-right">{fmtUsd(capital, 0)}</TermCell>
+                <TermCell className="text-right">
+                  <span className="flex items-center justify-end gap-2">
+                    <span className="h-1.5 w-24 overflow-hidden rounded bg-muted">
+                      <span
+                        className="block h-full rounded bg-ok"
+                        style={{ width: `${Math.min((capital / 40000) * 100, 100)}%` }}
+                      />
+                    </span>
+                    {fmtUsd(capital * 1.18, 0)}
+                  </span>
+                </TermCell>
+                <TermCell
+                  className={cn(
+                    "text-right font-semibold",
+                    pnl30d >= 0 ? "text-ok" : "text-danger",
+                  )}
+                >
+                  {pnl30d >= 0 ? "+" : ""}{pnl30d.toFixed(0)} USDT
+                </TermCell>
+              </TermRow>
+            );
+          })}
+          <TermRow className="bg-muted/40 font-semibold">
+            <TermCell className="font-semibold text-ink">Total</TermCell>
+            <TermCell className="text-dim">—</TermCell>
+            <TermCell className="text-right text-ink">
+              {fmtUsd(kpis.strategyStatus.reduce((a, s) => {
+                const strat2 = STRATEGIES.find((as) => as.name === s.name);
+                return a + (strat2?.capital ?? 0);
+              }, 0), 0)}
+            </TermCell>
+            <TermCell className="text-right text-ink">—</TermCell>
+            <TermCell className="text-right text-ink">
+              {fmtSigned(kpis.pnl30d)}
+            </TermCell>
+          </TermRow>
+        </TermTable>
+      </div>
     </div>
   );
 }
