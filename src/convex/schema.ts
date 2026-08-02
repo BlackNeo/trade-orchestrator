@@ -37,12 +37,88 @@ const schema = defineSchema(
       .index("email", ["email"]) // index for the email. do not remove or modify
       .index("by_username", ["username"]), // index for the username. do not remove or modify
 
-    // add other tables here
+    // --- Exchange API Keys ---
+    exchangeKeys: defineTable({
+      userId: v.id("users"),
+      provider: v.union(v.literal("binance"), v.literal("okx")),
+      label: v.string(),
+      apiKey: v.string(),
+      apiSecret: v.string(),
+      passphrase: v.optional(v.string()), // OKX only
+      env: v.union(v.literal("production"), v.literal("testnet")),
+      permissions: v.array(v.string()),
+      isActive: v.boolean(),
+      createdAt: v.number(),
+    }).index("by_user", ["userId"])
+      .index("by_user_provider", ["userId", "provider"]),
 
-    // tableName: defineTable({
-    //   ...
-    //   // table fields
-    // }).index("by_field", ["field"])
+    // --- Cached market data ---
+    marketTickers: defineTable({
+      symbol: v.string(),
+      provider: v.union(v.literal("binance"), v.literal("okx")),
+      lastPrice: v.number(),
+      price24hPct: v.number(),
+      volume24h: v.number(),
+      high24h: v.number(),
+      low24h: v.number(),
+      timestamp: v.number(),
+    }).index("by_symbol", ["symbol"])
+      .index("by_provider", ["provider"]),
+
+    marketKlines: defineTable({
+      symbol: v.string(),
+      provider: v.union(v.literal("binance"), v.literal("okx")),
+      interval: v.string(),
+      open: v.number(),
+      high: v.number(),
+      low: v.number(),
+      close: v.number(),
+      volume: v.number(),
+      openTime: v.number(),
+    }).index("by_symbol_interval", ["symbol", "interval", "openTime"]),
+
+    // --- Account data ---
+    accountBalances: defineTable({
+      userId: v.id("users"),
+      provider: v.union(v.literal("binance"), v.literal("okx")),
+      asset: v.string(),
+      free: v.number(),
+      locked: v.number(),
+      total: v.number(),
+      usdValue: v.number(),
+      timestamp: v.number(),
+    }).index("by_user", ["userId"])
+      .index("by_user_provider", ["userId", "provider"]),
+
+    accountPositions: defineTable({
+      userId: v.id("users"),
+      provider: v.union(v.literal("binance"), v.literal("okx")),
+      symbol: v.string(),
+      side: v.union(v.literal("LONG"), v.literal("SHORT")),
+      size: v.number(),
+      entryPrice: v.number(),
+      markPrice: v.number(),
+      unrealizedPnl: v.number(),
+      leverage: v.number(),
+      margin: v.number(),
+      liquidationPrice: v.number(),
+      timestamp: v.number(),
+    }).index("by_user", ["userId"])
+      .index("by_user_provider", ["userId", "provider"]),
+
+    accountOrders: defineTable({
+      userId: v.id("users"),
+      provider: v.union(v.literal("binance"), v.literal("okx")),
+      orderId: v.string(),
+      symbol: v.string(),
+      side: v.union(v.literal("BUY"), v.literal("SELL")),
+      type: v.string(),
+      price: v.number(),
+      qty: v.number(),
+      status: v.string(),
+      timestamp: v.number(),
+    }).index("by_user", ["userId"])
+      .index("by_user_provider", ["userId", "provider"]),
   },
   {
     schemaValidation: false,

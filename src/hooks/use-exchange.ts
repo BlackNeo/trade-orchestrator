@@ -1,0 +1,162 @@
+import { api } from "@/convex/_generated/api";
+import { useAuth } from "./use-auth";
+import { useMutation, useQuery } from "convex/react";
+import { useCallback, useState } from "react";
+
+// ---- Exchange key management ----
+
+export function useExchangeKeys() {
+  const { user } = useAuth();
+  const keys = useQuery(
+    api["exchange/data"].getUserKeys,
+    user ? { userId: user._id } : "skip"
+  );
+  const addKey = useMutation(api["exchange/data"].addExchangeKey);
+  const removeKey = useMutation(api["exchange/data"].removeExchangeKey);
+  const testKey = useMutation(api["exchange/data"].testExchangeConnection);
+
+  const add = useCallback(
+    async (opts: {
+      provider: "binance" | "okx";
+      label: string;
+      apiKey: string;
+      apiSecret: string;
+      passphrase?: string;
+      env: "production" | "testnet";
+    }) => {
+      if (!user) throw new Error("Not authenticated");
+      return addKey({
+        userId: user._id,
+        ...opts,
+        permissions: ["read", "trade"],
+      });
+    },
+    [user, addKey]
+  );
+
+  const remove = useCallback(
+    async (keyId: string) => {
+      return removeKey({ keyId: keyId as any });
+    },
+    [removeKey]
+  );
+
+  const test = useCallback(
+    async (keyId: string) => {
+      return testKey({ keyId: keyId as any });
+    },
+    [testKey]
+  );
+
+  return {
+    keys: keys ?? [],
+    isLoading: keys === undefined,
+    add,
+    remove,
+    test,
+  };
+}
+
+// ---- Market data ----
+
+export function useMarketTickers() {
+  const tickers = useQuery(api["exchange/data"].getTickers);
+  return {
+    tickers: tickers ?? [],
+    isLoading: tickers === undefined,
+  };
+}
+
+export function useMarketTicker(symbol: string) {
+  const ticker = useQuery(api["exchange/data"].getTicker, { symbol });
+  return {
+    ticker,
+    isLoading: ticker === undefined,
+  };
+}
+
+export function useKlines(symbol: string, interval: string = "1h", limit: number = 100) {
+  const klines = useQuery(api["exchange/data"].getKlines, { symbol, interval, limit });
+  return {
+    klines: klines ?? [],
+    isLoading: klines === undefined,
+  };
+}
+
+// ---- Account data ----
+
+export function useAccountBalances() {
+  const { user } = useAuth();
+  const balances = useQuery(
+    api["exchange/data"].getUserBalances,
+    user ? { userId: user._id } : "skip"
+  );
+  return {
+    balances: balances ?? [],
+    isLoading: balances === undefined,
+  };
+}
+
+export function useAccountPositions() {
+  const { user } = useAuth();
+  const positions = useQuery(
+    api["exchange/data"].getUserPositions,
+    user ? { userId: user._id } : "skip"
+  );
+  return {
+    positions: positions ?? [],
+    isLoading: positions === undefined,
+  };
+}
+
+export function useAccountOrders() {
+  const { user } = useAuth();
+  const orders = useQuery(
+    api["exchange/data"].getUserOrders,
+    user ? { userId: user._id } : "skip"
+  );
+  return {
+    orders: orders ?? [],
+    isLoading: orders === undefined,
+  };
+}
+
+// ---- Sync actions (fetch from exchange and store in Convex) ----
+
+export function useSyncExchangeData() {
+  const { user } = useAuth();
+  const syncTickersMutation = useMutation(api["exchange/sync"].syncTickers);
+  const syncAccountMutation = useMutation(api["exchange/sync"].syncAccountData);
+  const [isSyncing, setIsSyncing] = useState(false);
+
+  const syncMarketData = useCallback(
+    async (symbols: string[]) => {
+      setIsSyncing(true);
+      try {
+        await syncTickersMutation({ symbols });
+      } finally {
+        setIsSyncing(false);
+      }
+    },
+    [syncTickersMutation]
+  );
+
+  const syncAccountData = useCallback(
+    async (keyId: string) => {
+      if (!user) throw new Error("Not authenticated");
+      setIsSyncing(true);
+      try {
+        await syncAccountMutation({ userId: user._id, keyId: keyId as any });
+      } finally {
+        setIsSyncing(false);
+      }
+    },
+    [user, syncAccountMutation]
+  );
+
+  return {
+    syncMarketData,
+    syncAccountData,
+    isSyncing,
+  };
+}

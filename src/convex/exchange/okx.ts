@@ -1,0 +1,225 @@
+"use node";
+
+"use node";
+
+import crypto from "crypto";
+
+const OKX_BASE = "https://www.okx.com";
+const OKX_DEMO = "https://www.okx.com";
+
+function getBaseUrl(env: string): string {
+  return env === "testnet" ? OKX_DEMO : OKX_BASE;
+}
+
+function sign(timestamp: string, method: string, path: string, body: string, secret: string): string {
+  const prehash = timestamp + method.toUpperCase() + path + body;
+  return crypto.createHmac("sha256", secret).update(prehash).digest("base64");
+}
+
+// ---- Public endpoints (no auth) ----
+
+export async function fetchTicker(
+  instId: string,
+  env: string = "production",
+): Promise<{
+  symbol: string;
+  lastPrice: number;
+  price24hPct: number;
+  volume24h: number;
+  high24h: number;
+  low24h: number;
+}> {
+  const base = getBaseUrl(env);
+  const res = await fetch(
+    `${base}/api/v5/market/ticker?instId=${instId}`,
+  );
+  if (!res.ok) throw new Error(`OKX ticker error: ${res.status}`);
+  const json = await res.json();
+  if (json.code !== "0") throw new Error(`OKX ticker: ${json.msg}`);
+  const d = json.data[0];
+  return {
+    symbol: d.instId,
+    lastPrice: parseFloat(d.last),
+    price24hPct: parseFloat(d.sodUtc8) > 0
+      ? ((parseFloat(d.last) - parseFloat(d.sodUtc8)) / parseFloat(d.sodUtc8)) * 100
+      : 0,
+    volume24h: parseFloat(d.volCcy24h),
+    high24h: parseFloat(d.high24h),
+    low24h: parseFloat(d.low24h),
+  };
+}
+
+export async function fetchKlines(
+  instId: string,
+  bar: string = "1H",
+  limit: number = 100,
+  env: string = "production",
+): Promise<
+  Array<{
+    openTime: number;
+    open: number;
+    high: number;
+    low: number;
+    close: number;
+    volume: number;
+  }>
+> {
+  const base = getBaseUrl(env);
+  const res = await fetch(
+    `${base}/api/v5/market/candles?instId=${instId}&bar=${bar}&limit=${limit}`,
+  );
+  if (!res.ok) throw new Error(`OKX klines error: ${res.status}`);
+  const json = await res.json();
+  if (json.code !== "0") throw new Error(`OKX klines: ${json.msg}`);
+  return json.data.map((k: any[]) => ({
+    openTime: parseInt(k[0]),
+    open: parseFloat(k[1]),
+    high: parseFloat(k[2]),
+    low: parseFloat(k[3]),
+    close: parseFloat(k[4]),
+    volume: parseFloat(k[5]),
+  }));
+}
+
+// ---- Authenticated endpoints ----
+
+function authHeaders(
+  apiKey: string,
+  secret: string,
+  passphrase: string,
+  method: string,
+  path: string,
+  body: string = "",
+): Record<string, string> {
+  const timestamp = new Date().toISOString();
+  const sig = sign(timestamp, method, path, body, secret);
+  return {
+    "OK-ACCESS-KEY": apiKey,
+    "OK-ACCESS-SIGN": sig,
+    "OK-ACCESS-TIMESTAMP": timestamp,
+    "OK-ACCESS-PASSPHRASE": passphrase,
+    "Content-Type": "application/json",
+  };
+}
+
+export async function fetchAccountBalance(
+  apiKey: string,
+  secret: string,
+  passphrase: string,
+  env: string = "production",
+): Promise<
+  Array<{
+    asset: string;
+    free: number;
+    locked: number;
+    total: number;
+  }>
+> {
+  const base = getBaseUrl(env);
+  const path = "/api/v5/account/balance";
+  const headers = authHeaders(apiKey, secret, passphrase, "GET", path);
+
+  const res = await fetch(`${base}${path}`, { headers });
+  if (!res.ok) {
+    const err = await res.text();
+    throw new Error(`OKX balance error: ${res.status} ${err}`);
+  }
+  const json = await res.json();
+  if (json.code !== "0") throw new Error(`OKX balance: ${json.msg}`);
+
+  const details = json.data?.[0]?.details || [];
+  return details
+    .filter((d: any) => parseFloat(d.availBal) > 0 || parseFloat(d.frozenBal) > 0)
+    .map((d: any) => ({
+      asset: d.ccy,
+      free: parseFloat(d.availBal),
+      locked: parseFloat(d.frozenBal),
+      total: parseFloat(d.eq),
+    }));
+}
+
+export async function fetchPositions(
+  apiKey: string,
+  secret: string,
+  passphrase: string,
+  env: string = "production",
+): Promise<
+  Array<{
+    symbol: string;
+    side: "LONG" | "SHORT";
+    size: number;
+    entryPrice: number;
+    markPrice: number;
+    unrealizedPnl: number;
+    leverage: number;
+    margin: number;
+    liquidationPrice: number;
+  }>
+> {
+  const base = getBaseUrl(env);
+  const path = "/api/v5/account/positions";
+  const headers = authHeaders(apiKey, secret, passphrase, "GET", path);
+
+  const res = await fetch(`${base}${path}`, { headers });
+  if (!res.ok) {
+    const err = await res.text();
+    throw new Error(`OKX positions error: ${res.status} ${err}`);
+  }
+  const json = await res.json();
+  if (json.code !== "0") throw new Error(`OKX positions: ${json.msg}`);
+
+  return json.data
+    .filter((p: any) => parseFloat(p.pos) !== 0)
+    .map((p: any) => ({
+      symbol: p.instId,
+      side: parseFloat(p.pos) > 0 ? "LONG" : "SHORT",
+      size: Math.abs(parseFloat(p.pos)),
+      entryPrice: parseFloat(p.avgPx),
+      markPrice: parseFloat(p.markPx),
+      unrealizedPnl: parseFloat(p.upl),
+      leverage: parseInt(p.lever),
+      margin: parseFloat(p.margin),
+      liquidationPrice: parseFloat(p.liqPx || "0"),
+    }));
+}
+
+export async function fetchOpenOrders(
+  apiKey: string,
+  secret: string,
+  passphrase: string,
+  env: string = "production",
+): Promise<
+  Array<{
+    orderId: string;
+    symbol: string;
+    side: "BUY" | "SELL";
+    type: string;
+    price: number;
+    qty: number;
+    status: string;
+    time: number;
+  }>
+> {
+  const base = getBaseUrl(env);
+  const path = "/api/v5/trade/orders-pending";
+  const headers = authHeaders(apiKey, secret, passphrase, "GET", path);
+
+  const res = await fetch(`${base}${path}`, { headers });
+  if (!res.ok) {
+    const err = await res.text();
+    throw new Error(`OKX openOrders error: ${res.status} ${err}`);
+  }
+  const json = await res.json();
+  if (json.code !== "0") throw new Error(`OKX openOrders: ${json.msg}`);
+
+  return json.data.map((o: any) => ({
+    orderId: o.ordId,
+    symbol: o.instId,
+    side: o.side.toUpperCase() as "BUY" | "SELL",
+    type: o.ordType,
+    price: parseFloat(o.px),
+    qty: parseFloat(o.sz),
+    status: o.state,
+    time: parseInt(o.cTime),
+  }));
+}

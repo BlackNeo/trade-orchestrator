@@ -1,0 +1,200 @@
+"use node";
+
+import crypto from "crypto";
+
+const BINANCE_FUTURES_BASE = "https://fapi.binance.com";
+const BINANCE_FUTURES_TESTNET = "https://testnet.binancefuture.com";
+
+function getBaseUrl(env: string): string {
+  return env === "testnet" ? BINANCE_FUTURES_TESTNET : BINANCE_FUTURES_BASE;
+}
+
+function sign(queryString: string, secret: string): string {
+  return crypto.createHmac("sha256", secret).update(queryString).digest("hex");
+}
+
+// ---- Public endpoints (no auth) ----
+
+export async function fetchTicker(
+  symbol: string,
+  env: string = "production",
+): Promise<{
+  symbol: string;
+  lastPrice: number;
+  price24hPct: number;
+  volume24h: number;
+  high24h: number;
+  low24h: number;
+}> {
+  const base = getBaseUrl(env);
+  const res = await fetch(
+    `${base}/fapi/v1/ticker/24hr?symbol=${symbol}`,
+  );
+  if (!res.ok) throw new Error(`Binance ticker error: ${res.status}`);
+  const data = await res.json();
+  return {
+    symbol: data.symbol,
+    lastPrice: parseFloat(data.lastPrice),
+    price24hPct: parseFloat(data.priceChangePercent),
+    volume24h: parseFloat(data.quoteVolume),
+    high24h: parseFloat(data.highPrice),
+    low24h: parseFloat(data.lowPrice),
+  };
+}
+
+export async function fetchKlines(
+  symbol: string,
+  interval: string = "1h",
+  limit: number = 100,
+  env: string = "production",
+): Promise<
+  Array<{
+    openTime: number;
+    open: number;
+    high: number;
+    low: number;
+    close: number;
+    volume: number;
+  }>
+> {
+  const base = getBaseUrl(env);
+  const res = await fetch(
+    `${base}/fapi/v1/klines?symbol=${symbol}&interval=${interval}&limit=${limit}`,
+  );
+  if (!res.ok) throw new Error(`Binance klines error: ${res.status}`);
+  const data = await res.json();
+  return data.map((k: any[]) => ({
+    openTime: k[0],
+    open: parseFloat(k[1]),
+    high: parseFloat(k[2]),
+    low: parseFloat(k[3]),
+    close: parseFloat(k[4]),
+    volume: parseFloat(k[5]),
+  }));
+}
+
+// ---- Authenticated endpoints ----
+
+export async function fetchAccountBalance(
+  apiKey: string,
+  apiSecret: string,
+  env: string = "production",
+): Promise<
+  Array<{
+    asset: string;
+    free: number;
+    locked: number;
+    total: number;
+  }>
+> {
+  const base = getBaseUrl(env);
+  const timestamp = Date.now();
+  const queryString = `timestamp=${timestamp}`;
+  const signature = sign(queryString, apiSecret);
+
+  const res = await fetch(
+    `${base}/fapi/v2/account?${queryString}&signature=${signature}`,
+    { headers: { "X-MBX-APIKEY": apiKey } },
+  );
+  if (!res.ok) {
+    const err = await res.text();
+    throw new Error(`Binance account error: ${res.status} ${err}`);
+  }
+  const data = await res.json();
+  return (data.assets || [])
+    .filter((a: any) => parseFloat(a.walletBalance) !== 0)
+    .map((a: any) => ({
+      asset: a.asset,
+      free: parseFloat(a.availableBalance),
+      locked: parseFloat(a.walletBalance) - parseFloat(a.availableBalance),
+      total: parseFloat(a.walletBalance),
+    }));
+}
+
+export async function fetchPositions(
+  apiKey: string,
+  apiSecret: string,
+  env: string = "production",
+): Promise<
+  Array<{
+    symbol: string;
+    side: "LONG" | "SHORT";
+    size: number;
+    entryPrice: number;
+    markPrice: number;
+    unrealizedPnl: number;
+    leverage: number;
+    margin: number;
+    liquidationPrice: number;
+  }>
+> {
+  const base = getBaseUrl(env);
+  const timestamp = Date.now();
+  const queryString = `timestamp=${timestamp}`;
+  const signature = sign(queryString, apiSecret);
+
+  const res = await fetch(
+    `${base}/fapi/v2/positionRisk?${queryString}&signature=${signature}`,
+    { headers: { "X-MBX-APIKEY": apiKey } },
+  );
+  if (!res.ok) {
+    const err = await res.text();
+    throw new Error(`Binance positions error: ${res.status} ${err}`);
+  }
+  const data = await res.json();
+  return data
+    .filter((p: any) => parseFloat(p.positionAmt) !== 0)
+    .map((p: any) => ({
+      symbol: p.symbol,
+      side: parseFloat(p.positionAmt) > 0 ? "LONG" : "SHORT",
+      size: Math.abs(parseFloat(p.positionAmt)),
+      entryPrice: parseFloat(p.entryPrice),
+      markPrice: parseFloat(p.markPrice),
+      unrealizedPnl: parseFloat(p.unRealizedProfit),
+      leverage: parseInt(p.leverage),
+      margin: parseFloat(p.isolatedMargin || p.initialMargin || "0"),
+      liquidationPrice: parseFloat(p.liquidationPrice || "0"),
+    }));
+}
+
+export async function fetchOpenOrders(
+  apiKey: string,
+  apiSecret: string,
+  env: string = "production",
+): Promise<
+  Array<{
+    orderId: string;
+    symbol: string;
+    side: "BUY" | "SELL";
+    type: string;
+    price: number;
+    qty: number;
+    status: string;
+    time: number;
+  }>
+> {
+  const base = getBaseUrl(env);
+  const timestamp = Date.now();
+  const queryString = `timestamp=${timestamp}`;
+  const signature = sign(queryString, apiSecret);
+
+  const res = await fetch(
+    `${base}/fapi/v1/openOrders?${queryString}&signature=${signature}`,
+    { headers: { "X-MBX-APIKEY": apiKey } },
+  );
+  if (!res.ok) {
+    const err = await res.text();
+    throw new Error(`Binance openOrders error: ${res.status} ${err}`);
+  }
+  const data = await res.json();
+  return data.map((o: any) => ({
+    orderId: o.orderId.toString(),
+    symbol: o.symbol,
+    side: o.side,
+    type: o.type,
+    price: parseFloat(o.price),
+    qty: parseFloat(o.origQty),
+    status: o.status,
+    time: o.time,
+  }));
+}
