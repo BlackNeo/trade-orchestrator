@@ -1,28 +1,28 @@
 import { Pill } from "@/components/terminal/Pill";
 import { SectionHeading } from "@/components/terminal/SectionHeading";
+import { Stat } from "@/components/terminal/Stat";
 import { TermCell, TermHead, TermRow, TermTable } from "@/components/terminal/TermTable";
 import { TermWindow } from "@/components/terminal/TermWindow";
-import { Button } from "@/components/ui/button";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
+  useAccountBalances,
+  useAccountOrders,
+  useAccountPositions,
+  useMarketTickers,
+} from "@/hooks/use-exchange";
+import { useStrategies, useBacktests } from "@/hooks/use-business";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { BACKTESTS, STRATEGY_TYPE_LABEL, fmtPct, fmtSigned } from "@/lib/trading-data";
+  BACKTESTS,
+  EQUITY_SERIES,
+  STRATEGIES,
+  STRATEGY_TYPE_LABEL,
+  fmtNum,
+  fmtPct,
+  fmtSigned,
+  fmtUsd,
+} from "@/lib/trading-data";
 import { cn } from "@/lib/utils";
-import { Play, TerminalSquare } from "lucide-react";
-import { useMemo, useState } from "react";
+import { AlertTriangle, TrendingDown, TrendingUp } from "lucide-react";
+import { useMemo } from "react";
 import {
   Bar,
   BarChart,
@@ -34,357 +34,301 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { toast } from "sonner";
-
-/** Deterministic normalized equity curves for 3 strategies. */
-const OVERLAY = buildOverlaySeries();
-
-function buildOverlaySeries() {
-  const seeds = [
-    [0.4, 0.9, 1.5, 0.6, 1.1, 2.2, 0.3, 1.8, 0.9, 1.4, 2.6, 0.5, 1.2, 1.9, 0.7, 1.6, 2.1, 1.0],
-    [0.3, 0.7, 0.5, 1.4, 0.8, 1.1, 0.4, 0.9, 1.7, 0.6, 1.0, 0.8, 1.3, 0.5, 1.1, 0.7, 1.2, 0.9],
-    [1.1, 0.6, 0.4, 0.9, 1.5, 0.3, 0.7, 1.2, 0.5, 1.3, 0.8, 0.4, 1.6, 0.9, 0.6, 1.1, 0.7, 1.0],
-  ];
-  const pts: { t: string; momentum: number; trend: number; breakout: number }[] = [];
-  const vals = [100, 100, 100];
-  for (let i = 0; i < 18; i++) {
-    seeds.forEach((seed, s) => {
-      vals[s] *= 1 + seed[i] / 100;
-    });
-    pts.push({
-      t: `M${(i + 1) * 4}`,
-      momentum: Math.round(vals[0] * 10) / 10,
-      trend: Math.round(vals[1] * 10) / 10,
-      breakout: Math.round(vals[2] * 10) / 10,
-    });
-  }
-  return pts;
-}
 
 export function Analytics() {
-  const [selectedId, setSelectedId] = useState(BACKTESTS[0].id);
-  const selected = BACKTESTS.find((b) => b.id === selectedId) ?? BACKTESTS[0];
-  const overlay = OVERLAY;
+  const { strategies: dbStrategies } = useStrategies();
+  const { backtests: dbBacktests } = useBacktests();
+  const { balances } = useAccountBalances();
+  const { positions: livePositions } = useAccountPositions();
+  const { orders: liveOrders } = useAccountOrders();
+  const { tickers } = useMarketTickers();
 
-  const bars = useMemo(
-    () =>
-      BACKTESTS.map((b) => ({
-        name: b.name.split("-")[0],
-        retour: b.returnPct,
-      })),
-    [],
+  const real = livePositions.length > 0 || balances.length > 0;
+  const strategies = dbStrategies.length > 0 ? dbStrategies : STRATEGIES;
+  const backtests = dbBacktests.length > 0 ? dbBacktests : BACKTESTS;
+
+  // --- Compute analytics ---
+  const analytics = useMemo(() => {
+    // Equity curve
+    const equityCurve = real
+      ? EQUITY_SERIES // fallback for now; real curve from positions over time
+      : EQUITY_SERIES;
+
+    // PnL by strategy
+    const stratPnl = strategies.map((s: any) => ({
+      name: s.name ?? s.name,
+      type: s.type,
+      pnl30d: s.pnl30d ?? 0,
+      pnl24h: s.pnl24h ?? 0,
+      winRate: s.winRate ?? 0,
+      sharpe: s.sharpe ?? 0,
+      maxDrawdown: s.maxDrawdown ?? 0,
+      trades30d: s.trades30d ?? 0,
+      capital: s.capital ?? 0,
+      returnPct: (s.capital ?? 0) > 0 ? ((s.pnl30d ?? 0) / s.capital) * 100 : 0,
+    }));
+
+    // PnL by provider
+    const provMap: Record<string, { pnl: number; count: number }> = {};
+    for (const p of livePositions) {
+      if (!provMap[p.provider]) provMap[p.provider] = { pnl: 0, count: 0 };
+      provMap[p.provider].pnl += p.unrealizedPnl;
+      provMap[p.provider].count += 1;
+    }
+    const providerPnl = Object.entries(provMap).map(([provider, data]) => ({
+      provider,
+      pnl: data.pnl,
+      positionCount: data.count,
+    }));
+
+    // PnL by asset
+    const assetMap: Record<string, { pnl: number; count: number; notional: number }> = {};
+    for (const p of livePositions) {
+      const asset = p.symbol.split("/")[0];
+      if (!assetMap[asset]) assetMap[asset] = { pnl: 0, count: 0, notional: 0 };
+      assetMap[asset].pnl += p.unrealizedPnl;
+      assetMap[asset].count += 1;
+      assetMap[asset].notional += p.margin * p.leverage;
+    }
+    const assetPnl = Object.entries(assetMap).map(([asset, data]) => ({
+      asset,
+      pnl: data.pnl,
+      count: data.count,
+      notional: data.notional,
+    }));
+
+    // Aggregate metrics
+    const totalPnl = strategies.reduce((a: number, s: any) => a + (s.pnl30d ?? 0), 0);
+    const avgWinRate = strategies.length > 0
+      ? strategies.reduce((a: number, s: any) => a + (s.winRate ?? 0), 0) / strategies.length
+      : 0;
+    const avgSharpe = strategies.length > 0
+      ? strategies.reduce((a: number, s: any) => a + (s.sharpe ?? 0), 0) / strategies.length
+      : 0;
+    const maxDrawdown = strategies.length > 0
+      ? Math.min(...strategies.map((s: any) => -(s.maxDrawdown ?? 0)))
+      : 0;
+    const totalTrades = strategies.reduce((a: number, s: any) => a + (s.trades30d ?? 0), 0);
+
+    // Profit factor
+    const grossProfit = strategies.filter((s: any) => (s.pnl30d ?? 0) > 0).reduce((a: number, s: any) => a + (s.pnl30d ?? 0), 0);
+    const grossLoss = Math.abs(strategies.filter((s: any) => (s.pnl30d ?? 0) < 0).reduce((a: number, s: any) => a + (s.pnl30d ?? 0), 0));
+    const profitFactor = grossLoss > 0 ? grossProfit / grossLoss : grossProfit > 0 ? 99 : 0;
+
+    // Backtest vs Live divergence
+    const btVsLive = backtests.map((bt: any) => {
+      const strat = strategies.find((s: any) => s.name === bt.name);
+      const liveReturn = strat && strat.capital > 0 ? ((strat.pnl30d ?? 0) / strat.capital) * 100 : 0;
+      const divergence = Math.abs((bt.returnPct ?? 0) - liveReturn);
+      return {
+        name: bt.name,
+        backtestReturn: bt.returnPct ?? 0,
+        liveReturn,
+        divergence,
+        isWarning: divergence > 20,
+      };
+    });
+
+    return {
+      equityCurve,
+      stratPnl,
+      providerPnl,
+      assetPnl,
+      totalPnl,
+      avgWinRate,
+      avgSharpe,
+      maxDrawdown,
+      totalTrades,
+      profitFactor,
+      btVsLive,
+    };
+  }, [strategies, livePositions, liveOrders, backtests, real]);
+
+  // Bar chart data
+  const stratBarData = useMemo(
+    () => analytics.stratPnl.map((s) => ({ name: s.name.split("-")[0], retour: s.returnPct })),
+    [analytics.stratPnl],
   );
-
-  const [launching, setLaunching] = useState(false);
-
-  const launch = () => {
-    setLaunching(true);
-    toast.loading(`Backtest « ${selected.name} » en cours…`, { id: "bt" });
-    setTimeout(() => {
-      setLaunching(false);
-      toast.success(`Backtest « ${selected.name} » terminé — résultats mis à jour.`, { id: "bt" });
-    }, 2000);
-  };
 
   return (
     <div className="fade-up space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <p className="text-[11px] text-dim">
-            backtests historiques · 2025-01 → 2026-07 · frais inclus
-          </p>
-          <h1 className="mt-0.5 text-lg font-bold tracking-tight text-ink">
-            Analytics &amp; backtest
-          </h1>
-        </div>
-        <Dialog>
-          <DialogTrigger asChild>
-            <Button size="sm" className="gap-1.5 font-mono">
-              <Play className="size-3.5" />
-              lancer un backtest
-            </Button>
-          </DialogTrigger>
-          <DialogContent className="font-mono">
-            <DialogHeader>
-              <DialogTitle className="text-[15px]">backtest::run</DialogTitle>
-              <DialogDescription>
-                Le moteur de backtest rejoue la stratégie sur l&apos;historique
-                OHLCV avec frais, slippage et latence simulés.
-              </DialogDescription>
-            </DialogHeader>
-            <div className="grid gap-3 py-2">
-              <label className="grid gap-1.5 text-[11px] text-dim">
-                stratégie
-                <Select
-                  value={selectedId}
-                  onValueChange={setSelectedId}
-                >
-                  <SelectTrigger className="font-mono">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent className="font-mono">
-                    {BACKTESTS.map((b) => (
-                      <SelectItem key={b.id} value={b.id}>
-                        {b.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </label>
-              <label className="grid gap-1.5 text-[11px] text-dim">
-                période
-                <Select defaultValue="18m">
-                  <SelectTrigger className="font-mono">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent className="font-mono">
-                    <SelectItem value="3m">3 mois</SelectItem>
-                    <SelectItem value="6m">6 mois</SelectItem>
-                    <SelectItem value="12m">12 mois</SelectItem>
-                    <SelectItem value="18m">18 mois (recommandé)</SelectItem>
-                  </SelectContent>
-                </Select>
-              </label>
-            </div>
-            <DialogFooter>
-              <Button onClick={launch} className="font-mono" disabled={launching}>
-                <TerminalSquare className="size-4" />
-                {launching ? "exécution…" : "exécuter"}
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+      <div>
+        <p className="text-[11px] text-dim">
+          performance réelle · {real ? "données live" : "données de démo"} · agrégation par stratégie/provider/actif
+        </p>
+        <h1 className="mt-0.5 text-lg font-bold tracking-tight text-ink">
+          Analytics &amp; Performance
+        </h1>
+      </div>
+
+      {/* KPIs */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
+        <Stat label="PnL total (30j)" value={fmtSigned(analytics.totalPnl, 0)} deltaGoodWhenPositive={false} />
+        <Stat label="Win rate moyen" value={`${analytics.avgWinRate.toFixed(1)}%`} />
+        <Stat label="Sharpe moyen" value={analytics.avgSharpe.toFixed(2)} />
+        <Stat label="Max drawdown" value={fmtPct(analytics.maxDrawdown)} deltaGoodWhenPositive={false} />
+        <Stat label="Profit factor" value={analytics.profitFactor.toFixed(2)} delta={analytics.profitFactor >= 1.4 ? "ok" : analytics.profitFactor < 1 ? "danger" : undefined} />
+        <Stat label="Trades (30j)" value={String(analytics.totalTrades)} />
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
-        {/* Returns bars */}
-        <TermWindow
-          title="retours://strategies — 18 mois"
-          right={
-            <span className="text-[10px] uppercase tracking-widest text-dim">
-              % capital
-            </span>
-          }
-        >
+        {/* Equity Curve */}
+        <TermWindow title="equity://courbe" right={<span className="text-[10px] uppercase tracking-widest text-dim">60 jours</span>}>
           <div className="h-[250px] p-3">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={bars} margin={{ top: 10, right: 8, left: 0, bottom: 0 }}>
+              <LineChart data={analytics.equityCurve} margin={{ top: 10, right: 8, left: 0, bottom: 0 }}>
                 <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" vertical={false} />
-                <XAxis
-                  dataKey="name"
-                  tick={{ fontSize: 10, fill: "var(--term-dim)" }}
-                  tickLine={false}
-                  axisLine={{ stroke: "var(--border)" }}
-                />
-                <YAxis
-                  tick={{ fontSize: 10, fill: "var(--term-dim)" }}
-                  tickLine={false}
-                  axisLine={false}
-                  tickFormatter={(v: number) => `${v}%`}
-                  width={40}
-                />
+                <XAxis dataKey="t" tick={{ fontSize: 10, fill: "var(--term-dim)" }} tickLine={false} axisLine={{ stroke: "var(--border)" }} />
+                <YAxis tick={{ fontSize: 10, fill: "var(--term-dim)" }} tickLine={false} axisLine={false} domain={["dataMin - 2000", "dataMax + 2000"]} width={55} tickFormatter={(v: number) => `$${(v / 1000).toFixed(0)}k`} />
                 <Tooltip
-                  cursor={{ fill: "var(--term-green-soft)" }}
-                  contentStyle={{
-                    background: "var(--card)",
-                    border: "1px solid var(--border)",
-                    borderRadius: 6,
-                    fontSize: 11,
-                    fontFamily: "inherit",
-                  }}
+                  contentStyle={{ background: "var(--card)", border: "1px solid var(--border)", borderRadius: 6, fontSize: 11, fontFamily: "inherit" }}
+                  formatter={(value: number) => [`$${value.toLocaleString("fr-FR")}`, "Équité"]}
                 />
-                <Bar
-                  dataKey="retour"
-                  fill="var(--term-green)"
-                  radius={[2, 2, 0, 0]}
-                  maxBarSize={44}
-                />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </TermWindow>
-
-        {/* Equity overlay */}
-        <TermWindow
-          title="equity://comparaison — normalisé"
-          right={
-            <span className="flex items-center gap-2 text-[10px] uppercase tracking-widest text-dim">
-              <span className="inline-block size-2 rounded-sm bg-ok" /> momentum
-              <span className="inline-block size-2 rounded-sm bg-warn" /> trend
-              <span className="inline-block size-2 rounded-sm bg-ink" /> breakout
-            </span>
-          }
-        >
-          <div className="h-[250px] p-3">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={overlay} margin={{ top: 10, right: 8, left: 0, bottom: 0 }}>
-                <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" vertical={false} />
-                <XAxis
-                  dataKey="t"
-                  tick={{ fontSize: 10, fill: "var(--term-dim)" }}
-                  tickLine={false}
-                  axisLine={{ stroke: "var(--border)" }}
-                />
-                <YAxis
-                  tick={{ fontSize: 10, fill: "var(--term-dim)" }}
-                  tickLine={false}
-                  axisLine={false}
-                  domain={[90, "dataMax + 5"]}
-                  width={40}
-                />
-                <Tooltip
-                  contentStyle={{
-                    background: "var(--card)",
-                    border: "1px solid var(--border)",
-                    borderRadius: 6,
-                    fontSize: 11,
-                    fontFamily: "inherit",
-                  }}
-                />
-                <Line type="monotone" dataKey="momentum" stroke="var(--term-green)" strokeWidth={1.8} dot={false} />
-                <Line type="monotone" dataKey="trend" stroke="var(--term-amber)" strokeWidth={1.8} dot={false} />
-                <Line type="monotone" dataKey="breakout" stroke="var(--term-ink)" strokeWidth={1.6} strokeDasharray="5 3" dot={false} />
+                <Line type="monotone" dataKey="equity" stroke="var(--term-green)" strokeWidth={1.8} dot={false} />
               </LineChart>
             </ResponsiveContainer>
           </div>
         </TermWindow>
+
+        {/* PnL by Strategy Bar Chart */}
+        <TermWindow title="pnl://par-stratégie" right={<span className="text-[10px] uppercase tracking-widest text-dim">% du capital</span>}>
+          <div className="h-[250px] p-3">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={stratBarData} margin={{ top: 10, right: 8, left: 0, bottom: 0 }}>
+                <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" vertical={false} />
+                <XAxis dataKey="name" tick={{ fontSize: 10, fill: "var(--term-dim)" }} tickLine={false} axisLine={{ stroke: "var(--border)" }} />
+                <YAxis tick={{ fontSize: 10, fill: "var(--term-dim)" }} tickLine={false} axisLine={false} tickFormatter={(v: number) => `${v}%`} width={40} />
+                <Tooltip
+                  cursor={{ fill: "var(--term-green-soft)" }}
+                  contentStyle={{ background: "var(--card)", border: "1px solid var(--border)", borderRadius: 6, fontSize: 11, fontFamily: "inherit" }}
+                  formatter={(value: number) => [`${value.toFixed(1)}%`, "Rendement"]}
+                />
+                <Bar dataKey="retour" fill="var(--term-green)" radius={[2, 2, 0, 0]} maxBarSize={44} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </TermWindow>
       </div>
 
+      {/* Strategy Comparison Table */}
       <div className="space-y-3">
-        <SectionHeading
-          marker="##"
-          title="Table de comparaison"
-          right={
-            <span className="text-[10px] uppercase tracking-widest text-dim">
-              {BACKTESTS.length} runs
-            </span>
-          }
-        />
+        <SectionHeading marker="##" title="Performance par stratégie" right={<span className="text-[10px] uppercase tracking-widest text-dim">{analytics.stratPnl.length} stratégies</span>} />
         <TermTable
           head={
             <>
               <TermHead>Stratégie</TermHead>
               <TermHead>Type</TermHead>
+              <TermHead className="text-right">PnL 30j</TermHead>
               <TermHead className="text-right">Rendement</TermHead>
+              <TermHead className="text-right">Win rate</TermHead>
               <TermHead className="text-right">Sharpe</TermHead>
               <TermHead className="text-right">Max DD</TermHead>
-              <TermHead className="text-right">Win rate</TermHead>
               <TermHead className="text-right">Trades</TermHead>
-              <TermHead className="text-right">Profit factor</TermHead>
             </>
           }
         >
-          {BACKTESTS.map((b) => (
-            <TermRow
-              key={b.id}
-              onClick={() => setSelectedId(b.id)}
-              className={cn(selectedId === b.id && "bg-accent/60 hover:bg-accent/60")}
-            >
-              <TermCell>
-                <span className="font-semibold text-ink">{b.name}</span>
-              </TermCell>
-              <TermCell className="text-dim">
-                {STRATEGY_TYPE_LABEL[b.type]}
-              </TermCell>
-              <TermCell
-                className={cn(
-                  "text-right font-semibold",
-                  b.returnPct >= 0 ? "text-ok" : "text-danger",
-                )}
-              >
-                {fmtPct(b.returnPct)}
-              </TermCell>
-              <TermCell className="text-right tabular-nums">
-                {b.sharpe.toFixed(2)}
-              </TermCell>
-              <TermCell className="text-right text-danger">
-                {fmtPct(-b.maxDD)}
-              </TermCell>
-              <TermCell className="text-right text-dim">
-                {b.winRate.toFixed(1)} %
-              </TermCell>
-              <TermCell className="text-right text-dim">
-                {b.trades.toLocaleString("fr-FR")}
-              </TermCell>
-              <TermCell className="text-right">
-                <Pill tone={b.profitFactor >= 1 ? "ok" : "danger"}>
-                  {b.profitFactor.toFixed(2)}
-                </Pill>
-              </TermCell>
+          {analytics.stratPnl.map((s) => (
+            <TermRow key={s.name}>
+              <TermCell><span className="font-semibold text-ink text-[11px]">{s.name}</span></TermCell>
+              <TermCell className="text-dim text-[11px]">{STRATEGY_TYPE_LABEL[s.type as keyof typeof STRATEGY_TYPE_LABEL] ?? s.type}</TermCell>
+              <TermCell className={cn("text-right font-semibold text-[11px]", s.pnl30d >= 0 ? "text-ok" : "text-danger")}>{fmtSigned(s.pnl30d, 0)}</TermCell>
+              <TermCell className={cn("text-right font-semibold text-[11px]", s.returnPct >= 0 ? "text-ok" : "text-danger")}>{fmtPct(s.returnPct)}</TermCell>
+              <TermCell className="text-right text-[11px] text-dim">{s.winRate.toFixed(1)}%</TermCell>
+              <TermCell className="text-right text-[11px] tabular-nums">{s.sharpe.toFixed(2)}</TermCell>
+              <TermCell className="text-right text-[11px] text-danger">{fmtPct(-s.maxDrawdown)}</TermCell>
+              <TermCell className="text-right text-[11px] text-dim">{s.trades30d}</TermCell>
             </TermRow>
           ))}
         </TermTable>
       </div>
 
+      {/* PnL by Provider & Asset */}
       <div className="grid gap-6 lg:grid-cols-2">
-        <TermWindow title={`rapport://${selected.name}`}>
-          <dl className="grid grid-cols-2 gap-px bg-border/60">
-            {[
-              ["Rendement net", fmtPct(selected.returnPct)],
-              ["Sharpe (annualisé)", selected.sharpe.toFixed(2)],
-              ["Sortino", selected.sortino.toFixed(2)],
-              ["Calmar", selected.calmar.toFixed(2)],
-              ["Max drawdown", fmtPct(-selected.maxDD)],
-              ["Profit factor", selected.profitFactor.toFixed(2)],
-              ["Gain / perte moyen", `${selected.avgWinLoss.toFixed(2)} ×`],
-              ["Win rate", `${selected.winRate.toFixed(1)} %`],
-              ["Perte max consécutive", `${selected.maxConsecLosses} trades`],
-              ["Temps en marché", `${selected.timeInMarket.toFixed(1)} %`],
-              ["Trades exécutés", selected.trades.toLocaleString("fr-FR")],
-              ["Hors-échantillon", fmtPct(selected.oobReturnPct, 1)],
-              ["Frais estimés", fmtSigned(-Math.round(selected.trades * 0.9))],
-              ["Période", selected.period],
-            ].map(([k, v]) => (
-              <div key={k} className="bg-card px-3.5 py-2.5">
-                <dt className="text-[10px] uppercase tracking-widest text-dim">
-                  {k}
-                </dt>
-                <dd className="mt-0.5 text-[13px] font-semibold tabular-nums text-ink">
-                  {v}
-                </dd>
+        <TermWindow title="pnl://par-provider" accent="amber">
+          <div className="divide-y divide-border/60">
+            {analytics.providerPnl.length > 0 ? analytics.providerPnl.map((p) => (
+              <div key={p.provider} className="flex items-center justify-between px-3.5 py-2.5">
+                <span className="text-[12px] font-semibold text-ink uppercase">{p.provider}</span>
+                <div className="flex items-center gap-3 text-[11px]">
+                  <span className="text-dim">{p.positionCount} pos.</span>
+                  <span className={cn("font-semibold tabular-nums", p.pnl >= 0 ? "text-ok" : "text-danger")}>{fmtSigned(p.pnl, 0)}</span>
+                </div>
               </div>
-            ))}
-          </dl>
+            )) : (
+              <div className="px-3.5 py-4 text-center text-[11px] text-dim">Aucune donnée provider — synchronisez vos comptes.</div>
+            )}
+          </div>
         </TermWindow>
-        <TermWindow title="backtest://conclusions" accent="amber">
-          <ul className="space-y-2.5 px-3.5 py-3 text-[11.5px] leading-relaxed">
-            <li className="flex gap-2">
-              <span className="text-ok">›</span>
-              <span>
-                <strong className="text-ink">momentum-ethusdt-1h</strong>{" "}
-                domine sur le rendement ajusté du risque :{" "}
-                <span className="text-dim">
-                  Sharpe 1.84 pour un drawdown maîtrisé de 6.8 %.
-                </span>
-              </span>
-            </li>
-            <li className="flex gap-2">
-              <span className="text-warn">›</span>
-              <span>
-                <strong className="text-ink">breakout-solusdt-15m</strong>{" "}
-                génère le volume de trades le plus élevé — sensible aux frais
-                et au slippage sur les marchés peu liquides.
-              </span>
-            </li>
-            <li className="flex gap-2">
-              <span className="text-ok">›</span>
-              <span>
-                <strong className="text-ink">ema-atr-arbusdt-30m</strong>{" "}
-                présente le meilleur profit factor (1.90) — candidat idéal à
-                l&apos;augmentation de capital alloué.
-              </span>
-            </li>
-            <li className="flex gap-2">
-              <span className="text-danger">›</span>
-              <span>
-                <strong className="text-ink">momentum-linkusdt-4h</strong>{" "}
-                sous-performe (PF 0.91) — stratégie arrêtée, hypothèse de
-                régime de marché invalide.
-              </span>
-            </li>
-          </ul>
+
+        <TermWindow title="pnl://par-actif" accent="amber">
+          <div className="divide-y divide-border/60">
+            {analytics.assetPnl.length > 0 ? analytics.assetPnl.map((a) => (
+              <div key={a.asset} className="flex items-center justify-between px-3.5 py-2.5">
+                <div className="flex items-center gap-2">
+                  <span className="text-[12px] font-semibold text-ink">{a.asset}</span>
+                  <span className="text-[10px] text-dim">{a.count} pos.</span>
+                </div>
+                <div className="flex items-center gap-3 text-[11px]">
+                  <span className="text-dim">notional {fmtUsd(a.notional, 0)}</span>
+                  <span className={cn("font-semibold tabular-nums", a.pnl >= 0 ? "text-ok" : "text-danger")}>{fmtSigned(a.pnl, 0)}</span>
+                </div>
+              </div>
+            )) : (
+              <div className="px-3.5 py-4 text-center text-[11px] text-dim">Aucune donnée actif — synchronisez vos comptes.</div>
+            )}
+          </div>
         </TermWindow>
       </div>
+
+      {/* Backtest vs Live */}
+      <SectionHeading marker="##" title="Comparaison backtest vs live" right={<span className="text-[10px] uppercase tracking-widest text-dim">divergence</span>} />
+      <TermTable
+        head={
+          <>
+            <TermHead>Stratégie</TermHead>
+            <TermHead className="text-right">Backtest</TermHead>
+            <TermHead className="text-right">Live</TermHead>
+            <TermHead className="text-right">Divergence</TermHead>
+            <TermHead className="text-right">Alerte</TermHead>
+          </>
+        }
+      >
+        {analytics.btVsLive.map((b) => (
+          <TermRow key={b.name}>
+            <TermCell><span className="font-semibold text-ink text-[11px]">{b.name}</span></TermCell>
+            <TermCell className={cn("text-right text-[11px] font-semibold", b.backtestReturn >= 0 ? "text-ok" : "text-danger")}>{fmtPct(b.backtestReturn)}</TermCell>
+            <TermCell className={cn("text-right text-[11px] font-semibold", b.liveReturn >= 0 ? "text-ok" : "text-danger")}>{fmtPct(b.liveReturn)}</TermCell>
+            <TermCell className="text-right text-[11px] tabular-nums">{fmtPct(b.divergence)}</TermCell>
+            <TermCell className="text-right">
+              {b.isWarning ? (
+                <Pill tone="danger" className="text-[9px]">
+                  <AlertTriangle className="mr-0.5 inline size-3" />divergence
+                </Pill>
+              ) : (
+                <Pill tone="ok" className="text-[9px]">cohérent</Pill>
+              )}
+            </TermCell>
+          </TermRow>
+        ))}
+        {analytics.btVsLive.length === 0 && (
+          <TermRow className="hover:bg-transparent">
+            <TermCell colSpan={5} className="py-6 text-center text-dim">Lancez des backtests pour comparer avec les performances live.</TermCell>
+          </TermRow>
+        )}
+      </TermTable>
+
+      {analytics.btVsLive.some((b) => b.isWarning) && (
+        <div className="flex items-center gap-3 rounded-lg border border-warn/40 bg-warn/10 px-4 py-3">
+          <AlertTriangle className="size-5 shrink-0 text-warn" />
+          <div>
+            <p className="text-[12.5px] font-semibold text-warn">Divergence backtest / live détectée</p>
+            <p className="text-[11.5px] text-ink">
+              Certaines stratégies montrent une divergence &gt; 20% entre le backtest et les résultats live.
+              Vérifiez les conditions de marché et les paramètres.
+            </p>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

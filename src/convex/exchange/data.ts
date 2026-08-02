@@ -733,6 +733,15 @@ export const insertSignal = mutation({
     confidence: v.number(),
     reason: v.string(),
     metadata: v.any(),
+    confirmed: v.optional(v.boolean()),
+    validated: v.optional(v.boolean()),
+    rejectionReason: v.optional(v.string()),
+    linkedOrderId: v.optional(v.string()),
+    linkedPositionId: v.optional(v.string()),
+    executionStatus: v.optional(v.union(
+      v.literal("pending"), v.literal("confirmed"), v.literal("rejected"),
+      v.literal("executed"), v.literal("expired"),
+    )),
   },
   handler: async (ctx, args) => {
     await ctx.db.insert("signals", { ...args, timestamp: Date.now() });
@@ -751,6 +760,26 @@ export const getUserSignals = query({
   },
 });
 
+export const confirmSignal = mutation({
+  args: {
+    signalId: v.id("signals"),
+    confirmed: v.boolean(),
+    linkedOrderId: v.optional(v.string()),
+    linkedPositionId: v.optional(v.string()),
+    rejectionReason: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    await ctx.db.patch(args.signalId, {
+      confirmed: args.confirmed,
+      validated: args.confirmed,
+      executionStatus: args.confirmed ? "confirmed" : "rejected",
+      linkedOrderId: args.linkedOrderId,
+      linkedPositionId: args.linkedPositionId,
+      rejectionReason: args.rejectionReason,
+    });
+  },
+});
+
 // ---- Execution Logs ----
 
 export const insertLogEntry = mutation({
@@ -759,6 +788,18 @@ export const insertLogEntry = mutation({
     level: v.union(v.literal("INFO"), v.literal("SIGNAL"), v.literal("ORDER"), v.literal("RISK"), v.literal("ERROR")),
     source: v.string(),
     message: v.string(),
+    linkedStrategyId: v.optional(v.string()),
+    linkedOrderId: v.optional(v.string()),
+    provider: v.optional(v.union(v.literal("binance"), v.literal("okx"))),
+    latencyMs: v.optional(v.number()),
+    retryCount: v.optional(v.number()),
+    errorCode: v.optional(v.string()),
+    eventCategory: v.optional(v.union(
+      v.literal("order_sent"), v.literal("order_filled"), v.literal("order_rejected"),
+      v.literal("order_canceled"), v.literal("api_error"), v.literal("api_latency"),
+      v.literal("risk_check"), v.literal("risk_violation"), v.literal("signal_generated"),
+      v.literal("provider_disconnect"), v.literal("system_event"),
+    )),
   },
   handler: async (ctx, args) => {
     await ctx.db.insert("executionLogs", { ...args, timestamp: Date.now() });
@@ -1121,5 +1162,43 @@ export const getUserBacktests = query({
       .query("backtestResults")
       .withIndex("by_user", (q) => q.eq("userId", args.userId))
       .collect();
+  },
+});
+
+// ---- Settings ----
+
+export const getUserSettings = query({
+  args: { userId: v.id("users") },
+  handler: async (ctx, args) => {
+    return await ctx.db
+      .query("userSettings")
+      .withIndex("by_user", (q) => q.eq("userId", args.userId))
+      .first();
+  },
+});
+
+export const upsertUserSettings = mutation({
+  args: {
+    userId: v.id("users"),
+    currency: v.optional(v.string()),
+    timezone: v.optional(v.string()),
+    denseMode: v.optional(v.boolean()),
+    refreshInterval: v.optional(v.number()),
+    paperMode: v.optional(v.boolean()),
+    defaultStrategyParams: v.optional(v.any()),
+    riskConfig: v.optional(v.any()),
+    notifConfig: v.optional(v.any()),
+  },
+  handler: async (ctx, args) => {
+    const existing = await ctx.db
+      .query("userSettings")
+      .withIndex("by_user", (q) => q.eq("userId", args.userId))
+      .first();
+    const now = Date.now();
+    if (existing) {
+      await ctx.db.patch(existing._id, { ...args, updatedAt: now });
+    } else {
+      await ctx.db.insert("userSettings", { ...args, userId: args.userId, updatedAt: now });
+    }
   },
 });

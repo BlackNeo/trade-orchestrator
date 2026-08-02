@@ -343,6 +343,40 @@ export function useRiskViolations(limit?: number) {
   };
 }
 
+// ---- Settings ----
+
+export function useSettings() {
+  const { user } = useAuth();
+  const settings = useQuery(
+    api.exchange.data.getUserSettings,
+    user ? { userId: user._id } : "skip"
+  );
+  const upsert = useMutation(api.exchange.data.upsertUserSettings);
+
+  const update = useCallback(
+    async (opts: {
+      currency?: string;
+      timezone?: string;
+      denseMode?: boolean;
+      refreshInterval?: number;
+      paperMode?: boolean;
+      defaultStrategyParams?: any;
+      riskConfig?: any;
+      notifConfig?: any;
+    }) => {
+      if (!user) throw new Error("Not authenticated");
+      return upsert({ userId: user._id, ...opts });
+    },
+    [user, upsert]
+  );
+
+  return {
+    settings: settings ?? null,
+    isLoading: settings === undefined,
+    update,
+  };
+}
+
 // ---- Strategy Execution ----
 
 export function useStrategyExecution() {

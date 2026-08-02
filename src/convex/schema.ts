@@ -214,6 +214,16 @@ const schema = defineSchema(
       reason: v.string(),
       metadata: v.any(),
       timestamp: v.number(),
+      // --- Enriched fields ---
+      confirmed: v.optional(v.boolean()),
+      validated: v.optional(v.boolean()),
+      rejectionReason: v.optional(v.string()),
+      linkedOrderId: v.optional(v.string()),
+      linkedPositionId: v.optional(v.string()),
+      executionStatus: v.optional(v.union(
+        v.literal("pending"), v.literal("confirmed"), v.literal("rejected"),
+        v.literal("executed"), v.literal("expired"),
+      )),
     }).index("by_user", ["userId"])
       .index("by_strategy", ["strategyId"])
       .index("by_user_time", ["userId", "timestamp"]),
@@ -221,15 +231,24 @@ const schema = defineSchema(
     executionLogs: defineTable({
       userId: v.id("users"),
       level: v.union(
-        v.literal("INFO"),
-        v.literal("SIGNAL"),
-        v.literal("ORDER"),
-        v.literal("RISK"),
-        v.literal("ERROR"),
+        v.literal("INFO"), v.literal("SIGNAL"), v.literal("ORDER"), v.literal("RISK"), v.literal("ERROR"),
       ),
       source: v.string(),
       message: v.string(),
       timestamp: v.number(),
+      // --- Enriched fields ---
+      linkedStrategyId: v.optional(v.string()),
+      linkedOrderId: v.optional(v.string()),
+      provider: v.optional(v.union(v.literal("binance"), v.literal("okx"))),
+      latencyMs: v.optional(v.number()),
+      retryCount: v.optional(v.number()),
+      errorCode: v.optional(v.string()),
+      eventCategory: v.optional(v.union(
+        v.literal("order_sent"), v.literal("order_filled"), v.literal("order_rejected"),
+        v.literal("order_canceled"), v.literal("api_error"), v.literal("api_latency"),
+        v.literal("risk_check"), v.literal("risk_violation"), v.literal("signal_generated"),
+        v.literal("provider_disconnect"), v.literal("system_event"),
+      )),
     }).index("by_user", ["userId"])
       .index("by_user_level", ["userId", "level"])
       .index("by_user_time", ["userId", "timestamp"]),
@@ -281,6 +300,19 @@ const schema = defineSchema(
       timestamp: v.number(),
     }).index("by_user", ["userId"])
       .index("by_user_time", ["userId", "timestamp"]),
+
+    userSettings: defineTable({
+      userId: v.id("users"),
+      currency: v.optional(v.string()),
+      timezone: v.optional(v.string()),
+      denseMode: v.optional(v.boolean()),
+      refreshInterval: v.optional(v.number()),
+      paperMode: v.optional(v.boolean()),
+      defaultStrategyParams: v.optional(v.any()),
+      riskConfig: v.optional(v.any()),
+      notifConfig: v.optional(v.any()),
+      updatedAt: v.number(),
+    }).index("by_user", ["userId"]),
 
     backtestResults: defineTable({
       userId: v.id("users"),

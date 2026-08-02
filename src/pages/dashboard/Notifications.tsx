@@ -1,5 +1,6 @@
 import { SectionHeading } from "@/components/terminal/SectionHeading";
 import { Pill } from "@/components/terminal/Pill";
+import { Stat } from "@/components/terminal/Stat";
 import { EmptyState } from "@/components/terminal/EmptyState";
 import { useNotifications } from "@/hooks/use-business";
 import {
@@ -9,12 +10,17 @@ import {
 } from "@/lib/trading-data";
 import { cn } from "@/lib/utils";
 import {
-  Bell,
   AlertTriangle,
   AlertOctagon,
-  Info,
+  Bell,
   CheckCheck,
+  CheckCircle,
+  Clock,
   Filter,
+  Info,
+  Link,
+  Wifi,
+  WifiOff,
 } from "lucide-react";
 import { useMemo, useState } from "react";
 
@@ -31,15 +37,31 @@ const CATEGORY_LABELS: Record<AlertCategory, string> = {
   performance: "Performance",
 };
 
+// Extended event types for the notification engine
+const EVENT_TYPES = [
+  { key: "provider_disconnect", label: "Provider déconnecté", severity: "critical" as const, category: "system" as const },
+  { key: "order_rejected", label: "Ordre rejeté", severity: "critical" as const, category: "execution" as const },
+  { key: "daily_loss", label: "Perte journalière atteinte", severity: "critical" as const, category: "risk" as const },
+  { key: "drawdown", label: "Drawdown excessif", severity: "critical" as const, category: "risk" as const },
+  { key: "exposure", label: "Dépassement d'exposition", severity: "warning" as const, category: "risk" as const },
+  { key: "strategy_stopped", label: "Stratégie arrêtée", severity: "warning" as const, category: "performance" as const },
+  { key: "data_anomaly", label: "Anomalie de données", severity: "warning" as const, category: "system" as const },
+  { key: "latency", label: "Latence anormale", severity: "warning" as const, category: "system" as const },
+  { key: "paper_end", label: "Paper trading terminé", severity: "info" as const, category: "execution" as const },
+  { key: "action_success", label: "Action critique réussie", severity: "info" as const, category: "execution" as const },
+];
+
 interface NotificationItem {
   id: string;
   ts: string;
+  timestamp: number;
   severity: AlertSeverity;
   category: AlertCategory;
   title: string;
   message: string;
   source: string;
   read: boolean;
+  actionable?: boolean;
 }
 
 export function Notifications() {
@@ -48,12 +70,12 @@ export function Notifications() {
   const [categoryFilter, setCategoryFilter] = useState<AlertCategory | "all">("all");
   const [showUnreadOnly, setShowUnreadOnly] = useState(false);
 
-  // Use DB notifications when available, fallback to seed
   const items = useMemo((): NotificationItem[] => {
     if (dbNotifications.length > 0) {
       return dbNotifications.map((n: any) => ({
         id: n._id,
         ts: new Date(n.timestamp).toLocaleTimeString("fr-FR", { hour12: false }),
+        timestamp: n.timestamp,
         severity: n.severity,
         category: n.category,
         title: n.title,
@@ -62,7 +84,10 @@ export function Notifications() {
         read: n.read,
       }));
     }
-    return NOTIFICATIONS.map((n) => ({ ...n }));
+    return NOTIFICATIONS.map((n) => ({
+      ...n,
+      timestamp: Date.now(),
+    }));
   }, [dbNotifications]);
 
   const filtered = useMemo(() => {
@@ -76,22 +101,19 @@ export function Notifications() {
 
   const unreadCount = dbNotifications.length > 0 ? dbUnread : items.filter((n) => !n.read).length;
   const criticalCount = items.filter((n) => n.severity === "critical" && !n.read).length;
+  const warningCount = items.filter((n) => n.severity === "warning" && !n.read).length;
   const dataSource = dbNotifications.length > 0 ? "live" : "seed";
 
   const handleMarkRead = async (id: string) => {
     if (dbNotifications.length > 0) {
-      try {
-        await markRead(id as any);
-      } catch {}
+      try { await markRead(id as any); } catch {}
     }
   };
 
   const handleMarkAllRead = async () => {
     if (dbNotifications.length > 0) {
       for (const n of items.filter((n) => !n.read)) {
-        try {
-          await markRead(n.id as any);
-        } catch {}
+        try { await markRead(n.id as any); } catch {}
       }
     }
   };
@@ -101,108 +123,68 @@ export function Notifications() {
       <EmptyState
         icon={<Bell className="size-6" />}
         title="Aucune notification"
-        description="Les alertes de risque, d'exécution et de système apparaîtront ici. Connectez une clé API pour recevoir des alertes."
+        description="Les alertes de risque, d'exécution et de système apparaîtront ici."
       />
     );
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-start justify-between">
-        <SectionHeading
-          marker="##"
-          title="Notifications & alertes"
-          right={
-            <span className="text-[10px] text-dim">
-              {dataSource === "live" ? "données live" : "simulation"} · {unreadCount} non lue{unreadCount > 1 ? "s" : ""}{criticalCount > 0 ? ` · ${criticalCount} critique${criticalCount > 1 ? "s" : ""}` : ""}
-            </span>
-          }
-        />
-        {unreadCount > 0 && (
-          <button
-            type="button"
-            onClick={handleMarkAllRead}
-            className="flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-[11px] font-medium text-dim transition-colors hover:bg-muted hover:text-ink"
-          >
-            <CheckCheck className="size-3.5" />
-            Tout marquer lu
-          </button>
-        )}
+    <div className="fade-up space-y-6">
+      <div>
+        <p className="text-[11px] text-dim">
+          moteur d&apos;alertes · {dataSource === "live" ? "données live" : "simulation"}
+        </p>
+        <h1 className="mt-0.5 text-lg font-bold tracking-tight text-ink">
+          Notifications &amp; Alerts
+        </h1>
+      </div>
+
+      {/* KPIs */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+        <Stat label="Total" value={String(items.length)} />
+        <Stat label="Non lues" value={String(unreadCount)} delta={unreadCount > 0 ? "●" : undefined} />
+        <Stat label="Critiques" value={String(criticalCount)} delta={criticalCount > 0 ? "⚠" : undefined} />
+        <Stat label="Alertes" value={String(warningCount)} />
+        <Stat label="Catégories" value="4" hint="risque / exec / système / perf" />
       </div>
 
       {/* Filters */}
       <div className="flex flex-wrap items-center gap-2">
         <Filter className="size-3.5 text-dim" />
-
         <div className="flex gap-1">
-          <button
-            type="button"
-            onClick={() => setSeverityFilter("all")}
-            className={cn(
-              "rounded border px-2 py-1 text-[10.5px] font-medium transition-colors",
-              severityFilter === "all" ? "border-ok/30 bg-accent text-ink" : "border-border text-dim hover:bg-muted",
-            )}
-          >
+          <button type="button" onClick={() => setSeverityFilter("all")} className={cn("rounded border px-2 py-1 text-[10.5px] font-medium transition-colors", severityFilter === "all" ? "border-ok/30 bg-accent text-ink" : "border-border text-dim hover:bg-muted")}>
             Toutes
           </button>
           {(["critical", "warning", "info"] as AlertSeverity[]).map((s) => (
-            <button
-              key={s}
-              type="button"
-              onClick={() => setSeverityFilter(s)}
-              className={cn(
-                "rounded border px-2 py-1 text-[10.5px] font-medium transition-colors",
-                severityFilter === s ? "border-ok/30 bg-accent text-ink" : "border-border text-dim hover:bg-muted",
-              )}
-            >
+            <button key={s} type="button" onClick={() => setSeverityFilter(s)} className={cn("rounded border px-2 py-1 text-[10.5px] font-medium transition-colors", severityFilter === s ? "border-ok/30 bg-accent text-ink" : "border-border text-dim hover:bg-muted")}>
               {SEVERITY_CONFIG[s].label}
             </button>
           ))}
         </div>
-
         <span className="text-border">·</span>
-
         <div className="flex gap-1">
-          <button
-            type="button"
-            onClick={() => setCategoryFilter("all")}
-            className={cn(
-              "rounded border px-2 py-1 text-[10.5px] font-medium transition-colors",
-              categoryFilter === "all" ? "border-ok/30 bg-accent text-ink" : "border-border text-dim hover:bg-muted",
-            )}
-          >
+          <button type="button" onClick={() => setCategoryFilter("all")} className={cn("rounded border px-2 py-1 text-[10.5px] font-medium transition-colors", categoryFilter === "all" ? "border-ok/30 bg-accent text-ink" : "border-border text-dim hover:bg-muted")}>
             Tous
           </button>
           {(["risk", "execution", "system", "performance"] as AlertCategory[]).map((c) => (
-            <button
-              key={c}
-              type="button"
-              onClick={() => setCategoryFilter(c)}
-              className={cn(
-                "rounded border px-2 py-1 text-[10.5px] font-medium transition-colors",
-                categoryFilter === c ? "border-ok/30 bg-accent text-ink" : "border-border text-dim hover:bg-muted",
-              )}
-            >
+            <button key={c} type="button" onClick={() => setCategoryFilter(c)} className={cn("rounded border px-2 py-1 text-[10.5px] font-medium transition-colors", categoryFilter === c ? "border-ok/30 bg-accent text-ink" : "border-border text-dim hover:bg-muted")}>
               {CATEGORY_LABELS[c]}
             </button>
           ))}
         </div>
-
         <span className="text-border">·</span>
-
-        <button
-          type="button"
-          onClick={() => setShowUnreadOnly(!showUnreadOnly)}
-          className={cn(
-            "rounded border px-2 py-1 text-[10.5px] font-medium transition-colors",
-            showUnreadOnly ? "border-warn/30 bg-warn/10 text-warn" : "border-border text-dim hover:bg-muted",
-          )}
-        >
+        <button type="button" onClick={() => setShowUnreadOnly(!showUnreadOnly)} className={cn("rounded border px-2 py-1 text-[10.5px] font-medium transition-colors", showUnreadOnly ? "border-warn/30 bg-warn/10 text-warn" : "border-border text-dim hover:bg-muted")}>
           Non lues ({unreadCount})
         </button>
+        {unreadCount > 0 && (
+          <button type="button" onClick={handleMarkAllRead} className="flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-[10.5px] font-medium text-dim transition-colors hover:bg-muted hover:text-ink">
+            <CheckCheck className="size-3" />
+            Tout marquer lu
+          </button>
+        )}
       </div>
 
-      {/* Alert list */}
+      {/* Alert List */}
       <div className="space-y-1">
         {filtered.map((n) => {
           const cfg = SEVERITY_CONFIG[n.severity];
@@ -214,9 +196,7 @@ export function Notifications() {
               onClick={() => handleMarkRead(n.id)}
               className={cn(
                 "flex w-full items-start gap-3 rounded-md border px-4 py-3 text-left transition-colors",
-                n.read
-                  ? "border-border bg-card/50 opacity-60"
-                  : "border-border bg-card hover:bg-muted",
+                n.read ? "border-border bg-card/50 opacity-60" : "border-border bg-card hover:bg-muted",
                 !n.read && n.severity === "critical" && "border-danger/30",
                 !n.read && n.severity === "warning" && "border-warn/30",
               )}
@@ -224,30 +204,41 @@ export function Notifications() {
               <Icon className={cn("mt-0.5 size-4 shrink-0", cfg.color)} />
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
-                  <span className={cn("text-[12px] font-semibold", n.read ? "text-dim" : "text-ink")}>
-                    {n.title}
-                  </span>
+                  <span className={cn("text-[12px] font-semibold", n.read ? "text-dim" : "text-ink")}>{n.title}</span>
                   <Pill>{CATEGORY_LABELS[n.category]}</Pill>
-                  {!n.read && (
-                    <span className="size-1.5 rounded-full bg-ok" />
-                  )}
+                  {!n.read && <span className="size-1.5 rounded-full bg-ok" />}
                 </div>
                 <p className="mt-0.5 text-[11px] leading-relaxed text-dim">{n.message}</p>
                 <div className="mt-1 flex items-center gap-2 text-[10px] text-dim/60">
                   <span>{n.source}</span>
                   <span>·</span>
+                  <Clock className="size-3" />
                   <span>{n.ts}</span>
                 </div>
               </div>
             </button>
           );
         })}
-
         {filtered.length === 0 && (
           <div className="py-12 text-center text-[12px] text-dim">
-            {isLoading ? "Chargement..." : "Aucune notification ne correspond aux filtres sélectionnés."}
+            {isLoading ? "Chargement..." : "Aucune notification ne correspond aux filtres."}
           </div>
         )}
+      </div>
+
+      {/* Event Types Reference */}
+      <SectionHeading marker="##" title="Types d&apos;événements notifiés" />
+      <div className="grid grid-cols-2 gap-2 lg:grid-cols-5">
+        {EVENT_TYPES.map((et) => (
+          <div key={et.key} className="rounded-md border bg-card p-2.5">
+            <div className="flex items-center gap-1.5">
+              <Pill tone={et.severity === "critical" ? "danger" : et.severity === "warning" ? "warn" : "ok"} className="text-[8px]">
+                {et.severity}
+              </Pill>
+              <span className="text-[10px] font-semibold text-ink">{et.label}</span>
+            </div>
+          </div>
+        ))}
       </div>
     </div>
   );
