@@ -1,7 +1,5 @@
 "use node";
 
-"use node";
-
 import crypto from "crypto";
 
 const OKX_BASE = "https://www.okx.com";

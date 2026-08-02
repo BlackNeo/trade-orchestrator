@@ -20,51 +20,53 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import { CONNECTORS, type Connector, type Provider, STRATEGIES, POSITIONS, ORDERS, BACKTESTS, NOTIFICATIONS } from "@/lib/trading-data";
+import { useExchangeKeys, useSyncExchangeData } from "@/hooks/use-exchange";
+import { type Provider, STRATEGIES, POSITIONS, ORDERS, BACKTESTS, NOTIFICATIONS } from "@/lib/trading-data";
 import { cn } from "@/lib/utils";
 import { KeyRound, Plug, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
-const CONN_TONE: Record<Connector["status"], PillTone> = {
-  connected: "ok",
-  degraded: "warn",
-  disconnected: "danger",
-};
-
 function ConnectorCard({
-  c,
+  k,
   onTest,
   onRemove,
+  onSync,
+  isTesting,
+  isSyncing,
 }: {
-  c: Connector;
+  k: any;
   onTest: () => void;
   onRemove: () => void;
+  onSync: () => void;
+  isTesting: boolean;
+  isSyncing: boolean;
 }) {
+  const maskedKey = (k.apiKey || "").slice(0, 4) + "••••" + (k.apiKey || "").slice(-4);
   return (
     <div className="rounded-lg border bg-card p-4 transition-colors hover:border-ok/40">
       <div className="flex items-start justify-between gap-3">
         <div>
           <div className="flex items-center gap-2">
             <span className="text-[13px] font-bold uppercase text-ink">
-              {c.provider === "okx" ? "OKX" : "Binance"}
+              {k.provider === "okx" ? "OKX" : "Binance"}
             </span>
-            <Pill tone={c.env === "testnet" ? "warn" : "ink"}>
-              {c.env}
+            <Pill tone={k.env === "testnet" ? "warn" : "ink"}>
+              {k.env}
             </Pill>
           </div>
-          <p className="mt-0.5 text-[11.5px] text-dim">{c.label}</p>
+          <p className="mt-0.5 text-[11.5px] text-dim">{k.label}</p>
         </div>
-        <Pill tone={CONN_TONE[c.status]} pulse={c.status === "connected"}>
-          {c.status}
+        <Pill tone={k.isActive ? "ok" : "warn"} pulse={k.isActive}>
+          {k.isActive ? "active" : "inactive"}
         </Pill>
       </div>
       <div className="mt-3 flex items-center gap-2 text-[11.5px] text-dim">
         <KeyRound className="size-3.5" />
-        <span className="tabular-nums">api_key: {c.keyMasked}</span>
+        <span className="tabular-nums">api_key: {maskedKey}</span>
       </div>
       <div className="mt-1.5 flex items-center gap-1.5 text-[11px] text-dim">
-        {c.permissions.map((p) => (
+        {(k.permissions || []).map((p: string) => (
           <span
             key={p}
             className="rounded border border-border bg-muted px-1.5 py-0.5"
@@ -72,7 +74,9 @@ function ConnectorCard({
             {p}
           </span>
         ))}
-        <span className="ml-auto tabular-nums">{c.pingMs} ms</span>
+        <span className="ml-auto tabular-nums">
+          {new Date(k.createdAt).toLocaleDateString("fr-FR")}
+        </span>
       </div>
       <div className="mt-3 flex gap-2">
         <Button
@@ -80,9 +84,20 @@ function ConnectorCard({
           size="sm"
           className="flex-1 font-mono text-[11px]"
           onClick={onTest}
+          disabled={isTesting}
         >
-          <RefreshCw className="size-3.5" />
-          tester
+          <RefreshCw className={cn("size-3.5", isTesting && "animate-spin")} />
+          {isTesting ? "test..." : "tester"}
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          className="flex-1 font-mono text-[11px]"
+          onClick={onSync}
+          disabled={isSyncing}
+        >
+          <RefreshCw className={cn("size-3.5", isSyncing && "animate-spin")} />
+          {isSyncing ? "sync..." : "synchroniser"}
         </Button>
         <Button
           variant="outline"
@@ -99,11 +114,17 @@ function ConnectorCard({
 }
 
 export function SettingsModule() {
-  const [connectors, setConnectors] = useState(CONNECTORS);
+  const { keys, add, remove, test: testKey } = useExchangeKeys();
+  const { syncAccountData, isSyncing } = useSyncExchangeData();
   const [provider, setProvider] = useState<Provider>("okx");
   const [label, setLabel] = useState("");
+  const [apiKey, setApiKey] = useState("");
+  const [apiSecret, setApiSecret] = useState("");
+  const [passphrase, setPassphrase] = useState("");
   const [env, setEnv] = useState<"production" | "testnet">("testnet");
   const [dense, setDense] = useState(false);
+  const [testingId, setTestingId] = useState<string | null>(null);
+  const [syncingId, setSyncingId] = useState<string | null>(null);
   const [notifs, setNotifs] = useState({
     signals: true,
     orders: true,
@@ -111,25 +132,67 @@ export function SettingsModule() {
     digest: false,
   });
 
-  const addConnector = (e: React.FormEvent) => {
+  const addConnector = async (e: React.FormEvent) => {
     e.preventDefault();
-    setConnectors((prev) => [
-      ...prev,
-      {
-        id: `conn-${Date.now().toString(36)}`,
+    if (!apiKey.trim() || !apiSecret.trim()) {
+      toast.error("API Key et API Secret sont requis.");
+      return;
+    }
+    try {
+      await add({
         provider,
-        label: label || (provider === "okx" ? "Compte OKX" : "Compte Binance"),
+        label: label.trim() || (provider === "okx" ? "Compte OKX" : "Compte Binance"),
+        apiKey: apiKey.trim(),
+        apiSecret: apiSecret.trim(),
+        passphrase: provider === "okx" ? passphrase.trim() || undefined : undefined,
         env,
-        keyMasked: "••••••••",
-        permissions: env === "testnet" ? ["Lecture"] : ["Lecture", "Exécution"],
-        status: "connected",
-        pingMs: Math.round(60 + Math.random() * 180),
-        endpoint: env === "testnet" ? "wss://wspap.okx.com:8443" : provider === "okx" ? "wss://ws.okx.com:8443" : "wss://fstream.binance.com",
-        uptimePct: 99.9,
-      },
-    ]);
-    setLabel("");
-    toast.success("Connecteur ajouté — vérifiez les permissions.");
+      });
+      setLabel("");
+      setApiKey("");
+      setApiSecret("");
+      setPassphrase("");
+      toast.success("Clé API enregistrée — testez la connexion puis synchronisez.");
+    } catch (err: any) {
+      toast.error(`Erreur: ${err.message}`);
+    }
+  };
+
+  const handleTest = async (keyId: string) => {
+    setTestingId(keyId);
+    try {
+      const res: any = await testKey(keyId);
+      toast.success(`Connexion OK — latence ${res?.latency ?? "?"} ms`);
+    } catch (err: any) {
+      toast.error(`Échec de connexion: ${err.message}`);
+    } finally {
+      setTestingId(null);
+    }
+  };
+
+  const handleSync = async (keyId: string) => {
+    setSyncingId(keyId);
+    try {
+      const res: any = await syncAccountData(keyId);
+      const parts = [
+        res?.balances?.success ? `${res.balances.count} balances` : null,
+        res?.positions?.success ? `${res.positions.count} positions` : null,
+        res?.orders?.success ? `${res.orders.count} ordres` : null,
+      ].filter(Boolean);
+      toast.success(`Synchronisation OK — ${parts.join(", ")}`);
+    } catch (err: any) {
+      toast.error(`Synchronisation échouée: ${err.message}`);
+    } finally {
+      setSyncingId(null);
+    }
+  };
+
+  const handleRemove = async (keyId: string) => {
+    try {
+      await remove(keyId);
+      toast.info("Clé API supprimée.");
+    } catch (err: any) {
+      toast.error(`Erreur: ${err.message}`);
+    }
   };
 
   const toggleNotif = (k: keyof typeof notifs) =>
@@ -163,8 +226,8 @@ export function SettingsModule() {
                     connecteur::add
                   </DialogTitle>
                   <DialogDescription>
-                    Les clés API sont stockées chiffrées et utilisées
-                    uniquement par les passerelles d&apos;exécution.
+                    Les clés API sont stockées dans votre workspace Convex et
+                    utilisées uniquement par les passerelles d&apos;exécution.
                   </DialogDescription>
                 </DialogHeader>
                 <form onSubmit={addConnector} className="grid gap-3 py-2">
@@ -192,6 +255,40 @@ export function SettingsModule() {
                       className="font-mono"
                     />
                   </label>
+                  <label className="grid gap-1.5 text-[11px] text-dim">
+                    API Key
+                    <Input
+                      value={apiKey}
+                      onChange={(e) => setApiKey(e.target.value)}
+                      placeholder="Votre API Key"
+                      className="font-mono"
+                      required
+                    />
+                  </label>
+                  <label className="grid gap-1.5 text-[11px] text-dim">
+                    API Secret
+                    <Input
+                      type="password"
+                      value={apiSecret}
+                      onChange={(e) => setApiSecret(e.target.value)}
+                      placeholder="Votre API Secret"
+                      className="font-mono"
+                      required
+                    />
+                  </label>
+                  {provider === "okx" && (
+                    <label className="grid gap-1.5 text-[11px] text-dim">
+                      Passphrase (OKX)
+                      <Input
+                        type="password"
+                        value={passphrase}
+                        onChange={(e) => setPassphrase(e.target.value)}
+                        placeholder="Passphrase OKX"
+                        className="font-mono"
+                        required
+                      />
+                    </label>
+                  )}
                   <label className="grid gap-1.5 text-[11px] text-dim">
                     environnement
                     <Select
@@ -221,21 +318,29 @@ export function SettingsModule() {
           }
         />
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {connectors.map((c) => (
-            <ConnectorCard
-              key={c.id}
-              c={c}
-              onTest={() =>
-                toast.success(
-                  `${c.label} : réponse OK en ${c.pingMs} ms — permission lecture validée.`,
-                )
-              }
-              onRemove={() => {
-                setConnectors((prev) => prev.filter((x) => x.id !== c.id));
-                toast.info(`${c.label} retiré.`);
-              }}
-            />
-          ))}
+          {keys.length === 0 ? (
+            <div className="col-span-full rounded-lg border border-dashed border-border p-10 text-center">
+              <p className="text-[12.5px] text-dim">
+                Aucune clé API configurée.
+              </p>
+              <p className="mt-1 text-[11px] text-dim">
+                Ajoutez une clé Binance ou OKX pour connecter vos données
+                réelles.
+              </p>
+            </div>
+          ) : (
+            keys.map((k) => (
+              <ConnectorCard
+                key={k._id}
+                k={k}
+                isTesting={testingId === k._id}
+                isSyncing={syncingId === k._id || isSyncing}
+                onTest={() => handleTest(k._id)}
+                onSync={() => handleSync(k._id)}
+                onRemove={() => handleRemove(k._id)}
+              />
+            ))
+          )}
         </div>
       </div>
 
@@ -372,7 +477,11 @@ export function SettingsModule() {
                   orders: ORDERS,
                   backtests: BACKTESTS,
                   notifications: NOTIFICATIONS,
-                  connectors,
+                  keys: keys.map((k) => ({
+                    provider: k.provider,
+                    label: k.label,
+                    env: k.env,
+                  })),
                 };
                 const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
                 const url = URL.createObjectURL(blob);
@@ -392,10 +501,10 @@ export function SettingsModule() {
               className="font-mono"
               onClick={() => {
                 localStorage.clear();
-                toast.success("Simulation réinitialisée — cache local vidé.");
+                toast.success("Cache local vidé.");
               }}
             >
-              réinitialiser la simulation
+              vider le cache local
             </Button>
           </div>
           <p className="mt-3 text-[11px] text-dim">

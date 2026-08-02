@@ -1,6 +1,6 @@
 import { api } from "@/convex/_generated/api";
 import { useAuth } from "./use-auth";
-import { useMutation, useQuery } from "convex/react";
+import { useAction, useMutation, useQuery } from "convex/react";
 import { useCallback, useState } from "react";
 
 // ---- Exchange key management ----
@@ -8,12 +8,12 @@ import { useCallback, useState } from "react";
 export function useExchangeKeys() {
   const { user } = useAuth();
   const keys = useQuery(
-    api["exchange/data"].getUserKeys,
+    api.exchange.data.getUserKeys,
     user ? { userId: user._id } : "skip"
   );
-  const addKey = useMutation(api["exchange/data"].addExchangeKey);
-  const removeKey = useMutation(api["exchange/data"].removeExchangeKey);
-  const testKey = useMutation(api["exchange/data"].testExchangeConnection);
+  const addKey = useMutation(api.exchange.data.addExchangeKey);
+  const removeKey = useMutation(api.exchange.data.removeExchangeKey);
+  const testKey = useAction(api.exchange.sync.testExchangeConnection);
 
   const add = useCallback(
     async (opts: {
@@ -60,7 +60,7 @@ export function useExchangeKeys() {
 // ---- Market data ----
 
 export function useMarketTickers() {
-  const tickers = useQuery(api["exchange/data"].getTickers);
+  const tickers = useQuery(api.exchange.data.getTickers);
   return {
     tickers: tickers ?? [],
     isLoading: tickers === undefined,
@@ -68,7 +68,7 @@ export function useMarketTickers() {
 }
 
 export function useMarketTicker(symbol: string) {
-  const ticker = useQuery(api["exchange/data"].getTicker, { symbol });
+  const ticker = useQuery(api.exchange.data.getTicker, { symbol });
   return {
     ticker,
     isLoading: ticker === undefined,
@@ -76,7 +76,7 @@ export function useMarketTicker(symbol: string) {
 }
 
 export function useKlines(symbol: string, interval: string = "1h", limit: number = 100) {
-  const klines = useQuery(api["exchange/data"].getKlines, { symbol, interval, limit });
+  const klines = useQuery(api.exchange.data.getKlines, { symbol, interval, limit });
   return {
     klines: klines ?? [],
     isLoading: klines === undefined,
@@ -88,7 +88,7 @@ export function useKlines(symbol: string, interval: string = "1h", limit: number
 export function useAccountBalances() {
   const { user } = useAuth();
   const balances = useQuery(
-    api["exchange/data"].getUserBalances,
+    api.exchange.data.getUserBalances,
     user ? { userId: user._id } : "skip"
   );
   return {
@@ -100,7 +100,7 @@ export function useAccountBalances() {
 export function useAccountPositions() {
   const { user } = useAuth();
   const positions = useQuery(
-    api["exchange/data"].getUserPositions,
+    api.exchange.data.getUserPositions,
     user ? { userId: user._id } : "skip"
   );
   return {
@@ -112,7 +112,7 @@ export function useAccountPositions() {
 export function useAccountOrders() {
   const { user } = useAuth();
   const orders = useQuery(
-    api["exchange/data"].getUserOrders,
+    api.exchange.data.getUserOrders,
     user ? { userId: user._id } : "skip"
   );
   return {
@@ -125,20 +125,20 @@ export function useAccountOrders() {
 
 export function useSyncExchangeData() {
   const { user } = useAuth();
-  const syncTickersMutation = useMutation(api["exchange/sync"].syncTickers);
-  const syncAccountMutation = useMutation(api["exchange/sync"].syncAccountData);
+  const syncTickersAction = useAction(api.exchange.sync.syncTickers);
+  const syncAccountAction = useAction(api.exchange.sync.syncAccountData);
   const [isSyncing, setIsSyncing] = useState(false);
 
   const syncMarketData = useCallback(
     async (symbols: string[]) => {
       setIsSyncing(true);
       try {
-        await syncTickersMutation({ symbols });
+        await syncTickersAction({ symbols });
       } finally {
         setIsSyncing(false);
       }
     },
-    [syncTickersMutation]
+    [syncTickersAction]
   );
 
   const syncAccountData = useCallback(
@@ -146,12 +146,12 @@ export function useSyncExchangeData() {
       if (!user) throw new Error("Not authenticated");
       setIsSyncing(true);
       try {
-        await syncAccountMutation({ userId: user._id, keyId: keyId as any });
+        await syncAccountAction({ userId: user._id, keyId: keyId as any });
       } finally {
         setIsSyncing(false);
       }
     },
-    [user, syncAccountMutation]
+    [user, syncAccountAction]
   );
 
   return {

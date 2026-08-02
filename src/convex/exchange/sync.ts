@@ -2,8 +2,8 @@
 
 import { action } from "../_generated/server";
 import { v } from "convex/values";
-import { fetchTicker, fetchAccountBalance, fetchPositions, fetchOpenOrders } from "./binance";
-import { fetchTicker as fetchOkxTicker, fetchAccountBalance as fetchOkxBalance, fetchPositions as fetchOkxPositions, fetchOpenOrders as fetchOkxOrders } from "./okx";
+import { fetchTicker, fetchKlines, fetchAccountBalance, fetchPositions, fetchOpenOrders } from "./binance";
+import { fetchTicker as fetchOkxTicker, fetchKlines as fetchOkxKlines, fetchAccountBalance as fetchOkxBalance, fetchPositions as fetchOkxPositions, fetchOpenOrders as fetchOkxOrders } from "./okx";
 
 // ---- Sync tickers from both providers (action layer) ----
 
@@ -69,6 +69,91 @@ export const syncTickers = action({
     }
 
     return results;
+  },
+});
+
+// ---- Sync klines for a symbol into marketKlines ----
+
+export const syncKlines = action({
+  args: {
+    symbol: v.string(),
+    provider: v.union(v.literal("binance"), v.literal("okx")),
+    interval: v.string(),
+    limit: v.optional(v.number()),
+  },
+  handler: async (ctx, args) => {
+    const limit = args.limit ?? 100;
+    const klines =
+      args.provider === "binance"
+        ? await fetchKlines(args.symbol, args.interval, limit)
+        : await fetchOkxKlines(args.symbol, args.interval, limit);
+
+    const now = Date.now();
+    let inserted = 0;
+    for (const k of klines) {
+      const existing = await ctx.runQuery("exchange/data:getKlineByTime" as any, {
+        symbol: args.symbol,
+        interval: args.interval,
+        openTime: k.openTime,
+      });
+      if (!existing) {
+        await ctx.runMutation("exchange/data:insertKline" as any, {
+          symbol: args.symbol,
+          provider: args.provider,
+          interval: args.interval,
+          open: k.open,
+          high: k.high,
+          low: k.low,
+          close: k.close,
+          volume: k.volume,
+          openTime: k.openTime,
+        });
+        inserted++;
+      }
+    }
+    return { symbol: args.symbol, provider: args.provider, inserted, total: klines.length };
+  },
+});
+
+// ---- Test a stored exchange key against the real API ----
+
+export const testExchangeConnection = action({
+  args: {
+    keyId: v.id("exchangeKeys"),
+  },
+  returns: v.object({
+    success: v.boolean(),
+    provider: v.string(),
+    latency: v.number(),
+    message: v.string(),
+  }),
+  handler: async (ctx, args) => {
+    const key = await ctx.runQuery("exchange/data:getKeyById" as any, { keyId: args.keyId });
+    if (!key) throw new Error("Clé introuvable");
+
+    const started = Date.now();
+    try {
+      if (key.provider === "binance") {
+        await fetchAccountBalance(key.apiKey, key.apiSecret, key.env);
+      } else {
+        await fetchOkxBalance(key.apiKey, key.apiSecret, key.passphrase ?? "", key.env);
+      }
+      const latency = Date.now() - started;
+      await ctx.runMutation("exchange/data:markKeyActive" as any, { keyId: args.keyId });
+      return {
+        success: true,
+        provider: key.provider,
+        latency,
+        message: "Connexion réussie — clé API valide.",
+      };
+    } catch (e: any) {
+      return {
+        success: false,
+        provider: key.provider,
+        latency: Date.now() - started,
+        message: e.message || "Erreur de connexion",
+      };
+    }
   },
 });
 

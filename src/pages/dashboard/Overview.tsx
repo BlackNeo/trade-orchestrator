@@ -3,6 +3,7 @@ import { SectionHeading } from "@/components/terminal/SectionHeading";
 import { Stat } from "@/components/terminal/Stat";
 import { TermCell, TermHead, TermRow, TermTable } from "@/components/terminal/TermTable";
 import { TermWindow } from "@/components/terminal/TermWindow";
+import { useAccountBalances, useAccountPositions, useExchangeKeys, useMarketTickers, useSyncExchangeData } from "@/hooks/use-exchange";
 import {
   EQUITY_SERIES,
   SEED_LOGS,
@@ -24,6 +25,9 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { Button } from "@/components/ui/button";
+import { RefreshCw } from "lucide-react";
+import { toast } from "sonner";
 
 function statusPill(s: Strategy) {
   switch (s.status) {
@@ -71,6 +75,44 @@ export function Overview() {
     (l) => l.level === "RISK" || l.level === "ERROR",
   ).slice(0, 4);
 
+  const { keys, isLoading: keysLoading } = useExchangeKeys();
+  const { balances } = useAccountBalances();
+  const { positions } = useAccountPositions();
+  const { tickers } = useMarketTickers();
+  const { syncMarketData, syncAccountData, isSyncing } = useSyncExchangeData();
+
+  const connectedKeys = keys.filter((k) => k.isActive);
+  const hasLiveData = balances.length > 0 || positions.length > 0;
+
+  // Real equity: sum of stable balances + unrealized PnL of positions
+  const realEquity = useMemo(() => {
+    if (balances.length === 0 && positions.length === 0) return null;
+    const stableSum = balances
+      .filter((b) => /USDT|USD|USDC|BUSD/.test(b.asset))
+      .reduce((a, b) => a + b.total, 0);
+    const pnl = positions.reduce((a, p) => a + p.unrealizedPnl, 0);
+    return stableSum + pnl;
+  }, [balances, positions]);
+
+  const realPnl24h = useMemo(() => {
+    if (positions.length === 0) return null;
+    return positions.reduce((a, p) => a + p.unrealizedPnl, 0);
+  }, [positions]);
+
+  const activeTickers = tickers.filter((t) => t.provider === "binance" || t.provider === "okx");
+
+  const handleSyncAll = async () => {
+    const symbols = [...new Set(["BTCUSDT", "ETHUSDT", "SOLUSDT", "LINKUSDT"])];
+    await syncMarketData(symbols);
+    for (const k of connectedKeys) {
+      await syncAccountData(k._id);
+    }
+    toast.success("Données synchronisées depuis les providers.");
+  };
+
+  const displayEquity = realEquity ?? kpis.equity;
+  const displayPnl = realPnl24h ?? kpis.pnl24h;
+
   return (
     <div className="fade-up space-y-6">
       <div className="flex items-center justify-between">
@@ -82,37 +124,53 @@ export function Overview() {
             Vue d&apos;ensemble
           </h1>
         </div>
-        <Pill tone="ink">tous systèmes nominal</Pill>
+        <div className="flex items-center gap-2">
+          {hasLiveData && (
+            <Button
+              size="sm"
+              variant="outline"
+              className="gap-1.5 font-mono"
+              onClick={handleSyncAll}
+              disabled={isSyncing || connectedKeys.length === 0}
+            >
+              <RefreshCw className={cn("size-3.5", isSyncing && "animate-spin")} />
+              {isSyncing ? "sync..." : "synchroniser"}
+            </Button>
+          )}
+          <Pill tone={hasLiveData ? "ok" : "warn"} pulse={hasLiveData}>
+            {hasLiveData ? "données live" : keysLoading ? "chargement..." : "mode démo"}
+          </Pill>
+        </div>
       </div>
 
       {/* KPI strip */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
         <Stat
           label="Équité"
-          value={fmtUsd(kpis.equity, 0)}
-          delta={fmtPct(kpis.pnl30dPct)}
+          value={fmtUsd(displayEquity, 0)}
+          delta={hasLiveData ? undefined : fmtPct(kpis.pnl30dPct)}
+          hint={hasLiveData ? "compte exchange" : undefined}
         />
         <Stat
-          label="PnL 24 h"
-          value={fmtSigned(kpis.pnl24h)}
-          delta={fmtSigned(kpis.pnl24h)}
-          hint="toutes stratégies"
-        />
-        <Stat
-          label="PnL 30 j"
-          value={fmtSigned(kpis.pnl30d)}
-          hint={`${fmtPct(kpis.pnl30dPct)} sur la période`}
+          label="PnL non réalisé"
+          value={fmtSigned(displayPnl)}
+          delta={fmtSigned(displayPnl)}
+          hint={hasLiveData ? "positions ouvertes" : "toutes stratégies"}
         />
         <Stat
           label="Positions"
-          value={String(kpis.openPositions)}
-          hint={`${fmtUsd(kpis.openNotional, 0)} exposés`}
+          value={String(positions.length > 0 ? positions.length : kpis.openPositions)}
+          hint={`${fmtUsd(positions.reduce((a, p) => a + p.margin * p.leverage, 0) || kpis.openNotional, 0)} exposés`}
         />
         <Stat
-          label="PnL positions"
-          value={fmtSigned(kpis.openPnl)}
-          delta={fmtSigned(kpis.openPnl)}
-          hint="positions ouvertes"
+          label="Actifs suivis"
+          value={String(activeTickers.length > 0 ? activeTickers.length : 4)}
+          hint={hasLiveData ? "tickers providers" : "BTC/ETH/SOL/LINK"}
+        />
+        <Stat
+          label="Connecteurs"
+          value={String(connectedKeys.length)}
+          hint={`${keys.length} clés configurées`}
         />
         <Stat
           label="Drawdown max"
@@ -136,10 +194,10 @@ export function Overview() {
           <div className="p-3">
             <div className="flex items-baseline gap-3 px-1 pb-2">
               <span className="text-xl font-bold tabular-nums text-ink">
-                {fmtUsd(kpis.equity, 0)}
+                {fmtUsd(displayEquity, 0)}
               </span>
               <span className="text-[11px] font-semibold text-ok">
-                {fmtPct(kpis.pnl30dPct)} 30 j
+                {hasLiveData ? `${positions.length} positions live` : `${fmtPct(kpis.pnl30dPct)} 30 j`}
               </span>
             </div>
             <div className="h-[240px] w-full">
@@ -197,37 +255,71 @@ export function Overview() {
 
         {/* Strategy status */}
         <TermWindow title="strategies://etat — live">
-          <div className="divide-y divide-border/60">
-            {STRATEGIES.filter((s) => s.status !== "paper").map((s) => (
-              <div
-                key={s.id}
-                className="flex items-center justify-between gap-2 px-3.5 py-2.5"
-              >
-                <div className="min-w-0">
-                  <p className="truncate text-[12px] font-semibold text-ink">
-                    {s.name}
-                  </p>
-                  <p className="text-[10.5px] text-dim">
-                    {s.provider.toUpperCase()} · {s.pair} · {s.timeframe}
-                  </p>
+          {positions.length > 0 ? (
+            <div className="divide-y divide-border/60">
+              {positions.map((p) => (
+                <div
+                  key={`${p.provider}-${p.symbol}`}
+                  className="flex items-center justify-between gap-2 px-3.5 py-2.5"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-[12px] font-semibold text-ink">
+                      {p.symbol}
+                    </p>
+                    <p className="text-[10.5px] text-dim">
+                      {p.provider.toUpperCase()} · {p.side} · ×{p.leverage}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2.5">
+                    <span
+                      className={cn(
+                        "tabular-nums text-[12px] font-semibold",
+                        p.unrealizedPnl >= 0 ? "text-ok" : "text-danger",
+                      )}
+                    >
+                      {fmtSigned(p.unrealizedPnl)}
+                    </span>
+                    <Pill tone={p.side === "LONG" ? "ok" : "danger"}>
+                      {p.side.toLowerCase()}
+                    </Pill>
+                  </div>
                 </div>
-                <div className="flex items-center gap-2.5">
-                  <span
-                    className={cn(
-                      "tabular-nums text-[12px] font-semibold",
-                      s.pnl24h >= 0 ? "text-ok" : "text-danger",
-                    )}
-                  >
-                    {fmtSigned(s.pnl24h)}
-                  </span>
-                  {statusPill(s)}
+              ))}
+            </div>
+          ) : (
+            <div className="divide-y divide-border/60">
+              {STRATEGIES.filter((s) => s.status !== "paper").map((s) => (
+                <div
+                  key={s.id}
+                  className="flex items-center justify-between gap-2 px-3.5 py-2.5"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-[12px] font-semibold text-ink">
+                      {s.name}
+                    </p>
+                    <p className="text-[10.5px] text-dim">
+                      {s.provider.toUpperCase()} · {s.pair} · {s.timeframe}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2.5">
+                    <span
+                      className={cn(
+                        "tabular-nums text-[12px] font-semibold",
+                        s.pnl24h >= 0 ? "text-ok" : "text-danger",
+                      )}
+                    >
+                      {fmtSigned(s.pnl24h)}
+                    </span>
+                    {statusPill(s)}
+                  </div>
                 </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
           <div className="border-t bg-muted/40 px-3.5 py-2 text-[10.5px] text-dim">
-            {STRATEGIES.filter((s) => s.status === "running").length} /{" "}
-            {STRATEGIES.length} stratégies actives
+            {hasLiveData
+              ? `${positions.length} positions live · ${connectedKeys.length} connecteur(s)`
+              : `${STRATEGIES.filter((s) => s.status === "running").length} / ${STRATEGIES.length} stratégies actives (démo)`}
           </div>
         </TermWindow>
       </div>

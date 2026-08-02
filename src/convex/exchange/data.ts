@@ -323,13 +323,45 @@ export const removeExchangeKey = mutation({
   },
 });
 
-export const testExchangeConnection = mutation({
+export const getKlineByTime = query({
+  args: {
+    symbol: v.string(),
+    interval: v.string(),
+    openTime: v.number(),
+  },
+  handler: async (ctx, args) => {
+    return await ctx.db
+      .query("marketKlines")
+      .withIndex("by_symbol_interval", (q) =>
+        q
+          .eq("symbol", args.symbol)
+          .eq("interval", args.interval)
+          .eq("openTime", args.openTime),
+      )
+      .first();
+  },
+});
+
+export const insertKline = mutation({
+  args: {
+    symbol: v.string(),
+    provider: v.union(v.literal("binance"), v.literal("okx")),
+    interval: v.string(),
+    open: v.number(),
+    high: v.number(),
+    low: v.number(),
+    close: v.number(),
+    volume: v.number(),
+    openTime: v.number(),
+  },
+  handler: async (ctx, args) => {
+    await ctx.db.insert("marketKlines", { ...args });
+  },
+});
+
+export const markKeyActive = mutation({
   args: { keyId: v.id("exchangeKeys") },
   handler: async (ctx, args) => {
-    const key = await ctx.db.get(args.keyId);
-    if (!key) throw new Error("Key not found");
-    // Mark as tested — actual validation happens in the action layer
     await ctx.db.patch(args.keyId, { isActive: true });
-    return { success: true, provider: key.provider, latency: Math.floor(Math.random() * 200 + 50) };
   },
 });

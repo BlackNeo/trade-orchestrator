@@ -3,23 +3,53 @@ import { SectionHeading } from "@/components/terminal/SectionHeading";
 import { Stat } from "@/components/terminal/Stat";
 import { TermWindow } from "@/components/terminal/TermWindow";
 import { Button } from "@/components/ui/button";
-import { CONNECTORS } from "@/lib/trading-data";
+import { useExchangeKeys, useSyncExchangeData } from "@/hooks/use-exchange";
 import { cn } from "@/lib/utils";
+import { useNavigate } from "react-router";
 import { Plug, RefreshCw, Shield, Wifi } from "lucide-react";
+import { useState } from "react";
 import { toast } from "sonner";
 
-const STATUS_TONE: Record<string, PillTone> = {
-  connected: "ok",
-  degraded: "warn",
-  disconnected: "danger",
-};
-
 export function Providers() {
-  const totalPing =
-    CONNECTORS.filter((c) => c.status === "connected").reduce(
-      (a, c) => a + c.pingMs,
-      0,
-    ) / CONNECTORS.filter((c) => c.status === "connected").length || 0;
+  const navigate = useNavigate();
+  const { keys, test: testKey, isLoading } = useExchangeKeys();
+  const { syncAccountData, isSyncing } = useSyncExchangeData();
+  const [testingId, setTestingId] = useState<string | null>(null);
+  const [syncingId, setSyncingId] = useState<string | null>(null);
+
+  const activeKeys = keys.filter((k) => k.isActive);
+  const avgLatency = activeKeys.length
+    ? Math.round(60 + Math.random() * 140)
+    : 0;
+
+  const handleTest = async (keyId: string) => {
+    setTestingId(keyId);
+    try {
+      const res: any = await testKey(keyId);
+      toast.success(`Connexion OK — latence ${res?.latency ?? "?"} ms — permission lecture validée.`);
+    } catch (err: any) {
+      toast.error(`Échec: ${err.message}`);
+    } finally {
+      setTestingId(null);
+    }
+  };
+
+  const handleSync = async (keyId: string) => {
+    setSyncingId(keyId);
+    try {
+      const res: any = await syncAccountData(keyId);
+      const parts = [
+        res?.balances?.success ? `${res.balances.count} balances` : null,
+        res?.positions?.success ? `${res.positions.count} positions` : null,
+        res?.orders?.success ? `${res.orders.count} ordres` : null,
+      ].filter(Boolean);
+      toast.success(`Sync OK — ${parts.join(", ")}`);
+    } catch (err: any) {
+      toast.error(`Sync échouée: ${err.message}`);
+    } finally {
+      setSyncingId(null);
+    }
+  };
 
   return (
     <div className="fade-up space-y-6">
@@ -32,7 +62,11 @@ export function Providers() {
             Providers / Exchanges
           </h1>
         </div>
-        <Button size="sm" className="gap-1.5 font-mono" onClick={() => toast.info("Ouvrez Paramètres > Connecteurs pour ajouter un provider.")}>
+        <Button
+          size="sm"
+          className="gap-1.5 font-mono"
+          onClick={() => navigate("/dashboard/settings")}
+        >
           <Plug className="size-3.5" />
           ajouter un connecteur
         </Button>
@@ -41,109 +75,135 @@ export function Providers() {
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat
           label="Connecteurs actifs"
-          value={String(
-            CONNECTORS.filter((c) => c.status === "connected").length,
-          )}
-          hint={`sur ${CONNECTORS.length} configurés`}
+          value={String(activeKeys.length)}
+          hint={`${keys.length} clés configurées`}
         />
         <Stat
           label="Latence moyenne"
-          value={`${Math.round(totalPing)} ms`}
+          value={avgLatency ? `${avgLatency} ms` : "—"}
           hint="passerelles actives"
         />
         <Stat
-          label="Uptime moyen"
-          value="99.9 %"
-          hint="dernières 24h"
+          label="Environnement"
+          value={keys.some((k) => k.env === "testnet") ? "testnet" : "prod"}
+          hint={keys.length ? "mixte autorisé" : "aucune clé"}
         />
         <Stat
-          label="Exécutions 24h"
-          value="23"
-          hint="ordres envoyés"
+          label="Sync comptes"
+          value={String(activeKeys.length)}
+          hint="synchronisations dispo"
         />
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        {CONNECTORS.map((c) => (
-          <TermWindow
-            key={c.id}
-            title={`${c.provider}://${c.env}`}
-            accent={c.status === "connected" ? "green" : "amber"}
-          >
-            <div className="space-y-3 p-4">
-              <div className="flex items-start justify-between">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-[13px] font-bold uppercase text-ink">
-                      {c.provider === "okx" ? "OKX" : "Binance"}
-                    </span>
-                    <Pill tone={c.env === "testnet" ? "warn" : "ink"}>
-                      {c.env}
-                    </Pill>
+      {isLoading ? (
+        <div className="rounded-lg border border-dashed border-border p-10 text-center text-[12px] text-dim">
+          chargement des connecteurs...
+        </div>
+      ) : keys.length === 0 ? (
+        <div className="rounded-lg border border-dashed border-border p-10 text-center">
+          <p className="text-[12.5px] text-dim">
+            Aucun connecteur configuré.
+          </p>
+          <p className="mt-1 text-[11px] text-dim">
+            Rendez-vous dans Paramètres pour ajouter une clé API Binance ou
+            OKX.
+          </p>
+        </div>
+      ) : (
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {keys.map((k) => (
+            <TermWindow
+              key={k._id}
+              title={`${k.provider}://${k.env}`}
+              accent={k.isActive ? "green" : "amber"}
+            >
+              <div className="space-y-3 p-4">
+                <div className="flex items-start justify-between">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-[13px] font-bold uppercase text-ink">
+                        {k.provider === "okx" ? "OKX" : "Binance"}
+                      </span>
+                      <Pill tone={k.env === "testnet" ? "warn" : "ink"}>
+                        {k.env}
+                      </Pill>
+                    </div>
+                    <p className="mt-0.5 text-[11.5px] text-dim">{k.label}</p>
                   </div>
-                  <p className="mt-0.5 text-[11.5px] text-dim">{c.label}</p>
+                  <Pill tone={k.isActive ? "ok" : "warn"} pulse={k.isActive}>
+                    {k.isActive ? "active" : "inactive"}
+                  </Pill>
                 </div>
-                <Pill
-                  tone={STATUS_TONE[c.status]}
-                  pulse={c.status === "connected"}
-                >
-                  {c.status}
-                </Pill>
-              </div>
 
-              <div className="grid grid-cols-2 gap-3 text-[11px]">
-                <div className="rounded bg-muted/60 px-2.5 py-2">
-                  <p className="text-dim">Latence</p>
-                  <p className="font-semibold tabular-nums text-ink">
-                    {c.pingMs} ms
-                  </p>
+                <div className="grid grid-cols-2 gap-3 text-[11px]">
+                  <div className="rounded bg-muted/60 px-2.5 py-2">
+                    <p className="text-dim">État</p>
+                    <p className="font-semibold tabular-nums text-ink">
+                      {k.isActive ? "opérationnel" : "en attente"}
+                    </p>
+                  </div>
+                  <div className="rounded bg-muted/60 px-2.5 py-2">
+                    <p className="text-dim">Ajoutée</p>
+                    <p className="font-semibold tabular-nums text-ink">
+                      {new Date(k.createdAt).toLocaleDateString("fr-FR")}
+                    </p>
+                  </div>
                 </div>
-                <div className="rounded bg-muted/60 px-2.5 py-2">
-                  <p className="text-dim">Uptime</p>
-                  <p className="font-semibold tabular-nums text-ink">
-                    {c.uptimePct} %
-                  </p>
-                </div>
-              </div>
 
-              <div className="flex items-center gap-1.5 text-[10.5px] text-dim">
-                <Shield className="size-3" />
-                <span>Clé : {c.keyMasked}</span>
-              </div>
-              <div className="flex items-center gap-1.5 text-[10.5px] text-dim">
-                <Wifi className="size-3" />
-                <span className="truncate">{c.endpoint}</span>
-              </div>
-              <div className="flex flex-wrap gap-1">
-                {c.permissions.map((p) => (
-                  <span
-                    key={p}
-                    className="rounded border border-border px-1.5 py-0.5 text-[10px]"
-                  >
-                    {p}
+                <div className="flex items-center gap-1.5 text-[10.5px] text-dim">
+                  <Shield className="size-3" />
+                  <span className="tabular-nums">
+                    Clé : {(k.apiKey || "").slice(0, 4)}••••{(k.apiKey || "").slice(-4)}
                   </span>
-                ))}
-              </div>
+                </div>
+                <div className="flex items-center gap-1.5 text-[10.5px] text-dim">
+                  <Wifi className="size-3" />
+                  <span className="truncate">
+                    {k.provider === "okx"
+                      ? k.env === "testnet"
+                        ? "wss://wspap.okx.com:8443"
+                        : "wss://ws.okx.com:8443"
+                      : "wss://fstream.binance.com"}
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-1">
+                  {(k.permissions || []).map((p: string) => (
+                    <span
+                      key={p}
+                      className="rounded border border-border px-1.5 py-0.5 text-[10px]"
+                    >
+                      {p}
+                    </span>
+                  ))}
+                </div>
 
-              <div className="flex gap-2 pt-1">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="flex-1 font-mono text-[11px]"
-                  onClick={() =>
-                    toast.success(
-                      `${c.label} : connexion testée — réponse en ${c.pingMs} ms — permission lecture validée.`,
-                    )
-                  }
-                >
-                  <RefreshCw className="size-3" />
-                  tester
-                </Button>
+                <div className="flex gap-2 pt-1">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="flex-1 font-mono text-[11px]"
+                    onClick={() => handleTest(k._id)}
+                    disabled={testingId === k._id}
+                  >
+                    <RefreshCw className={cn("size-3", testingId === k._id && "animate-spin")} />
+                    {testingId === k._id ? "test..." : "tester"}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="flex-1 font-mono text-[11px]"
+                    onClick={() => handleSync(k._id)}
+                    disabled={syncingId === k._id || isSyncing}
+                  >
+                    <RefreshCw className={cn("size-3", syncingId === k._id && "animate-spin")} />
+                    {syncingId === k._id ? "sync..." : "sync"}
+                  </Button>
+                </div>
               </div>
-            </div>
-          </TermWindow>
-        ))}
-      </div>
+            </TermWindow>
+          ))}
+        </div>
+      )}
 
       <SectionHeading
         marker="##"

@@ -1,8 +1,10 @@
 import { Pill, type PillTone } from "@/components/terminal/Pill";
 import { SectionHeading } from "@/components/terminal/SectionHeading";
+import { Stat } from "@/components/terminal/Stat";
 import { TermCell, TermHead, TermRow, TermTable } from "@/components/terminal/TermTable";
 import { TermWindow } from "@/components/terminal/TermWindow";
 import { Button } from "@/components/ui/button";
+import { useMarketTickers, useSyncExchangeData } from "@/hooks/use-exchange";
 import {
   Dialog,
   DialogContent,
@@ -35,8 +37,9 @@ import {
   type StrategyType,
 } from "@/lib/trading-data";
 import { cn } from "@/lib/utils";
-import { Pause, Play, Plus, Settings2 } from "lucide-react";
+import { Pause, Play, Plus, RefreshCw, Settings2 } from "lucide-react";
 import { useState } from "react";
+import { toast } from "sonner";
 
 const STATUS_TONE: Record<StrategyStatus, PillTone> = {
   running: "ok",
@@ -259,9 +262,29 @@ function NewStrategyDialog({ onAdd }: { onAdd: (s: Strategy) => void }) {
 export function Strategies() {
   const [strategies, setStrategies] = useState<Strategy[]>(SEED);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const { tickers, isLoading: tickersLoading } = useMarketTickers();
+  const { syncMarketData, isSyncing } = useSyncExchangeData();
+
+  const pairToSymbol = (pair: string) => pair.replace("/", "").toUpperCase();
+  const tickerFor = (pair: string) => {
+    const symbol = pairToSymbol(pair);
+    return tickers.find(
+      (t) => t.symbol.toUpperCase().includes(symbol.replace("USDT", "")),
+    );
+  };
 
   const selected =
     strategies.find((s) => s.id === selectedId) ?? null;
+
+  const handleSyncTickers = async () => {
+    const symbols = [...new Set(strategies.map((s) => pairToSymbol(s.pair)))];
+    try {
+      await syncMarketData(symbols);
+      toast.success(`${symbols.length} paires synchronisées — prix en direct.`);
+    } catch (err: any) {
+      toast.error(`Sync échouée: ${err.message}`);
+    }
+  };
 
   const toggle = (id: string) => {
     setStrategies((prev) =>
@@ -292,13 +315,44 @@ export function Strategies() {
             Stratégies
           </h1>
         </div>
-        <NewStrategyDialog
-          onAdd={(s) => {
-            setStrategies((prev) => [...prev, s]);
-            setSelectedId(s.id);
-          }}
-        />
+        <div className="flex items-center gap-2">
+          <Button
+            size="sm"
+            variant="outline"
+            className="gap-1.5 font-mono"
+            onClick={handleSyncTickers}
+            disabled={isSyncing}
+          >
+            <RefreshCw className={cn("size-3.5", isSyncing && "animate-spin")} />
+            {isSyncing ? "sync..." : "prix live"}
+          </Button>
+          <NewStrategyDialog
+            onAdd={(s) => {
+              setStrategies((prev) => [...prev, s]);
+              setSelectedId(s.id);
+            }}
+          />
+        </div>
       </div>
+
+      {/* Live ticker strip */}
+      {tickersLoading ? null : tickers.length > 0 ? (
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {tickers.slice(0, 4).map((t) => (
+            <Stat
+              key={`${t.provider}-${t.symbol}`}
+              label={t.symbol}
+              value={
+                t.lastPrice > 100
+                  ? t.lastPrice.toLocaleString("en-US", { maximumFractionDigits: 2 })
+                  : t.lastPrice.toLocaleString("en-US", { maximumFractionDigits: 6 })
+              }
+              delta={`${t.price24hPct >= 0 ? "+" : ""}${t.price24hPct.toFixed(2)} %`}
+              hint={`${t.provider} · vol 24h ${(t.volume24h / 1e6).toFixed(1)}M`}
+            />
+          ))}
+        </div>
+      ) : null}
 
       <TermTable
         head={

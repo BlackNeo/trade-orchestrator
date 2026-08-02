@@ -5,6 +5,7 @@ import { TermCell, TermHead, TermRow, TermTable } from "@/components/terminal/Te
 import { TermWindow } from "@/components/terminal/TermWindow";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
+import { useAccountBalances, useAccountPositions } from "@/hooks/use-exchange";
 import {
   POSITIONS,
   RISK_RULES,
@@ -75,21 +76,37 @@ function Gauge({
 export function Risk() {
   const [killed, setKilled] = useState(false);
   const [rules, setRules] = useState(RISK_RULES);
+  const { positions: livePositions } = useAccountPositions();
+  const { balances } = useAccountBalances();
+  const real = livePositions.length > 0 || balances.length > 0;
 
   const metrics = useMemo(() => {
     const kpis = lastKpis();
-    const margin = POSITIONS.reduce((a, p) => a + p.margin, 0);
-    const exposurePct = (margin / kpis.equity) * 100;
-    const dailyLossPct = (kpis.pnl24h / kpis.equity) * 100;
+    const demoMargin = POSITIONS.reduce((a, p) => a + p.margin, 0);
+    const liveMargin = livePositions.reduce((a, p) => a + p.margin, 0);
+    const margin = real ? liveMargin : demoMargin;
+    const equity = real
+      ? balances.filter((b) => /USDT|USD|USDC/.test(b.asset)).reduce((a, b) => a + b.total, 0) +
+        livePositions.reduce((a, p) => a + p.unrealizedPnl, 0)
+      : kpis.equity;
+    const livePnl = livePositions.reduce((a, p) => a + p.unrealizedPnl, 0);
+    const exposurePct = equity > 0 ? (margin / equity) * 100 : 0;
+    const dailyLossPct = real ? (livePnl / (equity || 1)) * 100 : (kpis.pnl24h / kpis.equity) * 100;
+    const okxMargin = livePositions
+      .filter((p) => p.provider === "okx")
+      .reduce((a, p) => a + p.margin, 0) || 26100;
+    const binMargin = livePositions
+      .filter((p) => p.provider === "binance")
+      .reduce((a, p) => a + p.margin, 0) || 7230;
     return {
       exposurePct,
       dailyLossPct,
-      drawdown7d: -1.8,
-      var95: 0.019 * kpis.equity,
-      okxMargin: 26100,
-      binMargin: 7230,
+      drawdown7d: real ? Math.min(0, livePnl / (equity || 1) * 100) : -1.8,
+      var95: 0.019 * (real ? equity : kpis.equity),
+      okxMargin,
+      binMargin,
     };
-  }, []);
+  }, [real, livePositions, balances]);
 
   const toggleRule = (id: string) => {
     setRules((prev) =>

@@ -3,9 +3,11 @@ import { SectionHeading } from "@/components/terminal/SectionHeading";
 import { Stat } from "@/components/terminal/Stat";
 import { TermCell, TermHead, TermRow, TermTable } from "@/components/terminal/TermTable";
 import { TermWindow } from "@/components/terminal/TermWindow";
+import { useAccountBalances, useAccountPositions } from "@/hooks/use-exchange";
 import {
   getPortfolioAllocations,
   STRATEGIES,
+  fmtNum,
   fmtPct,
   fmtSigned,
   fmtUsd,
@@ -19,6 +21,12 @@ export function Portfolio() {
   const kpis = useMemo(() => lastKpis(), []);
   const totalCapital = allocs.reduce((a, p) => a + p.capital, 0);
   const active = STRATEGIES.filter((s) => s.status === "running");
+
+  const { balances, isLoading: balancesLoading } = useAccountBalances();
+  const { positions } = useAccountPositions();
+  const real = balances.length > 0;
+  const totalUsd = balances.reduce((a, b) => a + b.usdValue, 0);
+  const positionPnl = positions.reduce((a, p) => a + p.unrealizedPnl, 0);
 
   return (
     <div className="fade-up space-y-6">
@@ -34,24 +42,24 @@ export function Portfolio() {
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat
           label="Capital total"
-          value={fmtUsd(totalCapital, 0)}
-          hint={`${allocs.length} stratégies actives`}
+          value={fmtUsd(real ? totalUsd : totalCapital, 0)}
+          hint={real ? "somme des balances exchange" : `${allocs.length} stratégies actives`}
         />
         <Stat
           label="Équité portfolio"
-          value={fmtUsd(kpis.equity, 0)}
-          delta={fmtPct(kpis.pnl30dPct)}
+          value={fmtUsd(real ? totalUsd + positionPnl : kpis.equity, 0)}
+          delta={real ? fmtSigned(positionPnl) : fmtPct(kpis.pnl30dPct)}
+          hint={real ? "balances + PnL non réalisé" : undefined}
         />
         <Stat
           label="Exposition"
-          value={fmtUsd(kpis.openNotional, 0)}
-          hint="positions ouvertes"
+          value={fmtUsd(real ? positions.reduce((a, p) => a + p.margin * p.leverage, 0) : kpis.openNotional, 0)}
+          hint={real ? `${positions.length} positions live` : "positions ouvertes"}
         />
         <Stat
-          label="Concentration max"
-          value="40 %"
-          hint="trend-btcusdt-4h"
-          deltaGoodWhenPositive={false}
+          label="Actifs détenus"
+          value={String(real ? balances.length : 4)}
+          hint={real ? "sur les comptes connectés" : "BTC/ETH/SOL/LINK"}
         />
       </div>
 
@@ -156,9 +164,43 @@ export function Portfolio() {
         </TermWindow>
       </div>
 
+      {real && (
+        <div className="space-y-3">
+          <SectionHeading marker="##" title="Balances comptes" />
+          <TermTable
+            head={
+              <>
+                <TermHead>Provider</TermHead>
+                <TermHead>Actif</TermHead>
+                <TermHead className="text-right">Libre</TermHead>
+                <TermHead className="text-right">Verrouillé</TermHead>
+                <TermHead className="text-right">Total</TermHead>
+              </>
+            }
+          >
+            {balances.slice(0, 12).map((b) => (
+              <TermRow key={`${b.provider}-${b.asset}`}>
+                <TermCell className="text-dim uppercase">{b.provider}</TermCell>
+                <TermCell className="font-semibold text-ink">{b.asset}</TermCell>
+                <TermCell className="text-right text-dim">{fmtNum(b.free, 4)}</TermCell>
+                <TermCell className="text-right text-dim">{fmtNum(b.locked, 4)}</TermCell>
+                <TermCell className="text-right">{fmtUsd(b.usdValue, 2)}</TermCell>
+              </TermRow>
+            ))}
+            {balances.length === 0 && (
+              <TermRow className="hover:bg-transparent">
+                <TermCell colSpan={5} className="py-6 text-center text-dim">
+                  Aucune balance — synchronisez votre compte.
+                </TermCell>
+              </TermRow>
+            )}
+          </TermTable>
+        </div>
+      )}
+
       <SectionHeading
         marker="##"
-        title="PnL par stratégie (30 jours)"
+        title={real ? "PnL par stratégie (30 jours) — démo" : "PnL par stratégie (30 jours)"}
         right={
           <span className="text-[10px] uppercase tracking-widest text-dim">
             contribution au portfolio
