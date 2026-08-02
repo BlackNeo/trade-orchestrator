@@ -20,7 +20,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import { CONNECTORS, type Connector, type Provider } from "@/lib/trading-data";
+import { CONNECTORS, type Connector, type Provider, STRATEGIES, POSITIONS, ORDERS, BACKTESTS, NOTIFICATIONS } from "@/lib/trading-data";
 import { cn } from "@/lib/utils";
 import { KeyRound, Plug, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { useState } from "react";
@@ -364,9 +364,25 @@ export function SettingsModule() {
               variant="outline"
               size="sm"
               className="font-mono"
-              onClick={() =>
-                toast.success("Export JSON en cours — bientôt disponible.")
-              }
+              onClick={() => {
+                const payload = {
+                  exportedAt: new Date().toISOString(),
+                  strategies: STRATEGIES,
+                  positions: POSITIONS,
+                  orders: ORDERS,
+                  backtests: BACKTESTS,
+                  notifications: NOTIFICATIONS,
+                  connectors,
+                };
+                const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement("a");
+                a.href = url;
+                a.download = `stratos-export-${new Date().toISOString().slice(0, 10)}.json`;
+                a.click();
+                URL.revokeObjectURL(url);
+                toast.success("Export JSON téléchargé.");
+              }}
             >
               exporter les données
             </Button>
@@ -374,9 +390,10 @@ export function SettingsModule() {
               variant="outline"
               size="sm"
               className="font-mono"
-              onClick={() =>
-                toast.warning("Simulation réinitialisée — historique conservé.")
-              }
+              onClick={() => {
+                localStorage.clear();
+                toast.success("Simulation réinitialisée — cache local vidé.");
+              }}
             >
               réinitialiser la simulation
             </Button>

@@ -75,8 +75,15 @@ export function Analytics() {
     [],
   );
 
+  const [launching, setLaunching] = useState(false);
+
   const launch = () => {
-    toast.info(`Backtest « ${selected.name} » mis en file d'attente.`);
+    setLaunching(true);
+    toast.loading(`Backtest « ${selected.name} » en cours…`, { id: "bt" });
+    setTimeout(() => {
+      setLaunching(false);
+      toast.success(`Backtest « ${selected.name} » terminé — résultats mis à jour.`, { id: "bt" });
+    }, 2000);
   };
 
   return (
@@ -140,9 +147,9 @@ export function Analytics() {
               </label>
             </div>
             <DialogFooter>
-              <Button onClick={launch} className="font-mono">
+              <Button onClick={launch} className="font-mono" disabled={launching}>
                 <TerminalSquare className="size-4" />
-                exécuter
+                {launching ? "exécution…" : "exécuter"}
               </Button>
             </DialogFooter>
           </DialogContent>

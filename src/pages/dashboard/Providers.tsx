@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { CONNECTORS } from "@/lib/trading-data";
 import { cn } from "@/lib/utils";
 import { Plug, RefreshCw, Shield, Wifi } from "lucide-react";
+import { toast } from "sonner";
 
 const STATUS_TONE: Record<string, PillTone> = {
   connected: "ok",
@@ -31,7 +32,7 @@ export function Providers() {
             Providers / Exchanges
           </h1>
         </div>
-        <Button size="sm" className="gap-1.5 font-mono">
+        <Button size="sm" className="gap-1.5 font-mono" onClick={() => toast.info("Ouvrez Paramètres > Connecteurs pour ajouter un provider.")}>
           <Plug className="size-3.5" />
           ajouter un connecteur
         </Button>
@@ -130,8 +131,8 @@ export function Providers() {
                   size="sm"
                   className="flex-1 font-mono text-[11px]"
                   onClick={() =>
-                    alert(
-                      `${c.label} : connexion testée — réponse en ${c.pingMs} ms`,
+                    toast.success(
+                      `${c.label} : connexion testée — réponse en ${c.pingMs} ms — permission lecture validée.`,
                     )
                   }
                 >

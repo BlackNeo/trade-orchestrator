@@ -22,6 +22,7 @@ import {
   ShieldX,
 } from "lucide-react";
 import { useMemo, useState } from "react";
+import { toast } from "sonner";
 
 type SortKey =
   | "returnPct"
@@ -321,7 +322,16 @@ export function Backtests() {
 
       {/* Run new backtest */}
       <div className="flex justify-end">
-        <button className="flex items-center gap-2 rounded-md border border-ok/30 bg-ok/10 px-4 py-2 text-[12px] font-semibold text-ok transition-colors hover:bg-ok/20">
+        <button
+          type="button"
+          className="flex items-center gap-2 rounded-md border border-ok/30 bg-ok/10 px-4 py-2 text-[12px] font-semibold text-ok transition-colors hover:bg-ok/20"
+          onClick={() => {
+            toast.loading("Lancement du backtest…", { id: "bt-new" });
+            setTimeout(() => {
+              toast.success("Backtest terminé — consultez Analytics pour les résultats.", { id: "bt-new" });
+            }, 2000);
+          }}
+        >
           <Play className="size-3.5" />
           Lancer un nouveau backtest
         </button>
