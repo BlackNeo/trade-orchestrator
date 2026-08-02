@@ -194,7 +194,14 @@ export default function Dashboard() {
               <p className="truncate text-[11.5px] font-semibold text-ink">
                 {user?.name ?? "Opérateur"}
               </p>
-              <p className="truncate text-[10px] text-dim">rôle: admin</p>
+              <p
+                className={cn(
+                  "truncate text-[10px]",
+                  user?.role === "super_admin" ? "text-ok" : "text-dim",
+                )}
+              >
+                rôle: {user?.role ?? "user"}
+              </p>
             </div>
             <button
               type="button"
