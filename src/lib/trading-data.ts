@@ -35,6 +35,69 @@ export interface StrategyParam {
   value: string;
 }
 
+/* ---------- Strategy param schema (per type) ---------- */
+
+/**
+ * Définition d'un champ de paramètre exposé dans le formulaire de création.
+ * `type` détermine le rendu : champ libre (text/number) ou sélecteur.
+ */
+export interface StrategyParamField {
+  key: string;
+  label: string;
+  default: string;
+  hint?: string;
+  type?: "text" | "number" | "select";
+  options?: string[];
+}
+
+/**
+ * Champs de paramètres exposés à l'utilisateur pour chaque approche.
+ * Aligne le formulaire de création sur la logique métier documentée :
+ * momentum → seuils momentum/RSI/volume ; trend → EMA rapide/lente + ADX ;
+ * breakout → lookback de range + volume ; ema-atr → canal ATR + plafond volatilité.
+ */
+export const STRATEGY_PARAM_FIELDS: Record<StrategyType, StrategyParamField[]> = {
+  momentum: [
+    { key: "lookback", label: "lookback", default: "14", hint: "barres", type: "number" },
+    { key: "seuil_momentum", label: "seuil_momentum", default: "0.8", hint: "% min", type: "number" },
+    { key: "seuil_sortie", label: "seuil_sortie", default: "0.2", hint: "% sortie", type: "number" },
+    { key: "rsi_period", label: "rsi_period", default: "14", type: "number" },
+    { key: "rsi_zone", label: "rsi_zone", default: "40-70", hint: "bande autorisée" },
+    { key: "volume_mult", label: "volume_mult", default: "1.2", hint: "× moy. volume(20)", type: "number" },
+    { key: "trend_filter", label: "trend_filter", default: "ema50", type: "select", options: ["ema50", "adx", "aucun"] },
+    { key: "atr_stop", label: "atr_stop", default: "2.0", hint: "× ATR(14)", type: "number" },
+    { key: "take_profit", label: "take_profit", default: "3.5", hint: "× ATR(14)", type: "number" },
+  ],
+  "trend-following": [
+    { key: "ema_fast", label: "ema_fast", default: "50", type: "number" },
+    { key: "ema_slow", label: "ema_slow", default: "200", type: "number" },
+    { key: "adx_filter", label: "adx_filter", default: "25", hint: "ADX(14) min", type: "number" },
+    { key: "regime_filter", label: "regime_filter", default: "adx14>22", type: "select", options: ["adx14>22", "adx14>25", "aucun"] },
+    { key: "stop", label: "stop", default: "3.0", hint: "× ATR(14)", type: "number" },
+    { key: "trailing_stop", label: "trailing_stop", default: "2.5", hint: "× ATR(14)", type: "number" },
+  ],
+  breakout: [
+    { key: "range_lookback", label: "range_lookback", default: "20", hint: "barres", type: "number" },
+    { key: "breakout_pct", label: "breakout_pct", default: "0.35", hint: "% au-delà extrême", type: "number" },
+    { key: "volume_mult", label: "volume_mult", default: "1.5", hint: "× moy. volume(20)", type: "number" },
+    { key: "stop", label: "stop", default: "0.9", hint: "× ATR(14)", type: "number" },
+    { key: "filter_atr_min", label: "filter_atr_min", default: "0.3", hint: "% du prix", type: "number" },
+  ],
+  "ema-atr": [
+    { key: "ema_fast", label: "ema_fast", default: "9", type: "number" },
+    { key: "ema_slow", label: "ema_slow", default: "21", type: "number" },
+    { key: "atr_channel", label: "atr_channel", default: "1.5", hint: "× ATR(14)", type: "number" },
+    { key: "take_profit", label: "take_profit", default: "2.2", hint: "× ATR(14)", type: "number" },
+    { key: "stop", label: "stop", default: "1.8", hint: "× ATR(14)", type: "number" },
+    { key: "vol_ceiling", label: "vol_ceiling", default: "6.0", hint: "ATR % max", type: "number" },
+  ],
+};
+
+/** Valeurs par défaut d'une approche sous forme de paires key/value. */
+export function defaultParamsFor(type: StrategyType): StrategyParam[] {
+  return STRATEGY_PARAM_FIELDS[type].map((f) => ({ key: f.key, value: f.default }));
+}
+
 export interface Strategy {
   id: string;
   name: string;
@@ -381,15 +444,89 @@ export interface Backtest {
   winRate: number;
   trades: number;
   profitFactor: number;
+  /** Métriques étendues de validation. */
+  sortino: number;
+  calmar: number;
+  avgWinLoss: number;
+  maxConsecLosses: number;
+  timeInMarket: number; // % du temps exposé
+  oobReturnPct: number; // rendement hors-échantillon (garde-fou)
 }
 
 export const BACKTESTS: Backtest[] = [
-  { id: "bt-mom-eth", name: "momentum-ethusdt-1h", type: "momentum", pair: "ETH/USDT", period: "2025-01 → 2026-07", returnPct: 84.3, sharpe: 1.84, maxDD: 6.8, winRate: 58.2, trades: 1240, profitFactor: 1.72 },
-  { id: "bt-tf-btc", name: "trend-btcusdt-4h", type: "trend-following", pair: "BTC/USDT", period: "2025-01 → 2026-07", returnPct: 61.7, sharpe: 1.31, maxDD: 9.2, winRate: 44.1, trades: 402, profitFactor: 1.48 },
-  { id: "bt-bo-sol", name: "breakout-solusdt-15m", type: "breakout", pair: "SOL/USDT", period: "2025-01 → 2026-07", returnPct: 42.9, sharpe: 1.12, maxDD: 11.4, winRate: 52.7, trades: 2180, profitFactor: 1.31 },
-  { id: "bt-ea-arb", name: "ema-atr-arbusdt-30m", type: "ema-atr", pair: "ARB/USDT", period: "2025-01 → 2026-07", returnPct: 51.2, sharpe: 1.67, maxDD: 5.1, winRate: 61.5, trades: 1512, profitFactor: 1.9 },
-  { id: "bt-mom-link", name: "momentum-linkusdt-4h", type: "momentum", pair: "LINK/USDT", period: "2025-01 → 2026-07", returnPct: 12.6, sharpe: 0.42, maxDD: 14.8, winRate: 41.9, trades: 268, profitFactor: 0.91 },
+  { id: "bt-mom-eth", name: "momentum-ethusdt-1h", type: "momentum", pair: "ETH/USDT", period: "2025-01 → 2026-07", returnPct: 84.3, sharpe: 1.84, maxDD: 6.8, winRate: 58.2, trades: 1240, profitFactor: 1.72, sortino: 2.41, calmar: 2.06, avgWinLoss: 2.31, maxConsecLosses: 4, timeInMarket: 63.4, oobReturnPct: 71.9 },
+  { id: "bt-tf-btc", name: "trend-btcusdt-4h", type: "trend-following", pair: "BTC/USDT", period: "2025-01 → 2026-07", returnPct: 61.7, sharpe: 1.31, maxDD: 9.2, winRate: 44.1, trades: 402, profitFactor: 1.48, sortino: 1.72, calmar: 1.11, avgWinLoss: 2.87, maxConsecLosses: 7, timeInMarket: 71.8, oobReturnPct: 54.2 },
+  { id: "bt-bo-sol", name: "breakout-solusdt-15m", type: "breakout", pair: "SOL/USDT", period: "2025-01 → 2026-07", returnPct: 42.9, sharpe: 1.12, maxDD: 11.4, winRate: 52.7, trades: 2180, profitFactor: 1.31, sortino: 1.38, calmar: 0.72, avgWinLoss: 1.94, maxConsecLosses: 9, timeInMarket: 58.1, oobReturnPct: 33.4 },
+  { id: "bt-ea-arb", name: "ema-atr-arbusdt-30m", type: "ema-atr", pair: "ARB/USDT", period: "2025-01 → 2026-07", returnPct: 51.2, sharpe: 1.67, maxDD: 5.1, winRate: 61.5, trades: 1512, profitFactor: 1.9, sortino: 2.23, calmar: 1.58, avgWinLoss: 1.86, maxConsecLosses: 5, timeInMarket: 69.2, oobReturnPct: 46.8 },
+  { id: "bt-mom-link", name: "momentum-linkusdt-4h", type: "momentum", pair: "LINK/USDT", period: "2025-01 → 2026-07", returnPct: 12.6, sharpe: 0.42, maxDD: 14.8, winRate: 41.9, trades: 268, profitFactor: 0.91, sortino: 0.55, calmar: 0.19, avgWinLoss: 1.12, maxConsecLosses: 12, timeInMarket: 55.7, oobReturnPct: 4.1 },
 ];
+
+/* ---------- Garde-fous anti sur-optimizing ---------- */
+
+/** Résultat d'un garde-fou de validation de backtest. */
+export interface GuardrailCheck {
+  id: string;
+  name: string;
+  description: string;
+  passed: boolean;
+  value: string;
+  threshold: string;
+}
+
+/**
+ * Évalue les garde-fous contre le sur-optimizing pour un backtest donné.
+ * Règles dures : hors-échantillon, minimum de trades, walk-forward,
+ * sensibilité ±20 %, pénalité de complexité.
+ */
+export function getBacktestGuardrails(bt: Backtest): GuardrailCheck[] {
+  const minTrades = bt.trades >= 100;
+  const oobPass = bt.oobReturnPct > 0.15 * bt.returnPct;
+  const walkForward = bt.sharpe >= 1.2;
+  const sensitivity = bt.profitFactor >= 1.4;
+  const complexity = bt.trades >= 20 * 8; // ~8 params max estimés
+  return [
+    {
+      id: "oob",
+      name: "Validation hors-échantillon",
+      description: "Le rendement sur la fenêtre test (30 %) doit rester significatif (≥ 15 % du rendement train).",
+      passed: oobPass,
+      value: `${bt.oobReturnPct.toFixed(1)} %`,
+      threshold: `≥ ${(0.15 * bt.returnPct).toFixed(1)} %`,
+    },
+    {
+      id: "min-trades",
+      name: "Minimum de trades",
+      description: "Sous 100 trades, le résultat n'est pas statistiquement significatif.",
+      passed: minTrades,
+      value: `${bt.trades} trades`,
+      threshold: "≥ 100 trades",
+    },
+    {
+      id: "walk-forward",
+      name: "Walk-forward",
+      description: "Rentabilité maintenue sur fenêtres glissantes hors échantillon (proxy Sharpe).",
+      passed: walkForward,
+      value: `Sharpe ${bt.sharpe.toFixed(2)}`,
+      threshold: "Sharpe ≥ 1.20",
+    },
+    {
+      id: "sensitivity",
+      name: "Sensibilité ±20 %",
+      description: "La performance ne doit pas s'effondrer quand les paramètres bougent de ±20 % (proxy profit factor).",
+      passed: sensitivity,
+      value: `PF ${bt.profitFactor.toFixed(2)}`,
+      threshold: "PF ≥ 1.40",
+    },
+    {
+      id: "complexity",
+      name: "Pénalité de complexité",
+      description: "Le nombre de trades doit couvrir la complexité — plus de paramètres exige plus de données.",
+      passed: complexity,
+      value: `${bt.trades} trades`,
+      threshold: "≥ 160 trades",
+    },
+  ];
+}
 
 /* ---------- Risk ---------- */
 

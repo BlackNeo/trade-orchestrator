@@ -22,12 +22,15 @@ import {
 } from "@/components/ui/select";
 import {
   STRATEGIES as SEED,
+  STRATEGY_PARAM_FIELDS,
   STRATEGY_TYPE_LABEL,
+  defaultParamsFor,
   fmtPct,
   fmtSigned,
   fmtUsd,
   type Provider,
   type Strategy,
+  type StrategyParam,
   type StrategyStatus,
   type StrategyType,
 } from "@/lib/trading-data";
@@ -57,6 +60,20 @@ function NewStrategyDialog({ onAdd }: { onAdd: (s: Strategy) => void }) {
   const [pair, setPair] = useState("ETH/USDT");
   const [timeframe, setTimeframe] = useState("1h");
   const [capital, setCapital] = useState("10000");
+  const [params, setParams] = useState<StrategyParam[]>(() =>
+    defaultParamsFor("momentum"),
+  );
+
+  const changeType = (t: StrategyType) => {
+    setType(t);
+    setParams(defaultParamsFor(t));
+  };
+
+  const setParam = (key: string, value: string) => {
+    setParams((prev) =>
+      prev.map((p) => (p.key === key ? { ...p, value } : p)),
+    );
+  };
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -78,12 +95,14 @@ function NewStrategyDialog({ onAdd }: { onAdd: (s: Strategy) => void }) {
       trades30d: 0,
       params: [
         { key: "mode", value: "paper (démo)" },
-        { key: "fichier", value: "config.yaml" },
+        ...params,
       ],
     });
     setName("");
     setOpen(false);
   };
+
+  const fields = STRATEGY_PARAM_FIELDS[type];
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -93,12 +112,12 @@ function NewStrategyDialog({ onAdd }: { onAdd: (s: Strategy) => void }) {
           Nouvelle stratégie
         </Button>
       </DialogTrigger>
-      <DialogContent className="font-mono">
+      <DialogContent className="max-h-[90vh] overflow-y-auto font-mono">
         <DialogHeader>
           <DialogTitle className="text-[15px]">nouvelle_stratégie</DialogTitle>
           <DialogDescription>
-            Créez une stratégie en mode paper trading. Elle sera disponible
-            dans la liste et pourra être activée après validation.
+            Créez une stratégie en mode paper trading. Les paramètres
+            affichés dépendent de l&apos;approche choisie.
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="grid gap-3 py-2">
@@ -117,7 +136,7 @@ function NewStrategyDialog({ onAdd }: { onAdd: (s: Strategy) => void }) {
               type
               <Select
                 value={type}
-                onValueChange={(v) => setType(v as StrategyType)}
+                onValueChange={(v) => changeType(v as StrategyType)}
               >
                 <SelectTrigger className="font-mono">
                   <SelectValue />
@@ -177,6 +196,55 @@ function NewStrategyDialog({ onAdd }: { onAdd: (s: Strategy) => void }) {
               />
             </label>
           </div>
+
+          {/* Paramètres spécifiques à l'approche */}
+          <fieldset className="rounded-md border border-border bg-card/60 p-3">
+            <legend className="px-1.5 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-ok">
+              params::{type}
+            </legend>
+            <div className="grid grid-cols-2 gap-3">
+              {fields.map((f) => (
+                <label key={f.key} className="grid gap-1 text-[11px] text-dim">
+                  <span className="flex items-baseline justify-between">
+                    <span>{f.label}</span>
+                    {f.hint && (
+                      <span className="text-[9px] text-dim/60">{f.hint}</span>
+                    )}
+                  </span>
+                  {f.type === "select" ? (
+                    <Select
+                      value={
+                        params.find((p) => p.key === f.key)?.value ?? f.default
+                      }
+                      onValueChange={(v) => setParam(f.key, v)}
+                    >
+                      <SelectTrigger className="h-8 font-mono">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent className="font-mono">
+                        {(f.options ?? []).map((o) => (
+                          <SelectItem key={o} value={o}>
+                            {o}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  ) : (
+                    <Input
+                      value={
+                        params.find((p) => p.key === f.key)?.value ?? f.default
+                      }
+                      onChange={(e) => setParam(f.key, e.target.value)}
+                      className="h-8 font-mono"
+                      type={f.type === "number" ? "number" : "text"}
+                      step={f.type === "number" ? "0.1" : undefined}
+                    />
+                  )}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+
           <DialogFooter className="mt-2">
             <Button type="submit" className="font-mono">
               enregistrer

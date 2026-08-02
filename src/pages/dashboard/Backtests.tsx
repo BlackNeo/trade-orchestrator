@@ -9,19 +9,39 @@ import {
   STRATEGY_TYPE_LABEL,
   fmtPct,
   fmtNum,
+  getBacktestGuardrails,
   type Backtest,
 } from "@/lib/trading-data";
 import { cn } from "@/lib/utils";
-import { TestTube2, Play, ArrowUpDown, Trophy } from "lucide-react";
+import {
+  TestTube2,
+  Play,
+  ArrowUpDown,
+  Trophy,
+  ShieldCheck,
+  ShieldX,
+} from "lucide-react";
 import { useMemo, useState } from "react";
 
-type SortKey = "returnPct" | "sharpe" | "maxDD" | "winRate" | "trades" | "profitFactor";
+type SortKey =
+  | "returnPct"
+  | "sharpe"
+  | "sortino"
+  | "calmar"
+  | "maxDD"
+  | "winRate"
+  | "avgWinLoss"
+  | "trades"
+  | "profitFactor";
 
 const SORT_LABELS: Record<SortKey, string> = {
   returnPct: "Rendement",
   sharpe: "Sharpe",
+  sortino: "Sortino",
+  calmar: "Calmar",
   maxDD: "Max DD",
   winRate: "Win rate",
+  avgWinLoss: "Gain/Perte",
   trades: "Trades",
   profitFactor: "Profit factor",
 };
@@ -56,12 +76,19 @@ function WinnerBadge({ bt, maxReturn }: { bt: Backtest; maxReturn: number }) {
 export function Backtests() {
   const [sortBy, setSortBy] = useState<SortKey>("returnPct");
   const [sortAsc, setSortAsc] = useState(false);
+  const [selectedId, setSelectedId] = useState<string>(BACKTESTS[0]?.id ?? "");
 
   const sorted = useMemo(() => {
     const arr = [...BACKTESTS];
     arr.sort((a, b) => (sortAsc ? a[sortBy] - b[sortBy] : b[sortBy] - a[sortBy]));
     return arr;
   }, [sortBy, sortAsc]);
+
+  const selected = BACKTESTS.find((b) => b.id === selectedId) ?? BACKTESTS[0];
+  const guardrails = useMemo(
+    () => (selected ? getBacktestGuardrails(selected) : []),
+    [selected],
+  );
 
   const maxReturn = Math.max(...BACKTESTS.map((b) => b.returnPct));
   const avgSharpe = BACKTESTS.reduce((a, b) => a + b.sharpe, 0) / BACKTESTS.length;
@@ -92,12 +119,21 @@ export function Backtests() {
     );
   }
 
+  const SORTS: SortKey[] = [
+    "returnPct",
+    "sharpe",
+    "sortino",
+    "calmar",
+    "maxDD",
+    "winRate",
+    "avgWinLoss",
+    "trades",
+    "profitFactor",
+  ];
+
   return (
     <div className="space-y-6">
-      <SectionHeading
-        marker="##"
-        title="Backtests & comparaison"
-      />
+      <SectionHeading marker="##" title="Backtests & comparaison" />
 
       {/* KPIs */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -116,63 +152,91 @@ export function Backtests() {
               <TermHead>Type</TermHead>
               <TermHead>Paire</TermHead>
               <TermHead>Période</TermHead>
-              {(["returnPct", "sharpe", "maxDD", "winRate", "trades", "profitFactor"] as SortKey[]).map(
-                (key) => (
-                  <TermHead key={key}>
-                    <button
-                      type="button"
-                      onClick={() => toggleSort(key)}
-                      className="flex items-center gap-1 font-semibold transition-colors hover:text-ink"
-                    >
-                      {SORT_LABELS[key]}
-                      <ArrowUpDown
-                        className={cn(
-                          "size-3",
-                          sortBy === key ? "text-ok" : "text-border",
-                        )}
-                      />
-                    </button>
-                  </TermHead>
-                ),
-              )}
+              {SORTS.map((key) => (
+                <TermHead key={key}>
+                  <button
+                    type="button"
+                    onClick={() => toggleSort(key)}
+                    className="flex items-center gap-1 font-semibold transition-colors hover:text-ink"
+                  >
+                    {SORT_LABELS[key]}
+                    <ArrowUpDown
+                      className={cn(
+                        "size-3",
+                        sortBy === key ? "text-ok" : "text-border",
+                      )}
+                    />
+                  </button>
+                </TermHead>
+              ))}
+              <TermHead className="text-right">OOS</TermHead>
             </>
           }
         >
-            {sorted.map((bt) => (
-              <TermRow key={bt.id}>
-                <TermCell>
-                  <div className="flex items-center gap-1.5">
-                    <span className="font-semibold text-ink">{bt.name}</span>
-                    <WinnerBadge bt={bt} maxReturn={maxReturn} />
-                  </div>
-                </TermCell>
-                <TermCell>
-                  <Pill>{STRATEGY_TYPE_LABEL[bt.type]}</Pill>
-                </TermCell>
-                <TermCell>{bt.pair}</TermCell>
-                <TermCell className="text-dim">{bt.period}</TermCell>
-                <TermCell>
-                  <span className={cn("font-semibold tabular-nums", bt.returnPct > 0 ? "text-ok" : "text-danger")}>
-                    {fmtPct(bt.returnPct)}
-                  </span>
-                </TermCell>
-                <TermCell>
-                  <span className={cn("tabular-nums", bt.sharpe >= 1.5 ? "text-ok" : bt.sharpe >= 1 ? "text-warn" : "text-danger")}>
-                    {bt.sharpe.toFixed(2)}
-                  </span>
-                </TermCell>
-                <TermCell>
-                  <span className="tabular-nums text-danger">{fmtPct(bt.maxDD)}</span>
-                </TermCell>
-                <TermCell className="tabular-nums">{fmtPct(bt.winRate, 1)}</TermCell>
-                <TermCell className="tabular-nums">{fmtNum(bt.trades, 0)}</TermCell>
-                <TermCell>
-                  <span className={cn("tabular-nums", bt.profitFactor >= 1.5 ? "text-ok" : bt.profitFactor >= 1 ? "text-warn" : "text-danger")}>
-                    {bt.profitFactor.toFixed(2)}
-                  </span>
-                </TermCell>
-              </TermRow>
-            ))}
+          {sorted.map((bt) => (
+            <TermRow
+              key={bt.id}
+              onClick={() => setSelectedId(bt.id)}
+              className={cn(selectedId === bt.id && "bg-accent/60 hover:bg-accent/60")}
+            >
+              <TermCell>
+                <div className="flex items-center gap-1.5">
+                  <span className="font-semibold text-ink">{bt.name}</span>
+                  <WinnerBadge bt={bt} maxReturn={maxReturn} />
+                </div>
+              </TermCell>
+              <TermCell>
+                <Pill>{STRATEGY_TYPE_LABEL[bt.type]}</Pill>
+              </TermCell>
+              <TermCell>{bt.pair}</TermCell>
+              <TermCell className="text-dim">{bt.period}</TermCell>
+              <TermCell>
+                <span className={cn("font-semibold tabular-nums", bt.returnPct > 0 ? "text-ok" : "text-danger")}>
+                  {fmtPct(bt.returnPct)}
+                </span>
+              </TermCell>
+              <TermCell>
+                <span className={cn("tabular-nums", bt.sharpe >= 1.5 ? "text-ok" : bt.sharpe >= 1 ? "text-warn" : "text-danger")}>
+                  {bt.sharpe.toFixed(2)}
+                </span>
+              </TermCell>
+              <TermCell>
+                <span className={cn("tabular-nums", bt.sortino >= 1.5 ? "text-ok" : bt.sortino >= 1 ? "text-warn" : "text-danger")}>
+                  {bt.sortino.toFixed(2)}
+                </span>
+              </TermCell>
+              <TermCell>
+                <span className={cn("tabular-nums", bt.calmar >= 1 ? "text-ok" : bt.calmar >= 0.5 ? "text-warn" : "text-danger")}>
+                  {bt.calmar.toFixed(2)}
+                </span>
+              </TermCell>
+              <TermCell>
+                <span className="tabular-nums text-danger">{fmtPct(bt.maxDD)}</span>
+              </TermCell>
+              <TermCell className="tabular-nums">{fmtPct(bt.winRate, 1)}</TermCell>
+              <TermCell>
+                <span className={cn("tabular-nums", bt.avgWinLoss >= 1.5 ? "text-ok" : bt.avgWinLoss >= 1 ? "text-warn" : "text-danger")}>
+                  {bt.avgWinLoss.toFixed(2)}×
+                </span>
+              </TermCell>
+              <TermCell className="tabular-nums">{fmtNum(bt.trades, 0)}</TermCell>
+              <TermCell>
+                <span className={cn("tabular-nums", bt.profitFactor >= 1.5 ? "text-ok" : bt.profitFactor >= 1 ? "text-warn" : "text-danger")}>
+                  {bt.profitFactor.toFixed(2)}
+                </span>
+              </TermCell>
+              <TermCell className="text-right">
+                <span
+                  className={cn(
+                    "tabular-nums text-[11.5px]",
+                    bt.oobReturnPct > 0 ? "text-ok" : "text-danger",
+                  )}
+                >
+                  {fmtPct(bt.oobReturnPct, 1)}
+                </span>
+              </TermCell>
+            </TermRow>
+          ))}
         </TermTable>
       </TermWindow>
 
@@ -191,6 +255,69 @@ export function Backtests() {
           ))}
         </div>
       </TermWindow>
+
+      {/* Guardrails (anti sur-optimizing) */}
+      {selected && (
+        <div className="space-y-3">
+          <SectionHeading
+            marker="##"
+            title={`Garde-fous — ${selected.name}`}
+            right={
+              <span className="flex items-center gap-1.5 text-[10px] uppercase tracking-widest text-dim">
+                {guardrails.every((g) => g.passed) ? (
+                  <>
+                    <ShieldCheck className="size-3.5 text-ok" /> validé
+                  </>
+                ) : (
+                  <>
+                    <ShieldX className="size-3.5 text-warn" />
+                    {guardrails.filter((g) => g.passed).length}/{guardrails.length} passés
+                  </>
+                )}
+              </span>
+            }
+          />
+          <TermWindow title="guards://anti-overfit" accent={guardrails.every((g) => g.passed) ? "green" : "amber"}>
+            <div className="divide-y divide-border/60">
+              {guardrails.map((g) => (
+                <div key={g.id} className="flex items-start gap-3 px-3.5 py-2.5">
+                  <span
+                    className={cn(
+                      "mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border text-[9px] font-bold",
+                      g.passed
+                        ? "border-ok/40 bg-ok/10 text-ok"
+                        : "border-danger/40 bg-danger/10 text-danger",
+                    )}
+                  >
+                    {g.passed ? "✓" : "✕"}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-baseline gap-x-2">
+                      <span className="text-[12px] font-semibold text-ink">
+                        {g.name}
+                      </span>
+                      <span className="text-[10.5px] text-dim">
+                        seuil : {g.threshold}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 text-[11px] leading-relaxed text-dim">
+                      {g.description}
+                    </p>
+                  </div>
+                  <span
+                    className={cn(
+                      "shrink-0 text-[12px] font-semibold tabular-nums",
+                      g.passed ? "text-ok" : "text-danger",
+                    )}
+                  >
+                    {g.value}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </TermWindow>
+        </div>
+      )}
 
       {/* Run new backtest */}
       <div className="flex justify-end">

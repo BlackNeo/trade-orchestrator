@@ -315,10 +315,16 @@ export function Analytics() {
             {[
               ["Rendement net", fmtPct(selected.returnPct)],
               ["Sharpe (annualisé)", selected.sharpe.toFixed(2)],
+              ["Sortino", selected.sortino.toFixed(2)],
+              ["Calmar", selected.calmar.toFixed(2)],
               ["Max drawdown", fmtPct(-selected.maxDD)],
               ["Profit factor", selected.profitFactor.toFixed(2)],
+              ["Gain / perte moyen", `${selected.avgWinLoss.toFixed(2)} ×`],
               ["Win rate", `${selected.winRate.toFixed(1)} %`],
+              ["Perte max consécutive", `${selected.maxConsecLosses} trades`],
+              ["Temps en marché", `${selected.timeInMarket.toFixed(1)} %`],
               ["Trades exécutés", selected.trades.toLocaleString("fr-FR")],
+              ["Hors-échantillon", fmtPct(selected.oobReturnPct, 1)],
               ["Frais estimés", fmtSigned(-Math.round(selected.trades * 0.9))],
               ["Période", selected.period],
             ].map(([k, v]) => (
