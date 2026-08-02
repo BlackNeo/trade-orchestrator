@@ -8,9 +8,13 @@ import { Scrypt } from "lucia";
  * Le PIN est haché en base (Scrypt, comme le provider `password` officiel)
  * via les helpers createAccount / retrieveAccount de Convex Auth.
  *
+ * ⚠ IMPORTANT : `retrieveAccount` LÈVE une erreur ("InvalidAccountId")
+ * quand le compte n'existe pas — il ne retourne jamais null. On vérifie
+ * donc l'existence du compte AVANT d'appeler retrieveAccount.
+ *
  * Bootstrap super admin : si aucun compte n'existe pour le username
  * configuré, le premier sign-in avec le bon PIN crée le compte avec le
- * rôle `super_admin`. Par défaut les identifiants sont `papaours` /
+ * rôle `super_admin`. Par défaut les identifiants sont `admin` /
  * `24862684` ; il est recommandé de les surcharger dans l'interface
  * Keys/API keys de Freebuff :
  *   STRATOS_ADMIN_USERNAME
@@ -21,7 +25,7 @@ const PROVIDER_ID = "pin";
 // Normalisation : minuscules et suppression de TOUS les espaces
 // ("papa ours" → "papaours") pour un identifiant sans espace.
 const ADMIN_USERNAME = (
-  process.env.STRATOS_ADMIN_USERNAME ?? "papaours"
+  process.env.STRATOS_ADMIN_USERNAME ?? "admin"
 )
   .replace(/\s+/g, "")
   .toLowerCase();
@@ -49,12 +53,22 @@ export const pinAuth = ConvexCredentials({
       throw new Error("Identifiants manquants.");
     }
 
-    // Compte existant → vérification du PIN (lève une erreur si le PIN
-    // ne correspond pas au hash stocké).
-    const retrieved = await retrieveAccount(ctx, {
-      provider: PROVIDER_ID,
-      account: { id: username, secret: pin },
-    });
+    // Vérification du PIN : retrieveAccount lève "InvalidAccountId" si le
+    // compte n'existe pas, "InvalidSecret" si le PIN est faux.
+    let retrieved: Awaited<ReturnType<typeof retrieveAccount>> | null =
+      null;
+    try {
+      retrieved = await retrieveAccount(ctx, {
+        provider: PROVIDER_ID,
+        account: { id: username, secret: pin },
+      });
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : String(error);
+      if (message !== "InvalidAccountId") {
+        throw new Error("Identifiants invalides.");
+      }
+    }
     if (retrieved !== null) {
       return { userId: retrieved.user._id };
     }
@@ -67,7 +81,7 @@ export const pinAuth = ConvexCredentials({
         account: { id: username, secret: pin },
         profile: {
           username,
-          name: username,
+          name: "Super Admin",
           role: "super_admin",
         },
       });

@@ -176,7 +176,7 @@ function Auth({ redirectAfterAuth }: AuthProps = {}) {
                     username
                     <Input
                       name="username"
-                      placeholder="papaours (sans espace)"
+                      placeholder="admin (sans espace)"
                       autoComplete="username"
                       autoCapitalize="none"
                       spellCheck={false}
@@ -353,7 +353,7 @@ function Auth({ redirectAfterAuth }: AuthProps = {}) {
 
           <div className="rounded-b-lg border-t bg-muted py-3 text-center text-[11px] text-dim">              <p className="font-mono">
                 <span className="text-ok">$</span> super admin :{" "}
-                <span className="text-ink">papaours</span> · PIN 24862684 ·
+                <span className="text-ink">admin</span> · PIN 24862684 ·
                 premier sign-in crée le compte
               </p>
           </div>
