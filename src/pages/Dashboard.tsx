@@ -15,11 +15,13 @@ import {
   ScrollText,
   Settings,
   Shield,
+  ShieldAlert,
   TestTube2,
   Workflow,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router";
+import { Admin } from "./dashboard/Admin";
 import { Analytics } from "./dashboard/Analytics";
 import { Backtests } from "./dashboard/Backtests";
 import { Logs } from "./dashboard/Logs";
@@ -67,6 +69,7 @@ const NAV_GROUPS = [
     title: "SYSTÈME",
     items: [
       { path: "settings", label: "Paramètres", icon: Settings },
+      { path: "admin", label: "Administration", icon: ShieldAlert },
     ],
   },
 ];
@@ -160,6 +163,8 @@ export default function Dashboard() {
         return <Notifications />;
       case "settings":
         return <SettingsModule />;
+      case "admin":
+        return <Admin />;
       default:
         return <Overview />;
     }
@@ -183,7 +188,14 @@ export default function Dashboard() {
                 {group.title}
               </p>
               <ul className="space-y-0.5 px-2">
-                {group.items.map((item: { path: string; label: string; icon: typeof Gauge }) => {
+                {group.items.filter((item: { path: string; label: string; icon: typeof Gauge }) => {
+                  // Masquer "Administration" pour les non-admins
+                  if (item.path === "admin") {
+                    const role = user?.role ?? "viewer";
+                    return role === "super_admin" || role === "admin";
+                  }
+                  return true;
+                }).map((item: { path: string; label: string; icon: typeof Gauge }) => {
                   const isActive =
                     item.path === section ||
                     (item.path === "" && section === "");

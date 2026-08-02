@@ -2,21 +2,29 @@ import { authTables } from "@convex-dev/auth/server";
 import { defineSchema, defineTable } from "convex/server";
 import { Infer, v } from "convex/values";
 
-// default user roles. can add / remove based on the project as needed
+// Hiérarchie des rôles : super_admin > admin > moderator > viewer
 export const ROLES = {
   SUPER_ADMIN: "super_admin",
   ADMIN: "admin",
-  USER: "user",
-  MEMBER: "member",
+  MODERATOR: "moderator",
+  VIEWER: "viewer",
 } as const;
 
 export const roleValidator = v.union(
   v.literal(ROLES.SUPER_ADMIN),
   v.literal(ROLES.ADMIN),
-  v.literal(ROLES.USER),
-  v.literal(ROLES.MEMBER),
+  v.literal(ROLES.MODERATOR),
+  v.literal(ROLES.VIEWER),
 );
 export type Role = Infer<typeof roleValidator>;
+
+// Rang numérique pour comparer les rôles (plus grand = plus puissant)
+export const ROLE_RANK: Record<Role, number> = {
+  super_admin: 4,
+  admin: 3,
+  moderator: 2,
+  viewer: 1,
+};
 
 const schema = defineSchema(
   {
@@ -33,9 +41,14 @@ const schema = defineSchema(
       username: v.optional(v.string()), // username for PIN auth. do not remove
 
       role: v.optional(roleValidator), // role of the user. do not remove
+      contactEmail: v.optional(v.string()), // admin contact (hidden from viewer signup)
+      disabledAt: v.optional(v.number()), // soft-delete timestamp
+      disabledBy: v.optional(v.id("users")), // who disabled this user
+      disabledReason: v.optional(v.string()),
     })
       .index("email", ["email"]) // index for the email. do not remove or modify
-      .index("by_username", ["username"]), // index for the username. do not remove or modify
+      .index("by_username", ["username"]) // index for the username. do not remove or modify
+      .index("by_role", ["role"]),
 
     // --- Exchange API Keys ---
     exchangeKeys: defineTable({
@@ -428,6 +441,28 @@ const schema = defineSchema(
       tradesCount: v.number(),
     }).index("by_user", ["userId"])
       .index("by_account", ["accountId"]),
+
+    // --- Sessions (une seule session active par utilisateur) ---
+    sessions: defineTable({
+      userId: v.id("users"),
+      token: v.string(), // session token unique
+      status: v.union(
+        v.literal("active"),
+        v.literal("expired"),
+        v.literal("revoked"),
+        v.literal("concurrent"),
+        v.literal("disconnected"),
+      ),
+      ipAddress: v.optional(v.string()),
+      userAgent: v.optional(v.string()),
+      createdAt: v.number(),
+      expiresAt: v.number(),
+      revokedAt: v.optional(v.number()),
+      revokedReason: v.optional(v.string()),
+    }).index("by_user", ["userId"])
+      .index("by_user_status", ["userId", "status"])
+      .index("by_status", ["status"])
+      .index("by_token", ["token"]),
 
     backtestResults: defineTable({
       userId: v.id("users"),

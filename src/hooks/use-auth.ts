@@ -7,8 +7,13 @@ export function useAuth() {
   const user = useQuery(api.users.currentUser);
   const { signIn, signOut } = useAuthActions();
 
-  // Derive isLoading directly from the dependencies instead of managing separate state
   const isLoading = isAuthLoading || user === undefined;
+
+  const role = (user?.role ?? "viewer") as string;
+  const isSuperAdmin = role === "super_admin";
+  const isAdmin = isSuperAdmin || role === "admin";
+  const isModerator = isAdmin || role === "moderator";
+  const isViewer = role === "viewer";
 
   return {
     isLoading,
@@ -16,5 +21,11 @@ export function useAuth() {
     user,
     signIn,
     signOut,
+    // Role helpers
+    role,
+    isSuperAdmin,
+    isAdmin,
+    isModerator,
+    isViewer,
   };
 }

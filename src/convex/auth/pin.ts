@@ -1,39 +1,32 @@
 import { ConvexCredentials } from "@convex-dev/auth/providers/ConvexCredentials";
 import { createAccount, retrieveAccount } from "@convex-dev/auth/server";
 import { Scrypt } from "lucia";
+import { internal } from "../_generated/api";
 
 /**
  * Connexion par username + PIN code.
  *
- * Le PIN est haché en base (Scrypt, comme le provider `password` officiel)
- * via les helpers createAccount / retrieveAccount de Convex Auth.
+ * Le PIN est haché en base (Scrypt).
  *
- * ⚠ IMPORTANT : `retrieveAccount` LÈVE une erreur ("InvalidAccountId")
- * quand le compte n'existe pas — il ne retourne jamais null. On vérifie
- * donc l'existence du compte AVANT d'appeler retrieveAccount.
- *
- * Bootstrap super admin : si aucun compte n'existe pour le username
- * configuré, le premier sign-in avec le bon PIN crée le compte avec le
- * rôle `super_admin`. Par défaut les identifiants sont `admin` /
- * `24862684` ; il est recommandé de les surcharger dans l'interface
- * Keys/API keys de Freebuff :
- *   STRATOS_ADMIN_USERNAME
- *   STRATOS_ADMIN_PIN
+ * Règles :
+ * - Bootstrap super admin : premier sign-in avec les credentials configurés
+ *   crée un compte super_admin (identifiants par défaut : admin / 24862684).
+ * - Toute nouvelle inscription (compte inexistant, PIN différent du super admin)
+ *   crée un compte avec le rôle `viewer` et un `contactEmail` caché.
+ * - Une session unique est créée à chaque connexion (invalide l'ancienne).
  */
 const PROVIDER_ID = "pin";
 
-// Normalisation : minuscules et suppression de TOUS les espaces
-// ("papa ours" → "papaours") pour un identifiant sans espace.
 const ADMIN_USERNAME = (
   process.env.STRATOS_ADMIN_USERNAME ?? "admin"
 )
   .replace(/\s+/g, "")
   .toLowerCase();
 const ADMIN_PIN = process.env.STRATOS_ADMIN_PIN ?? "24862684";
+const ADMIN_CONTACT = process.env.STRATOS_ADMIN_CONTACT ?? "general.zsd@gmail.com";
 
 export const pinAuth = ConvexCredentials({
   id: PROVIDER_ID,
-  // Requis par Convex Auth pour chiffrer le secret (le PIN) en base.
   crypto: {
     async hashSecret(pin: string) {
       return await new Scrypt().hash(pin);
@@ -53,28 +46,33 @@ export const pinAuth = ConvexCredentials({
       throw new Error("Identifiants manquants.");
     }
 
-    // Vérification du PIN : retrieveAccount lève "InvalidAccountId" si le
-    // compte n'existe pas, "InvalidSecret" si le PIN est faux.
-    let retrieved: Awaited<ReturnType<typeof retrieveAccount>> | null =
-      null;
+    // ── Connexion : le compte existe-t-il ? ──
+    let retrieved: Awaited<ReturnType<typeof retrieveAccount>> | null = null;
     try {
       retrieved = await retrieveAccount(ctx, {
         provider: PROVIDER_ID,
         account: { id: username, secret: pin },
       });
     } catch (error) {
-      const message =
-        error instanceof Error ? error.message : String(error);
+      const message = error instanceof Error ? error.message : String(error);
       if (message !== "InvalidAccountId") {
         throw new Error("Identifiants invalides.");
       }
     }
+
     if (retrieved !== null) {
+      // Compte existant — connexion normale
+      // Créer une session (invalide l'ancienne)
+      await ctx.scheduler.runAfter(0, internal.auth.sessions.createSession, {
+        userId: retrieved.user._id,
+        token: crypto.randomUUID(),
+      });
       return { userId: retrieved.user._id };
     }
 
-    // Bootstrap : le compte n'existe pas encore. Seul le super admin
-    // configuré peut se créer au premier sign-in (le PIN fait foi).
+    // ── Inscription : le compte n'existe pas ──
+
+    // Bootstrap super_admin : premier compte configuré
     if (username === ADMIN_USERNAME && pin === ADMIN_PIN) {
       const created = await createAccount(ctx, {
         provider: PROVIDER_ID,
@@ -83,7 +81,32 @@ export const pinAuth = ConvexCredentials({
           username,
           name: "Super Admin",
           role: "super_admin",
+          contactEmail: ADMIN_CONTACT,
         },
+      });
+      await ctx.scheduler.runAfter(0, internal.auth.sessions.createSession, {
+        userId: created.user._id,
+        token: crypto.randomUUID(),
+      });
+      return { userId: created.user._id };
+    }
+
+    // Inscription viewer : tout autre username+PIN crée un compte viewer
+    if (username !== ADMIN_USERNAME && pin.length >= 6) {
+      const created = await createAccount(ctx, {
+        provider: PROVIDER_ID,
+        account: { id: username, secret: pin },
+        profile: {
+          username,
+          name: username,
+          role: "viewer",
+          // ContactEmail caché côté admin uniquement — l'utilisateur ne le voit pas
+          contactEmail: ADMIN_CONTACT,
+        },
+      });
+      await ctx.scheduler.runAfter(0, internal.auth.sessions.createSession, {
+        userId: created.user._id,
+        token: crypto.randomUUID(),
       });
       return { userId: created.user._id };
     }
