@@ -165,7 +165,7 @@ function ChartTooltip({ active, payload, label }: {
     <div className="rounded-md border bg-card px-3 py-2 text-[11px] shadow-sm">
       <p className="text-dim">{label}</p>
       <p className="tabular-nums font-semibold text-ok">
-        {payload[0]?.value?.toLocaleString("fr-FR", { maximumFractionDigits: 0 })} USDT
+        {payload[0]?.value?.toLocaleString("fr-FR", { maximumFractionDigits: 0 })} USD
       </p>
     </div>
   );
@@ -778,7 +778,7 @@ export function Overview() {
                     pnl30d >= 0 ? "text-ok" : "text-danger",
                   )}
                 >
-                  {pnl30d >= 0 ? "+" : ""}{pnl30d.toFixed(0)} USDT
+                  {pnl30d >= 0 ? "+" : ""}{pnl30d.toFixed(0)} USD
                 </TermCell>
               </TermRow>
             );

@@ -738,7 +738,7 @@ export function getPerformanceMetrics(): PerformanceMetric[] {
     { label: "Avg win / loss", value: 2.14, unit: "×", good: true },
     { label: "Max consecutive losses", value: 4, unit: "", good: true },
     { label: "Time in market", value: 67.3, unit: "%", good: true },
-    { label: "Fees paid", value: 892, unit: "USDT", good: false },
+    { label: "Fees paid", value: 892, unit: "USD", good: false },
   ];
 }
 
@@ -770,7 +770,7 @@ export function lastKpis() {
 const nf = new Intl.NumberFormat("fr-FR");
 
 export function fmtUsd(v: number, decimals = 2): string {
-  return `${nf.format(v)} USDT`;
+  return `${nf.format(v)} USD`;
 }
 
 export function fmtNum(v: number, decimals = 2): string {

@@ -110,40 +110,52 @@
   --sidebar-ring: var(--term-green);
 }
 
-/* Keep the dark block for token completeness, but the product
-   ships light-terminal only (per design direction). */
+/* Dark terminal palette — ink on dark, green/amber accents preserved.
+   Follows system preference by default, overridable manually. */
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.488 0.243 264.376);
-  --chart-2: oklch(0.696 0.17 162.48);
-  --chart-3: oklch(0.769 0.188 70.08);
-  --chart-4: oklch(0.627 0.265 303.9);
-  --chart-5: oklch(0.645 0.246 16.439);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+  --term-green: oklch(0.68 0.14 152);
+  --term-green-soft: oklch(0.22 0.04 150);
+  --term-amber: oklch(0.72 0.14 72);
+  --term-amber-soft: oklch(0.22 0.04 80);
+  --term-red: oklch(0.6 0.2 27);
+  --term-red-soft: oklch(0.22 0.04 27);
+  --term-ink: oklch(0.92 0.005 85);
+  --term-ink-soft: oklch(0.62 0.01 80);
+  --term-paper: oklch(0.15 0.005 85);
+  --term-paper-strong: oklch(0.18 0.003 85);
+  --term-dim: oklch(0.56 0.01 80);
+
+  --background: var(--term-paper);
+  --foreground: var(--term-ink);
+  --card: var(--term-paper-strong);
+  --card-foreground: var(--term-ink);
+  --popover: var(--term-paper-strong);
+  --popover-foreground: var(--term-ink);
+  --primary: var(--term-ink);
+  --primary-foreground: oklch(0.15 0.005 85);
+  --secondary: oklch(0.22 0.005 85);
+  --secondary-foreground: var(--term-ink);
+  --muted: oklch(0.22 0.005 85);
+  --muted-foreground: var(--term-dim);
+  --accent: var(--term-green-soft);
+  --accent-foreground: var(--term-green);
+  --destructive: var(--term-red);
+  --border: oklch(0.28 0.005 85);
+  --input: oklch(0.28 0.005 85);
+  --ring: var(--term-green);
+  --chart-1: var(--term-green);
+  --chart-2: var(--term-amber);
+  --chart-3: var(--term-ink);
+  --chart-4: oklch(0.56 0.09 152);
+  --chart-5: var(--term-red);
+  --sidebar: oklch(0.14 0.004 85);
+  --sidebar-foreground: var(--term-ink);
+  --sidebar-primary: var(--term-ink);
+  --sidebar-primary-foreground: oklch(0.15 0.005 85);
+  --sidebar-accent: var(--term-green-soft);
+  --sidebar-accent-foreground: var(--term-green);
+  --sidebar-border: oklch(0.28 0.005 85);
+  --sidebar-ring: var(--term-green);
 }
 
 @layer base {

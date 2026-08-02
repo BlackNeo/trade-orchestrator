@@ -23,9 +23,10 @@ import { Switch } from "@/components/ui/switch";
 import { useExchangeKeys, useSyncExchangeData } from "@/hooks/use-exchange";
 import { useSettings } from "@/hooks/use-business";
 import { useDemoAccount } from "@/hooks/use-demo";
+import { useTheme } from "@/components/theme-provider";
 import { type Provider, STRATEGIES, POSITIONS, ORDERS, BACKTESTS, NOTIFICATIONS } from "@/lib/trading-data";
 import { cn } from "@/lib/utils";
-import { KeyRound, Plug, Plus, RefreshCw, Save, Trash2, TestTube, RotateCcw, AlertTriangle } from "lucide-react";
+import { KeyRound, Plug, Plus, RefreshCw, Save, Trash2, TestTube, RotateCcw, AlertTriangle, Sun, Moon, Monitor } from "lucide-react";
 import { useCallback, useState } from "react";
 import { toast } from "sonner";
 
@@ -92,6 +93,7 @@ export function SettingsModule() {
   const { syncAccountData, isSyncing } = useSyncExchangeData();
   const { settings, update: updateSettings } = useSettings();
   const { account: demoAccount, isActive: isDemoActive, activateDemo, deactivateDemo, resetDemo } = useDemoAccount();
+  const { theme, resolved, setTheme } = useTheme();
 
   // Demo state
   const [demoCapital, setDemoCapital] = useState(String(demoAccount?.initialCapital ?? 50000));
@@ -111,7 +113,7 @@ export function SettingsModule() {
   const [syncingId, setSyncingId] = useState<string | null>(null);
 
   // Settings state (with defaults from DB or local)
-  const [currency, setCurrency] = useState(settings?.currency ?? "USDT");
+  const [currency, setCurrency] = useState(settings?.currency ?? "USD");
   const [timezone, setTimezone] = useState(settings?.timezone ?? "Europe/Paris");
   const [dense, setDense] = useState(settings?.denseMode ?? false);
   const [refreshInterval, setRefreshInterval] = useState(String(settings?.refreshInterval ?? 30));
@@ -500,9 +502,9 @@ export function SettingsModule() {
               <Select value={currency} onValueChange={setCurrency}>
                 <SelectTrigger className="w-36 font-mono"><SelectValue /></SelectTrigger>
                 <SelectContent className="font-mono">
+                  <SelectItem value="USD">USD</SelectItem>
                   <SelectItem value="USDT">USDT</SelectItem>
                   <SelectItem value="EUR">EUR</SelectItem>
-                  <SelectItem value="USD">USD</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -544,10 +546,45 @@ export function SettingsModule() {
             </div>
             <div className="flex items-center justify-between gap-4 px-3.5 py-3">
               <div>
-                <p className="text-[12.5px] font-semibold text-ink">Interface</p>
-                <p className="text-[11px] text-dim">Thème terminal clair — papier off-white, accents vert/ambre</p>
+                <p className="text-[12.5px] font-semibold text-ink">Thème</p>
+                <p className="text-[11px] text-dim">Clair, sombre ou automatique selon le système</p>
               </div>
-              <Pill tone="ok">terminal·light</Pill>
+              <div className="flex gap-1 rounded-lg border bg-muted/50 p-0.5">
+                <Button
+                  variant={theme === "light" ? "default" : "ghost"}
+                  size="icon-sm"
+                  onClick={() => setTheme("light")}
+                  title="Thème clair"
+                  className="size-7"
+                >
+                  <Sun className="size-3.5" />
+                </Button>
+                <Button
+                  variant={theme === "dark" ? "default" : "ghost"}
+                  size="icon-sm"
+                  onClick={() => setTheme("dark")}
+                  title="Thème sombre"
+                  className="size-7"
+                >
+                  <Moon className="size-3.5" />
+                </Button>
+                <Button
+                  variant={theme === "system" ? "default" : "ghost"}
+                  size="icon-sm"
+                  onClick={() => setTheme("system")}
+                  title="Suivre le système"
+                  className="size-7"
+                >
+                  <Monitor className="size-3.5" />
+                </Button>
+              </div>
+            </div>
+            <div className="flex items-center justify-between gap-4 px-3.5 py-3">
+              <div>
+                <p className="text-[12.5px] font-semibold text-ink">Interface</p>
+                <p className="text-[11px] text-dim">Thème terminal — papier off-white / dark ink, accents vert/ambre</p>
+              </div>
+              <Pill tone="ok">terminal·{resolved === "dark" ? "dark" : "light"}</Pill>
             </div>
           </div>
         </TermWindow>

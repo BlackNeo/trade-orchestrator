@@ -14,6 +14,7 @@ import {
   Receipt,
   ScrollText,
   Settings,
+  HelpCircle,
   Shield,
   ShieldAlert,
   TestTube2,
@@ -23,6 +24,7 @@ import { useEffect, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router";
 import { Admin } from "./dashboard/Admin";
 import { Analytics } from "./dashboard/Analytics";
+import { Readme } from "./dashboard/Readme";
 import { Backtests } from "./dashboard/Backtests";
 import { Logs } from "./dashboard/Logs";
 import { Notifications } from "./dashboard/Notifications";
@@ -68,6 +70,7 @@ const NAV_GROUPS = [
   {
     title: "SYSTÈME",
     items: [
+      { path: "readme", label: "Read.Me", icon: HelpCircle },
       { path: "settings", label: "Paramètres", icon: Settings },
       { path: "admin", label: "Administration", icon: ShieldAlert },
     ],
@@ -165,6 +168,8 @@ export default function Dashboard() {
         return <SettingsModule />;
       case "admin":
         return <Admin />;
+      case "readme":
+        return <Readme />;
       default:
         return <Overview />;
     }
