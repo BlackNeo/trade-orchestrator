@@ -15,6 +15,7 @@ import {
   type Kline,
   type StrategyType,
 } from "../strategy/schema";
+import { runBacktest } from "../strategy/backtest";
 import {
   validateOrder,
   evaluateKillSwitch,
@@ -231,6 +232,128 @@ export const runStrategyPipeline = action({
       result,
       riskCheck,
       latencyMs: Date.now() - startTime,
+    };
+  },
+});
+
+// ---- Action: run a backtest on historical data (isolated from live) ----
+
+export const runBacktestAction = action({
+  args: {
+    userId: v.id("users"),
+    strategyType: v.string(),
+    provider: v.string(),
+    pair: v.string(),
+    timeframe: v.string(),
+    params: v.array(v.object({ key: v.string(), value: v.string() })),
+    capital: v.number(),
+    feesBps: v.optional(v.number()),
+    slippageBps: v.optional(v.number()),
+    limit: v.optional(v.number()),
+  },
+  handler: async (ctx, args) => {
+    const symbol = args.pair.replace("/", "");
+    const limit = Math.min(500, Math.max(80, args.limit ?? 400));
+    const start = Date.now();
+
+    const klines = await fetchStrategyKlines(
+      args.provider,
+      symbol,
+      args.timeframe,
+      limit,
+    );
+
+    const feesBps = args.feesBps ?? 5;
+    const slippageBps = args.slippageBps ?? 5;
+
+    // Run principal (série complète)
+    const result = runBacktest({
+      type: args.strategyType as StrategyType,
+      klines,
+      params: args.params,
+      timeframe: args.timeframe,
+      initialCapital: args.capital,
+      feesBps,
+      slippageBps,
+    });
+
+    if (result.error || !result.metrics) {
+      await ctx.runMutation("exchange/data:insertLogEntry" as any, {
+        userId: args.userId,
+        level: "ERROR",
+        source: "backtest",
+        message: `Backtest ${args.pair} échoué : ${result.error}`,
+      });
+      return { success: false, error: result.error };
+    }
+
+    // Run hors-échantillon (derniers 30 %)
+    const oosStart = Math.floor(klines.length * 0.7);
+    const oosResult = runBacktest({
+      type: args.strategyType as StrategyType,
+      klines: klines.slice(oosStart),
+      params: args.params,
+      timeframe: args.timeframe,
+      initialCapital: args.capital,
+      feesBps,
+      slippageBps,
+    });
+    const oobReturnPct = oosResult.metrics?.netReturnPct ?? 0;
+
+    const m = result.metrics;
+    const firstTs = klines[0].openTime;
+    const lastTs = klines[klines.length - 1].openTime;
+    const period = `${new Date(firstTs).toISOString().slice(0, 7)} → ${new Date(lastTs).toISOString().slice(0, 7)}`;
+    const name = `${args.strategyType}-${symbol.toLowerCase()}-${args.timeframe}`;
+
+    const resultId = await ctx.runMutation("exchange/data:insertBacktestResult" as any, {
+      userId: args.userId,
+      strategyId: name,
+      name,
+      type: args.strategyType,
+      pair: args.pair,
+      period,
+      returnPct: m.netReturnPct,
+      sharpe: m.sharpe,
+      sortino: m.sortino,
+      calmar: m.calmar,
+      maxDD: m.maxDrawdown,
+      winRate: m.winRate,
+      trades: m.trades,
+      profitFactor: m.profitFactor,
+      avgWinLoss: m.avgWinLoss,
+      maxConsecLosses: m.maxConsecLosses,
+      timeInMarket: m.timeInMarket,
+      oobReturnPct,
+      timeframe: args.timeframe,
+      params: args.params,
+      feesBps,
+      slippageBps,
+      initialCapital: args.capital,
+      netProfit: m.netProfit,
+      grossReturnPct: m.grossReturnPct,
+      feeImpactPct: m.feeImpactPct,
+      avgExposurePct: m.avgExposurePct,
+      avgDurationBars: m.avgDurationBars,
+      equityCurve: result.equityCurve,
+      drawdownSeries: result.drawdownSeries,
+    });
+
+    await ctx.runMutation("exchange/data:insertLogEntry" as any, {
+      userId: args.userId,
+      level: "INFO",
+      source: "backtest",
+      message: `Backtest terminé — ${name} · ${m.trades} trades · net ${m.netReturnPct}% · ${Date.now() - start} ms`,
+    });
+
+    return {
+      success: true,
+      resultId,
+      name,
+      period,
+      metrics: m,
+      klinesUsed: result.klinesUsed,
+      latencyMs: Date.now() - start,
     };
   },
 });

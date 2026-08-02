@@ -15,6 +15,9 @@ export function useStrategies() {
   const updateStatus = useMutation(api.exchange.data.updateStrategyStatus);
   const updateStats = useMutation(api.exchange.data.updateStrategyStats);
   const remove = useMutation(api.exchange.data.deleteStrategy);
+  const updateParamsMut = useMutation(api.exchange.data.updateStrategyParams);
+  const duplicateMut = useMutation(api.exchange.data.duplicateStrategy);
+  const autoDisableMut = useMutation(api.exchange.data.autoDisableStrategy);
 
   const add = useCallback(
     async (opts: {
@@ -46,12 +49,50 @@ export function useStrategies() {
     [updateStatus]
   );
 
+  /** Sauvegarde des paramètres validés — incrémente le numéro de version. */
+  const updateParams = useCallback(
+    async (opts: {
+      strategyId: string;
+      params: Array<{ key: string; value: string }>;
+      note?: string;
+    }) => {
+      if (!user) throw new Error("Not authenticated");
+      return updateParamsMut({
+        userId: user._id,
+        strategyId: opts.strategyId as any,
+        params: opts.params,
+        note: opts.note,
+      });
+    },
+    [user, updateParamsMut]
+  );
+
+  /** Duplique une stratégie en mode paper, version 1. */
+  const duplicate = useCallback(
+    async (strategyId: string, name: string) => {
+      if (!user) throw new Error("Not authenticated");
+      return duplicateMut({ userId: user._id, strategyId: strategyId as any, name });
+    },
+    [user, duplicateMut]
+  );
+
+  /** Désactivation automatique (anomalie) — statut stopped + raison. */
+  const autoDisable = useCallback(
+    async (strategyId: string, reason: string) => {
+      return autoDisableMut({ strategyId: strategyId as any, reason });
+    },
+    [autoDisableMut]
+  );
+
   return {
     strategies: strategies ?? [],
     isLoading: strategies === undefined,
     add,
     updateStats,
     toggleStatus,
+    updateParams,
+    duplicate,
+    autoDisable,
     remove,
   };
 }
@@ -132,6 +173,83 @@ export function useBacktests() {
   return {
     backtests: backtests ?? [],
     isLoading: backtests === undefined,
+  };
+}
+
+/** Lance un backtest réel sur données historiques et sauvegarde le run. */
+export function useRunBacktest() {
+  const { user } = useAuth();
+  const run = useAction(api.exchange.strategyActions.runBacktestAction);
+
+  const launch = useCallback(
+    async (opts: {
+      strategyType: string;
+      provider: string;
+      pair: string;
+      timeframe: string;
+      params: Array<{ key: string; value: string }>;
+      capital: number;
+      feesBps?: number;
+      slippageBps?: number;
+      limit?: number;
+    }) => {
+      if (!user) throw new Error("Not authenticated");
+      return run({ userId: user._id, ...opts });
+    },
+    [user, run]
+  );
+
+  return { launch };
+}
+
+// ---- Strategy versions ----
+
+export function useStrategyVersions(strategyId?: string) {
+  const versions = useQuery(
+    api.exchange.data.getStrategyVersions,
+    strategyId ? { strategyId: strategyId as any } : "skip"
+  );
+  return {
+    versions: versions ?? [],
+    isLoading: versions === undefined,
+  };
+}
+
+// ---- Position actions (protections + clôture) ----
+
+export function usePositionActions() {
+  const { user } = useAuth();
+  const setProtection = useMutation(api.exchange.data.updatePositionProtection);
+  const close = useMutation(api.exchange.data.closePosition);
+  const positionsByStatus = useQuery(
+    api.exchange.data.getUserPositionsByStatus,
+    user ? { userId: user._id } : "skip"
+  );
+
+  const updateProtection = useCallback(
+    async (opts: {
+      positionId: string;
+      stopLoss?: number;
+      takeProfit?: number;
+      trailingStop?: number;
+    }) => {
+      const { positionId, ...rest } = opts;
+      return setProtection({ positionId: positionId as any, ...rest });
+    },
+    [setProtection]
+  );
+
+  const closePosition = useCallback(
+    async (positionId: string, realizedPnl?: number) => {
+      return close({ positionId: positionId as any, realizedPnl });
+    },
+    [close]
+  );
+
+  return {
+    positionsAll: positionsByStatus ?? [],
+    updateProtection,
+    closePosition,
   };
 }
 

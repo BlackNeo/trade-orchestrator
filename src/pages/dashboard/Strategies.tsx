@@ -4,7 +4,6 @@ import { Stat } from "@/components/terminal/Stat";
 import { TermCell, TermHead, TermRow, TermTable } from "@/components/terminal/TermTable";
 import { TermWindow } from "@/components/terminal/TermWindow";
 import { Button } from "@/components/ui/button";
-import { useMarketTickers, useSyncExchangeData } from "@/hooks/use-exchange";
 import {
   Dialog,
   DialogContent,
@@ -22,6 +21,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { validateStrategyParams } from "@/convex/strategy/params";
+import { useMarketTickers, useSyncExchangeData } from "@/hooks/use-exchange";
+import { useStrategies, useStrategyVersions } from "@/hooks/use-business";
 import {
   STRATEGIES as SEED,
   STRATEGY_PARAM_FIELDS,
@@ -31,14 +33,13 @@ import {
   fmtSigned,
   fmtUsd,
   type Provider,
-  type Strategy,
   type StrategyParam,
   type StrategyStatus,
   type StrategyType,
 } from "@/lib/trading-data";
 import { cn } from "@/lib/utils";
-import { Pause, Play, Plus, RefreshCw, Settings2 } from "lucide-react";
-import { useState } from "react";
+import { Pause, Play, Plus, RefreshCw, Settings2, ShieldAlert, Copy, GitBranch } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 const STATUS_TONE: Record<StrategyStatus, PillTone> = {
@@ -55,7 +56,20 @@ const STATUS_LABEL: Record<StrategyStatus, string> = {
   paper: "paper",
 };
 
-function NewStrategyDialog({ onAdd }: { onAdd: (s: Strategy) => void }) {
+type CreateOpts = {
+  name: string;
+  type: StrategyType;
+  provider: Provider;
+  pair: string;
+  timeframe: string;
+  status: StrategyStatus;
+  mode: "paper" | "live";
+  capital: number;
+  leverage: number;
+  params: StrategyParam[];
+};
+
+function NewStrategyDialog({ onAdd }: { onAdd: (o: CreateOpts) => Promise<unknown> }) {
   const [open, setOpen] = useState(false);
   const [type, setType] = useState<StrategyType>("momentum");
   const [provider, setProvider] = useState<Provider>("okx");
@@ -63,9 +77,8 @@ function NewStrategyDialog({ onAdd }: { onAdd: (s: Strategy) => void }) {
   const [pair, setPair] = useState("ETH/USDT");
   const [timeframe, setTimeframe] = useState("1h");
   const [capital, setCapital] = useState("10000");
-  const [params, setParams] = useState<StrategyParam[]>(() =>
-    defaultParamsFor("momentum"),
-  );
+  const [params, setParams] = useState<StrategyParam[]>(() => defaultParamsFor("momentum"));
+  const [saving, setSaving] = useState(false);
 
   const changeType = (t: StrategyType) => {
     setType(t);
@@ -73,36 +86,40 @@ function NewStrategyDialog({ onAdd }: { onAdd: (s: Strategy) => void }) {
   };
 
   const setParam = (key: string, value: string) => {
-    setParams((prev) =>
-      prev.map((p) => (p.key === key ? { ...p, value } : p)),
-    );
+    setParams((prev) => prev.map((p) => (p.key === key ? { ...p, value } : p)));
   };
 
-  const submit = (e: React.FormEvent) => {
+  const validation = validateStrategyParams(type, params);
+
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
-    onAdd({
-      id: `strat-${Date.now().toString(36)}`,
-      name: name.trim(),
-      type,
-      provider,
-      pair,
-      timeframe,
-      status: "paper",
-      capital: Number(capital) || 10000,
-      pnl24h: 0,
-      pnl30d: 0,
-      winRate: 0,
-      sharpe: 0,
-      maxDrawdown: 0,
-      trades30d: 0,
-      params: [
-        { key: "mode", value: "paper (démo)" },
-        ...params,
-      ],
-    });
-    setName("");
-    setOpen(false);
+    if (!validation.valid) {
+      toast.error(validation.errors[0]);
+      return;
+    }
+    setSaving(true);
+    try {
+      await onAdd({
+        name: name.trim(),
+        type,
+        provider,
+        pair,
+        timeframe,
+        status: "paper",
+        mode: "paper",
+        capital: Number(capital) || 10000,
+        leverage: 3,
+        params,
+      });
+      setName("");
+      setOpen(false);
+      toast.success("Stratégie créée en mode paper.");
+    } catch (err: any) {
+      toast.error(`Erreur: ${err.message}`);
+    } finally {
+      setSaving(false);
+    }
   };
 
   const fields = STRATEGY_PARAM_FIELDS[type];
@@ -119,48 +136,34 @@ function NewStrategyDialog({ onAdd }: { onAdd: (s: Strategy) => void }) {
         <DialogHeader>
           <DialogTitle className="text-[15px]">nouvelle_stratégie</DialogTitle>
           <DialogDescription>
-            Créez une stratégie en mode paper trading. Les paramètres
-            affichés dépendent de l&apos;approche choisie.
+            Création en mode paper. Les paramètres sont validés (bornes,
+            contraintes croisées, garde-fous anti sur-optimisation).
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="grid gap-3 py-2">
           <label className="grid gap-1.5 text-[11px] text-dim">
             identifiant (slug)
-            <Input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="momentum-btcusdt-30m"
-              className="font-mono"
-              required
-            />
+            <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="momentum-btcusdt-30m" className="font-mono" required />
           </label>
           <div className="grid grid-cols-2 gap-3">
             <label className="grid gap-1.5 text-[11px] text-dim">
               type
-              <Select
-                value={type}
-                onValueChange={(v) => changeType(v as StrategyType)}
-              >
+              <Select value={type} onValueChange={(v) => changeType(v as StrategyType)}>
                 <SelectTrigger className="font-mono">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent className="font-mono">
-                  {(Object.keys(STRATEGY_TYPE_LABEL) as StrategyType[]).map(
-                    (t) => (
-                      <SelectItem key={t} value={t}>
-                        {STRATEGY_TYPE_LABEL[t]}
-                      </SelectItem>
-                    ),
-                  )}
+                  {(Object.keys(STRATEGY_TYPE_LABEL) as StrategyType[]).map((t) => (
+                    <SelectItem key={t} value={t}>
+                      {STRATEGY_TYPE_LABEL[t]}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </label>
             <label className="grid gap-1.5 text-[11px] text-dim">
               provider
-              <Select
-                value={provider}
-                onValueChange={(v) => setProvider(v as Provider)}
-              >
+              <Select value={provider} onValueChange={(v) => setProvider(v as Provider)}>
                 <SelectTrigger className="font-mono">
                   <SelectValue />
                 </SelectTrigger>
@@ -172,35 +175,18 @@ function NewStrategyDialog({ onAdd }: { onAdd: (s: Strategy) => void }) {
             </label>
             <label className="grid gap-1.5 text-[11px] text-dim">
               paire
-              <Input
-                value={pair}
-                onChange={(e) => setPair(e.target.value)}
-                className="font-mono"
-                required
-              />
+              <Input value={pair} onChange={(e) => setPair(e.target.value)} className="font-mono" required />
             </label>
             <label className="grid gap-1.5 text-[11px] text-dim">
               timeframe
-              <Input
-                value={timeframe}
-                onChange={(e) => setTimeframe(e.target.value)}
-                className="font-mono"
-                required
-              />
+              <Input value={timeframe} onChange={(e) => setTimeframe(e.target.value)} className="font-mono" required />
             </label>
             <label className="col-span-2 grid gap-1.5 text-[11px] text-dim">
               capital alloué (USDT)
-              <Input
-                value={capital}
-                onChange={(e) => setCapital(e.target.value)}
-                className="font-mono"
-                type="number"
-                min="100"
-              />
+              <Input value={capital} onChange={(e) => setCapital(e.target.value)} className="font-mono" type="number" min="100" />
             </label>
           </div>
 
-          {/* Paramètres spécifiques à l'approche */}
           <fieldset className="rounded-md border border-border bg-card/60 p-3">
             <legend className="px-1.5 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-ok">
               params::{type}
@@ -210,17 +196,10 @@ function NewStrategyDialog({ onAdd }: { onAdd: (s: Strategy) => void }) {
                 <label key={f.key} className="grid gap-1 text-[11px] text-dim">
                   <span className="flex items-baseline justify-between">
                     <span>{f.label}</span>
-                    {f.hint && (
-                      <span className="text-[9px] text-dim/60">{f.hint}</span>
-                    )}
+                    {f.hint && <span className="text-[9px] text-dim/60">{f.hint}</span>}
                   </span>
                   {f.type === "select" ? (
-                    <Select
-                      value={
-                        params.find((p) => p.key === f.key)?.value ?? f.default
-                      }
-                      onValueChange={(v) => setParam(f.key, v)}
-                    >
+                    <Select value={params.find((p) => p.key === f.key)?.value ?? f.default} onValueChange={(v) => setParam(f.key, v)}>
                       <SelectTrigger className="h-8 font-mono">
                         <SelectValue />
                       </SelectTrigger>
@@ -234,9 +213,7 @@ function NewStrategyDialog({ onAdd }: { onAdd: (s: Strategy) => void }) {
                     </Select>
                   ) : (
                     <Input
-                      value={
-                        params.find((p) => p.key === f.key)?.value ?? f.default
-                      }
+                      value={params.find((p) => p.key === f.key)?.value ?? f.default}
                       onChange={(e) => setParam(f.key, e.target.value)}
                       className="h-8 font-mono"
                       type={f.type === "number" ? "number" : "text"}
@@ -248,9 +225,17 @@ function NewStrategyDialog({ onAdd }: { onAdd: (s: Strategy) => void }) {
             </div>
           </fieldset>
 
+          {validation.warnings.length > 0 && (
+            <div className="rounded border border-warn/30 bg-warn/5 px-3 py-2 text-[10.5px] text-warn">
+              {validation.warnings.map((w) => (
+                <p key={w}>⚠ {w}</p>
+              ))}
+            </div>
+          )}
+
           <DialogFooter className="mt-2">
-            <Button type="submit" className="font-mono">
-              enregistrer
+            <Button type="submit" className="font-mono" disabled={saving || !validation.valid}>
+              {saving ? "création..." : "enregistrer"}
             </Button>
           </DialogFooter>
         </form>
@@ -259,24 +244,237 @@ function NewStrategyDialog({ onAdd }: { onAdd: (s: Strategy) => void }) {
   );
 }
 
+function EditParamsDialog({
+  strategy,
+  onSave,
+}: {
+  strategy: any;
+  onSave: (params: StrategyParam[], note?: string) => Promise<unknown>;
+}) {
+  const [open, setOpen] = useState(false);
+  const [params, setParams] = useState<StrategyParam[]>(strategy.params ?? []);
+  const [note, setNote] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (open) setParams(strategy.params ?? []);
+  }, [open, strategy.params]);
+
+  const setParam = (key: string, value: string) => {
+    setParams((prev) => prev.map((p) => (p.key === key ? { ...p, value } : p)));
+  };
+
+  const validation = validateStrategyParams(strategy.type, params);
+  const fields = STRATEGY_PARAM_FIELDS[strategy.type as StrategyType] ?? [];
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!validation.valid) {
+      toast.error(validation.errors[0]);
+      return;
+    }
+    setSaving(true);
+    try {
+      await onSave(params, note.trim() || undefined);
+      setOpen(false);
+      setNote("");
+      toast.success(`Version ${(strategy.version ?? 0) + 1} enregistrée.`);
+    } catch (err: any) {
+      toast.error(`Erreur: ${err.message}`);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button size="sm" variant="outline" className="gap-1.5 font-mono">
+          <Settings2 className="size-3.5" />
+          éditer params
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="max-h-[90vh] overflow-y-auto font-mono">
+        <DialogHeader>
+          <DialogTitle className="text-[15px]">
+            edit_params::{strategy.name} (v{(strategy.version ?? 0) + 1})
+          </DialogTitle>
+          <DialogDescription>
+            La sauvegarde valide les paramètres puis incrémente le numéro de
+            version. La version courante est archivée.
+          </DialogDescription>
+        </DialogHeader>
+        <form onSubmit={submit} className="grid gap-3 py-2">
+          <div className="grid grid-cols-2 gap-3">
+            {fields.map((f) => (
+              <label key={f.key} className="grid gap-1 text-[11px] text-dim">
+                <span className="flex items-baseline justify-between">
+                  <span>{f.label}</span>
+                  {f.hint && <span className="text-[9px] text-dim/60">{f.hint}</span>}
+                </span>
+                {f.type === "select" ? (
+                  <Select value={params.find((p) => p.key === f.key)?.value ?? f.default} onValueChange={(v) => setParam(f.key, v)}>
+                    <SelectTrigger className="h-8 font-mono">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent className="font-mono">
+                      {(f.options ?? []).map((o) => (
+                        <SelectItem key={o} value={o}>
+                          {o}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                ) : (
+                  <Input
+                    value={params.find((p) => p.key === f.key)?.value ?? f.default}
+                    onChange={(e) => setParam(f.key, e.target.value)}
+                    className="h-8 font-mono"
+                    type={f.type === "number" ? "number" : "text"}
+                    step={f.type === "number" ? "0.1" : undefined}
+                  />
+                )}
+              </label>
+            ))}
+          </div>
+          <label className="grid gap-1.5 text-[11px] text-dim">
+            note de version
+            <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="ex: stop élargi après drawdown de juillet" className="font-mono" />
+          </label>
+          {validation.warnings.length > 0 && (
+            <div className="rounded border border-warn/30 bg-warn/5 px-3 py-2 text-[10.5px] text-warn">
+              {validation.warnings.map((w) => (
+                <p key={w}>⚠ {w}</p>
+              ))}
+            </div>
+          )}
+          <DialogFooter className="mt-2">
+            <Button type="submit" className="font-mono" disabled={saving || !validation.valid}>
+              {saving ? "sauvegarde..." : `sauvegarder v${(strategy.version ?? 0) + 1}`}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function AutoDisableDialog({ strategy, onDisable }: { strategy: any; onDisable: (reason: string) => Promise<unknown> }) {
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState("Perte journalière ≥ 3 % — kill switch");
+  const [saving, setSaving] = useState(false);
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!reason.trim()) return;
+    setSaving(true);
+    try {
+      await onDisable(reason.trim());
+      setOpen(false);
+      toast.info(`Stratégie désactivée — ${reason.trim()}`);
+    } catch (err: any) {
+      toast.error(`Erreur: ${err.message}`);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button size="sm" variant="outline" className="gap-1.5 font-mono text-danger">
+          <ShieldAlert className="size-3.5" />
+          désactiver (anomalie)
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="font-mono">
+        <DialogHeader>
+          <DialogTitle className="text-[15px]">kill_switch::{strategy.name}</DialogTitle>
+          <DialogDescription>
+            Passe la stratégie à « stopped » avec la raison d&apos;anomalie.
+            Réactivable manuellement.
+          </DialogDescription>
+        </DialogHeader>
+        <form onSubmit={submit} className="grid gap-3 py-2">
+          <label className="grid gap-1.5 text-[11px] text-dim">
+            raison
+            <Input value={reason} onChange={(e) => setReason(e.target.value)} className="font-mono" required />
+          </label>
+          <DialogFooter className="mt-2">
+            <Button type="submit" className="font-mono" disabled={saving}>
+              {saving ? "désactivation..." : "désactiver"}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function RiskRules({ strategy }: { strategy: any }) {
+  const rec = new Map((strategy.params ?? []).map((p: any) => [p.key, p.value]));
+  const stop = rec.get("stop") ?? rec.get("atr_stop") ?? "—";
+  const tp = rec.get("take_profit") ?? "—";
+  const trailing = rec.get("trailing_stop");
+  const rules = [
+    `Stop global : ${stop} × ATR(14)`,
+    `Take profit : ${tp} × ATR(14)`,
+    trailing ? `Trailing stop : ${trailing} × ATR(14)` : null,
+    "Taille position : ≤ 2.5 % capital",
+    `Levier max : ${strategy.leverage ?? 3} ×`,
+    "Kill switch : perte journalière −3 %",
+  ].filter(Boolean) as string[];
+
+  return (
+    <TermWindow title="risk://regles" accent="amber">
+      <ul className="divide-y divide-border/60 px-3.5">
+        {rules.map((r) => (
+          <li key={r} className="flex items-center gap-2 py-2 text-[11.5px] text-ink">
+            <span className="text-ok">✔</span> {r}
+          </li>
+        ))}
+      </ul>
+    </TermWindow>
+  );
+}
+
 export function Strategies() {
-  const [strategies, setStrategies] = useState<Strategy[]>(SEED);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const { strategies, isLoading, add, toggleStatus, updateParams, duplicate, autoDisable, remove } = useStrategies();
   const { tickers, isLoading: tickersLoading } = useMarketTickers();
   const { syncMarketData, isSyncing } = useSyncExchangeData();
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const seededRef = useRef(false);
+
+  const selected = strategies.find((s) => s._id === selectedId) ?? null;
+  const { versions } = useStrategyVersions(selected?._id);
+
+  // Seed démo : première visite sans stratégie
+  useEffect(() => {
+    if (isLoading || strategies.length > 0 || seededRef.current) return;
+    seededRef.current = true;
+    SEED.forEach((s) => {
+      add({
+        name: s.name,
+        type: s.type,
+        provider: s.provider,
+        pair: s.pair,
+        timeframe: s.timeframe,
+        status: s.status,
+        mode: "paper",
+        capital: s.capital,
+        leverage: 3,
+        params: s.params,
+      }).catch(() => undefined);
+    });
+  }, [isLoading, strategies.length, add]);
 
   const pairToSymbol = (pair: string) => pair.replace("/", "").toUpperCase();
   const tickerFor = (pair: string) => {
     const symbol = pairToSymbol(pair);
-    return tickers.find(
-      (t) => t.symbol.toUpperCase().includes(symbol.replace("USDT", "")),
-    );
+    return tickers.find((t) => t.symbol.toUpperCase().includes(symbol.replace("USDT", "")));
   };
 
-  const selected =
-    strategies.find((s) => s.id === selectedId) ?? null;
-
-  const handleSyncTickers = async () => {
+  const handleSyncTickers = useCallback(async () => {
     const symbols = [...new Set(strategies.map((s) => pairToSymbol(s.pair)))];
     try {
       await syncMarketData(symbols);
@@ -284,24 +482,28 @@ export function Strategies() {
     } catch (err: any) {
       toast.error(`Sync échouée: ${err.message}`);
     }
+  }, [strategies, syncMarketData]);
+
+  const handleDuplicate = async (strategy: any) => {
+    const name = window.prompt("Nom de la copie (mode paper) :", `${strategy.name}-copy`);
+    if (!name?.trim()) return;
+    try {
+      await duplicate(strategy._id, name.trim());
+      toast.success(`Dupliquée → ${name.trim()} (paper).`);
+    } catch (err: any) {
+      toast.error(`Erreur: ${err.message}`);
+    }
   };
 
-  const toggle = (id: string) => {
-    setStrategies((prev) =>
-      prev.map((s) =>
-        s.id === id
-          ? {
-              ...s,
-              status:
-                s.status === "running"
-                  ? "paused"
-                  : s.status === "paused"
-                    ? "running"
-                    : s.status,
-            }
-          : s,
-      ),
-    );
+  const handleRemove = async (strategy: any) => {
+    if (!window.confirm(`Supprimer la stratégie ${strategy.name} ?`)) return;
+    try {
+      await remove(strategy._id);
+      if (selectedId === strategy._id) setSelectedId(null);
+      toast.info("Stratégie supprimée.");
+    } catch (err: any) {
+      toast.error(`Erreur: ${err.message}`);
+    }
   };
 
   return (
@@ -309,44 +511,33 @@ export function Strategies() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <p className="text-[11px] text-dim">
-            orchestrateur de stratégies · {strategies.length} définies
+            orchestrateur de stratégies · {strategies.length} définies · données persistées
           </p>
           <h1 className="mt-0.5 text-lg font-bold tracking-tight text-ink">
             Stratégies
           </h1>
         </div>
         <div className="flex items-center gap-2">
-          <Button
-            size="sm"
-            variant="outline"
-            className="gap-1.5 font-mono"
-            onClick={handleSyncTickers}
-            disabled={isSyncing}
-          >
+          <Button size="sm" variant="outline" className="gap-1.5 font-mono" onClick={handleSyncTickers} disabled={isSyncing}>
             <RefreshCw className={cn("size-3.5", isSyncing && "animate-spin")} />
             {isSyncing ? "sync..." : "prix live"}
           </Button>
           <NewStrategyDialog
-            onAdd={(s) => {
-              setStrategies((prev) => [...prev, s]);
-              setSelectedId(s.id);
+            onAdd={async (o) => {
+              const id = await add(o);
+              setSelectedId(id as unknown as string);
             }}
           />
         </div>
       </div>
 
-      {/* Live ticker strip */}
       {tickersLoading ? null : tickers.length > 0 ? (
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           {tickers.slice(0, 4).map((t) => (
             <Stat
               key={`${t.provider}-${t.symbol}`}
               label={t.symbol}
-              value={
-                t.lastPrice > 100
-                  ? t.lastPrice.toLocaleString("en-US", { maximumFractionDigits: 2 })
-                  : t.lastPrice.toLocaleString("en-US", { maximumFractionDigits: 6 })
-              }
+              value={t.lastPrice > 100 ? t.lastPrice.toLocaleString("en-US", { maximumFractionDigits: 2 }) : t.lastPrice.toLocaleString("en-US", { maximumFractionDigits: 6 })}
               delta={`${t.price24hPct >= 0 ? "+" : ""}${t.price24hPct.toFixed(2)} %`}
               hint={`${t.provider} · vol 24h ${(t.volume24h / 1e6).toFixed(1)}M`}
             />
@@ -359,7 +550,7 @@ export function Strategies() {
           <>
             <TermHead>Stratégie</TermHead>
             <TermHead>Type</TermHead>
-            <TermHead className="text-right">Provider</TermHead>
+            <TermHead className="text-right">v</TermHead>
             <TermHead className="text-right">Statut</TermHead>
             <TermHead className="text-right">PnL 24 h</TermHead>
             <TermHead className="text-right">PnL 30 j</TermHead>
@@ -369,181 +560,152 @@ export function Strategies() {
         }
       >
         {strategies.map((s) => (
-          <TermRow
-            key={s.id}
-            onClick={() => setSelectedId(s.id)}
-            className={cn(
-              selectedId === s.id && "bg-accent/60 hover:bg-accent/60",
-            )}
-          >
+          <TermRow key={s._id} onClick={() => setSelectedId(s._id)} className={cn(selectedId === s._id && "bg-accent/60 hover:bg-accent/60")}>
             <TermCell>
               <span className="font-semibold text-ink">{s.name}</span>
               <span className="ml-2 text-[10.5px] text-dim">
-                {s.pair} · {s.timeframe}
+                {s.pair} · {s.timeframe} · {s.provider}
               </span>
+              {s.autoDisableReason && (
+                <span className="ml-2 inline-flex items-center gap-1 text-[10px] text-danger">
+                  <ShieldAlert className="size-3" /> auto-stop
+                </span>
+              )}
             </TermCell>
-            <TermCell className="text-dim">
-              {STRATEGY_TYPE_LABEL[s.type]}
-            </TermCell>
-            <TermCell className="text-right uppercase text-dim">
-              {s.provider}
-            </TermCell>
+            <TermCell className="text-dim">{STRATEGY_TYPE_LABEL[s.type as StrategyType]}</TermCell>
+            <TermCell className="text-right tabular-nums text-dim">v{s.version ?? 1}</TermCell>
             <TermCell className="text-right">
-              <Pill tone={STATUS_TONE[s.status]} pulse={s.status === "running"}>
-                {STATUS_LABEL[s.status]}
+              <Pill tone={STATUS_TONE[s.status as StrategyStatus]} pulse={s.status === "running"}>
+                {STATUS_LABEL[s.status as StrategyStatus]}
               </Pill>
             </TermCell>
-            <TermCell
-              className={cn(
-                "text-right font-semibold",
-                s.pnl24h >= 0 ? "text-ok" : "text-danger",
-              )}
-            >
+            <TermCell className={cn("text-right font-semibold", s.pnl24h >= 0 ? "text-ok" : "text-danger")}>
               {fmtSigned(s.pnl24h)}
             </TermCell>
-            <TermCell
-              className={cn(
-                "text-right font-semibold",
-                s.pnl30d >= 0 ? "text-ok" : "text-danger",
-              )}
-            >
+            <TermCell className={cn("text-right font-semibold", s.pnl30d >= 0 ? "text-ok" : "text-danger")}>
               {fmtSigned(s.pnl30d)}
             </TermCell>
-            <TermCell className="text-right text-dim">
-              {s.winRate > 0 ? fmtPct(s.winRate) : "—"}
-            </TermCell>
-            <TermCell
-              className="text-right"
-              onClick={(e) => e.stopPropagation()}
-            >
+            <TermCell className="text-right text-dim">{s.winRate > 0 ? fmtPct(s.winRate) : "—"}</TermCell>
+            <TermCell className="text-right" onClick={(e) => e.stopPropagation()}>
               {(s.status === "running" || s.status === "paused") && (
-                <Button
-                  size="icon-sm"
-                  variant="outline"
-                  onClick={() => toggle(s.id)}
-                  title={
-                    s.status === "running"
-                      ? "Mettre en pause"
-                      : "Relancer"
-                  }
-                >
-                  {s.status === "running" ? (
-                    <Pause className="size-3.5 text-warn" />
-                  ) : (
-                    <Play className="size-3.5 text-ok" />
-                  )}
+                <Button size="icon-sm" variant="outline" onClick={() => toggleStatus(s._id, s.status)} title={s.status === "running" ? "Mettre en pause" : "Relancer"}>
+                  {s.status === "running" ? <Pause className="size-3.5 text-warn" /> : <Play className="size-3.5 text-ok" />}
                 </Button>
               )}
             </TermCell>
           </TermRow>
         ))}
+        {!isLoading && strategies.length === 0 && (
+          <TermRow className="hover:bg-transparent">
+            <TermCell colSpan={8} className="py-8 text-center text-dim">
+              Aucune stratégie — créez la première.
+            </TermCell>
+          </TermRow>
+        )}
       </TermTable>
 
-      {/* Detail panel */}
       <SectionHeading
         marker="##"
         title="Configuration"
-        right={
-          selected && (
-            <span className="text-[10px] uppercase tracking-widest text-dim">
-              {selected.name}
-            </span>
-          )
-        }
+        right={selected && <span className="text-[10px] uppercase tracking-widest text-dim">{selected.name}</span>}
       />
       {selected ? (
         <div className="grid gap-4 lg:grid-cols-3">
-          <TermWindow
-            title="config://parametres"
-            className="lg:col-span-2"
-            right={<Settings2 className="size-3.5 text-dim" />}
-          >
-            <div className="grid gap-px bg-border/60 sm:grid-cols-2">
-              {selected.params.map((p, i) => (
-                <div
-                  key={i}
-                  className="flex items-center justify-between gap-3 bg-card px-3.5 py-2.5"
-                >
-                  <span className="text-[11.5px] text-dim">{p.key}</span>
-                  <span className="text-[12px] font-semibold tabular-nums text-ink">
-                    {p.value}
-                  </span>
+          <div className="space-y-4 lg:col-span-2">
+            {selected.autoDisableReason && (
+              <div className="flex items-start gap-2 rounded border border-danger/30 bg-danger/[0.05] px-3 py-2.5 text-[11.5px] text-danger">
+                <ShieldAlert className="mt-0.5 size-4 shrink-0" />
+                <span>
+                  <span className="font-semibold">Désactivée automatiquement : </span>
+                  {selected.autoDisableReason}
+                </span>
+              </div>
+            )}
+            <TermWindow title={`config://parametres (v${selected.version ?? 1})`} right={<Settings2 className="size-3.5 text-dim" />}>
+              <div className="grid gap-px bg-border/60 sm:grid-cols-2">
+                {(selected.params ?? []).map((p: StrategyParam, i: number) => (
+                  <div key={i} className="flex items-center justify-between gap-3 bg-card px-3.5 py-2.5">
+                    <span className="text-[11.5px] text-dim">{p.key}</span>
+                    <span className="text-[12px] font-semibold tabular-nums text-ink">{p.value}</span>
+                  </div>
+                ))}
+                <div className="flex items-center justify-between gap-3 bg-card px-3.5 py-2.5">
+                  <span className="text-[11.5px] text-dim">capital</span>
+                  <span className="text-[12px] font-semibold tabular-nums text-ink">{fmtUsd(selected.capital, 0)}</span>
                 </div>
-              ))}
-              <div className="flex items-center justify-between gap-3 bg-card px-3.5 py-2.5">
-                <span className="text-[11.5px] text-dim">capital</span>
-                <span className="text-[12px] font-semibold tabular-nums text-ink">
-                  {fmtUsd(selected.capital, 0)}
-                </span>
+                <div className="flex items-center justify-between gap-3 bg-card px-3.5 py-2.5">
+                  <span className="text-[11.5px] text-dim">sharpe</span>
+                  <span className="text-[12px] font-semibold tabular-nums text-ink">{selected.sharpe > 0 ? selected.sharpe.toFixed(2) : "—"}</span>
+                </div>
               </div>
-              <div className="flex items-center justify-between gap-3 bg-card px-3.5 py-2.5">
-                <span className="text-[11.5px] text-dim">sharpe</span>
-                <span className="text-[12px] font-semibold tabular-nums text-ink">
-                  {selected.sharpe > 0 ? selected.sharpe.toFixed(2) : "—"}
-                </span>
+              <div className="border-t bg-muted/40 px-3.5 py-2.5 text-[11px] text-dim">
+                Toute modification des paramètres crée une version archivée.
+                Le pipeline exécute la version active (v{selected.version ?? 1}).
               </div>
-            </div>
-            <div className="border-t bg-muted/40 px-3.5 py-2.5 text-[11px] text-dim">
-              Les paramètres sont lus depuis config.yaml au démarrage de la
-              stratégie. Un changement nécessite un redémarrage du processus.
-            </div>
-          </TermWindow>
+            </TermWindow>
+
+            <TermWindow title="versions://historique" accent="green">
+              {versions.length === 0 ? (
+                <p className="px-3.5 py-3 text-[11px] text-dim">
+                  Aucune version archivée — la stratégie est à v{selected.version ?? 1} (création).
+                </p>
+              ) : (
+                <div className="divide-y divide-border/60">
+                  {versions.map((v) => (
+                    <div key={v._id} className="flex items-start justify-between gap-3 px-3.5 py-2.5">
+                      <div>
+                        <p className="text-[12px] font-semibold text-ink">v{v.version}</p>
+                        <p className="text-[10.5px] text-dim">
+                          {v.params.length} paramètres
+                          {v.note ? ` · ${v.note}` : ""}
+                        </p>
+                      </div>
+                      <span className="shrink-0 text-[10px] tabular-nums text-dim">
+                        {new Date(v.createdAt).toLocaleString("fr-FR")}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </TermWindow>
+          </div>
 
           <div className="space-y-4">
-            <TermWindow title="risk://regles" accent="amber">
-              <ul className="divide-y divide-border/60 px-3.5">
-                {[
-                  "Stop global : 2 × ATR(14)",
-                  "Take profit : 3.5 × ATR(14)",
-                  "Taille position : ≤ 2.5 % capital",
-                  "Levier max : 3 ×",
-                ].map((r, i) => (
-                  <li
-                    key={i}
-                    className="flex items-center gap-2 py-2 text-[11.5px] text-ink"
-                  >
-                    <span className="text-ok">✔</span> {r}
-                  </li>
-                ))}
-              </ul>
-            </TermWindow>
-            <div className="flex gap-2">
-              <Button
-                variant="outline"
-                className="flex-1 font-mono"
-                onClick={() =>
-                  setStrategies((prev) =>
-                    prev.map((s) =>
-                      s.id === selected.id
-                        ? { ...s, status: "running" as const }
-                        : s,
-                    ),
-                  )
-                }
-              >
-                <Play className="size-3.5 text-ok" /> démarrer
-              </Button>
-              <Button
-                variant="outline"
-                className="flex-1 font-mono"
-                onClick={() =>
-                  setStrategies((prev) =>
-                    prev.map((s) =>
-                      s.id === selected.id
-                        ? { ...s, status: "stopped" as const }
-                        : s,
-                    ),
-                  )
-                }
-              >
-                arrêter
-              </Button>
+            <RiskRules strategy={selected} />
+            <div className="flex flex-col gap-2">
+              {selected.status === "stopped" ? (
+                <Button variant="outline" className="font-mono" onClick={() => toggleStatus(selected._id, selected.status)}>
+                  <Play className="size-3.5 text-ok" /> relancer
+                </Button>
+              ) : (
+                <Button
+                  variant="outline"
+                  className="font-mono"
+                  onClick={() => toggleStatus(selected._id, selected.status)}
+                  disabled={selected.status === "paper"}
+                  title={selected.status === "paper" ? "Passez d'abord en running" : undefined}
+                >
+                  {selected.status === "running" ? "mettre en pause" : "démarrer"}
+                </Button>
+              )}
+              <div className="grid grid-cols-2 gap-2">
+                <EditParamsDialog strategy={selected} onSave={(params, note) => updateParams({ strategyId: selected._id, params, note })} />
+                <Button size="sm" variant="outline" className="gap-1.5 font-mono" onClick={() => handleDuplicate(selected)}>
+                  <Copy className="size-3.5" /> dupliquer
+                </Button>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <AutoDisableDialog strategy={selected} onDisable={(reason) => autoDisable(selected._id, reason)} />
+                <Button size="sm" variant="outline" className="gap-1.5 font-mono" onClick={() => handleRemove(selected)}>
+                  <GitBranch className="size-3.5 rotate-180" /> supprimer
+                </Button>
+              </div>
             </div>
           </div>
         </div>
       ) : (
         <p className="rounded-lg border border-dashed px-4 py-6 text-center text-[12px] text-dim">
-          Sélectionnez une ligne du tableau pour inspecter sa configuration.
+          Sélectionnez une ligne du tableau pour inspecter sa configuration, ses versions et ses règles de risque.
         </p>
       )}
     </div>

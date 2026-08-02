@@ -117,8 +117,16 @@ const schema = defineSchema(
       margin: v.number(),
       liquidationPrice: v.number(),
       timestamp: v.number(),
+      // --- Gestion des positions (niveau produit) ---
+      stopLoss: v.optional(v.number()),
+      takeProfit: v.optional(v.number()),
+      trailingStop: v.optional(v.number()),
+      realizedPnl: v.optional(v.number()),
+      status: v.optional(v.union(v.literal("open"), v.literal("closed"), v.literal("partial"))),
+      openedAt: v.optional(v.number()),
     }).index("by_user", ["userId"])
-      .index("by_user_provider", ["userId", "provider"]),
+      .index("by_user_provider", ["userId", "provider"])
+      .index("by_user_status", ["userId", "status"]),
 
     accountOrders: defineTable({
       userId: v.id("users"),
@@ -168,8 +176,23 @@ const schema = defineSchema(
       trades30d: v.number(),
       createdAt: v.number(),
       updatedAt: v.number(),
+      // --- Versioning & anomalies ---
+      version: v.optional(v.number()),
+      autoDisableReason: v.optional(v.string()),
+      duplicatedFrom: v.optional(v.string()),
     }).index("by_user", ["userId"])
       .index("by_user_status", ["userId", "status"]),
+
+    // --- Historique des versions de stratégie ---
+    strategyVersions: defineTable({
+      userId: v.id("users"),
+      strategyId: v.id("strategies"),
+      version: v.number(),
+      params: v.array(v.object({ key: v.string(), value: v.string() })),
+      note: v.optional(v.string()),
+      createdAt: v.number(),
+    }).index("by_strategy", ["strategyId"])
+      .index("by_user", ["userId"]),
 
     signals: defineTable({
       userId: v.id("users"),
@@ -255,6 +278,19 @@ const schema = defineSchema(
       timeInMarket: v.number(),
       oobReturnPct: v.number(),
       createdAt: v.number(),
+      // --- Paramètres du run & métriques étendues ---
+      timeframe: v.optional(v.string()),
+      params: v.optional(v.array(v.object({ key: v.string(), value: v.string() }))),
+      feesBps: v.optional(v.number()),
+      slippageBps: v.optional(v.number()),
+      initialCapital: v.optional(v.number()),
+      netProfit: v.optional(v.number()),
+      grossReturnPct: v.optional(v.number()),
+      feeImpactPct: v.optional(v.number()),
+      avgExposurePct: v.optional(v.number()),
+      avgDurationBars: v.optional(v.number()),
+      equityCurve: v.optional(v.array(v.number())),
+      drawdownSeries: v.optional(v.array(v.number())),
     }).index("by_user", ["userId"])
       .index("by_strategy", ["strategyId"]),
   },

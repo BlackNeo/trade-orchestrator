@@ -1,5 +1,6 @@
 import { mutation, query } from "../_generated/server";
 import { v } from "convex/values";
+import { validateStrategyParams } from "../strategy/params";
 
 // ---- Market data mutations ----
 
@@ -484,6 +485,141 @@ export const deleteStrategy = mutation({
   },
 });
 
+// ---- Strategy versioning & lifecycle ----
+
+export const updateStrategyParams = mutation({
+  args: {
+    userId: v.id("users"),
+    strategyId: v.id("strategies"),
+    params: v.array(v.object({ key: v.string(), value: v.string() })),
+    note: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const strategy = await ctx.db.get(args.strategyId);
+    if (!strategy) throw new Error("Stratégie introuvable");
+
+    // Validation métier : bornes + garde-fous anti sur-optimizing
+    const validation = validateStrategyParams(strategy.type, args.params);
+    if (!validation.valid) {
+      throw new Error(`Paramètres invalides : ${validation.errors.join(" · ")}`);
+    }
+
+    const currentVersion = strategy.version ?? 0;
+    const nextVersion = currentVersion + 1;
+
+    // Snapshot de l'ancienne version (sauf v0 = création brute)
+    if (currentVersion > 0) {
+      await ctx.db.insert("strategyVersions", {
+        userId: args.userId,
+        strategyId: args.strategyId,
+        version: currentVersion,
+        params: strategy.params,
+        note: args.note,
+        createdAt: Date.now(),
+      });
+    }
+
+    await ctx.db.patch(args.strategyId, {
+      params: args.params,
+      version: nextVersion,
+      updatedAt: Date.now(),
+    });
+
+    await ctx.db.insert("executionLogs", {
+      userId: args.userId,
+      level: "INFO",
+      source: strategy.name,
+      message: `Version ${nextVersion} enregistrée — ${args.params.length} paramètres validés`,
+      timestamp: Date.now(),
+    });
+
+    return { version: nextVersion, warnings: validation.warnings };
+  },
+});
+
+export const duplicateStrategy = mutation({
+  args: {
+    userId: v.id("users"),
+    strategyId: v.id("strategies"),
+    name: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const source = await ctx.db.get(args.strategyId);
+    if (!source) throw new Error("Stratégie introuvable");
+
+    const now = Date.now();
+    const newId = await ctx.db.insert("strategies", {
+      userId: args.userId,
+      name: args.name,
+      type: source.type,
+      provider: source.provider,
+      pair: source.pair,
+      timeframe: source.timeframe,
+      status: "paper",
+      mode: source.mode,
+      capital: source.capital,
+      leverage: source.leverage,
+      params: source.params,
+      pnl24h: 0,
+      pnl30d: 0,
+      winRate: 0,
+      sharpe: 0,
+      maxDrawdown: 0,
+      trades30d: 0,
+      version: 1,
+      duplicatedFrom: args.strategyId,
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    await ctx.db.insert("executionLogs", {
+      userId: args.userId,
+      level: "INFO",
+      source: args.name,
+      message: `Dupliquée depuis ${source.name} (v${source.version ?? 1}) — mode paper`,
+      timestamp: now,
+    });
+
+    return newId;
+  },
+});
+
+export const autoDisableStrategy = mutation({
+  args: {
+    strategyId: v.id("strategies"),
+    reason: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const strategy = await ctx.db.get(args.strategyId);
+    if (!strategy) throw new Error("Stratégie introuvable");
+
+    await ctx.db.patch(args.strategyId, {
+      status: "stopped",
+      autoDisableReason: args.reason,
+      updatedAt: Date.now(),
+    });
+
+    await ctx.db.insert("executionLogs", {
+      userId: strategy.userId,
+      level: "RISK",
+      source: "risk-engine",
+      message: `Désactivation automatique — ${strategy.name} : ${args.reason}`,
+      timestamp: Date.now(),
+    });
+  },
+});
+
+export const getStrategyVersions = query({
+  args: { strategyId: v.id("strategies") },
+  handler: async (ctx, args) => {
+    return await ctx.db
+      .query("strategyVersions")
+      .withIndex("by_strategy", (q) => q.eq("strategyId", args.strategyId))
+      .order("desc")
+      .collect();
+  },
+});
+
 export const getUserStrategies = query({
   args: { userId: v.id("users") },
   handler: async (ctx, args) => {
@@ -639,9 +775,85 @@ export const insertBacktestResult = mutation({
     maxConsecLosses: v.number(),
     timeInMarket: v.number(),
     oobReturnPct: v.number(),
+    timeframe: v.optional(v.string()),
+    params: v.optional(v.array(v.object({ key: v.string(), value: v.string() }))),
+    feesBps: v.optional(v.number()),
+    slippageBps: v.optional(v.number()),
+    initialCapital: v.optional(v.number()),
+    netProfit: v.optional(v.number()),
+    grossReturnPct: v.optional(v.number()),
+    feeImpactPct: v.optional(v.number()),
+    avgExposurePct: v.optional(v.number()),
+    avgDurationBars: v.optional(v.number()),
+    equityCurve: v.optional(v.array(v.number())),
+    drawdownSeries: v.optional(v.array(v.number())),
   },
   handler: async (ctx, args) => {
     return await ctx.db.insert("backtestResults", { ...args, createdAt: Date.now() });
+  },
+});
+
+// ---- Position protections & closure ----
+
+export const updatePositionProtection = mutation({
+  args: {
+    positionId: v.id("accountPositions"),
+    stopLoss: v.optional(v.number()),
+    takeProfit: v.optional(v.number()),
+    trailingStop: v.optional(v.number()),
+  },
+  handler: async (ctx, args) => {
+    const pos = await ctx.db.get(args.positionId);
+    if (!pos) throw new Error("Position introuvable");
+    await ctx.db.patch(args.positionId, {
+      stopLoss: args.stopLoss,
+      takeProfit: args.takeProfit,
+      trailingStop: args.trailingStop,
+    });
+    return { ok: true };
+  },
+});
+
+export const closePosition = mutation({
+  args: {
+    positionId: v.id("accountPositions"),
+    realizedPnl: v.optional(v.number()),
+  },
+  handler: async (ctx, args) => {
+    const pos = await ctx.db.get(args.positionId);
+    if (!pos) throw new Error("Position introuvable");
+
+    await ctx.db.patch(args.positionId, {
+      status: "closed",
+      realizedPnl: args.realizedPnl ?? pos.unrealizedPnl,
+      timestamp: Date.now(),
+    });
+
+    await ctx.db.insert("executionLogs", {
+      userId: pos.userId,
+      level: "ORDER",
+      source: `${pos.provider}-gw`,
+      message: `Position ${pos.symbol} clôturée — PnL réalisé ${(args.realizedPnl ?? pos.unrealizedPnl).toFixed(2)}`,
+      timestamp: Date.now(),
+    });
+
+    return { ok: true };
+  },
+});
+
+export const getUserPositionsByStatus = query({
+  args: { userId: v.id("users"), status: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    if (args.status) {
+      return await ctx.db
+        .query("accountPositions")
+        .withIndex("by_user_status", (q) => q.eq("userId", args.userId).eq("status", args.status as any))
+        .collect();
+    }
+    return await ctx.db
+      .query("accountPositions")
+      .withIndex("by_user", (q) => q.eq("userId", args.userId))
+      .collect();
   },
 });
 
