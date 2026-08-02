@@ -13,7 +13,8 @@ export function useExchangeKeys() {
   );
   const addKey = useMutation(api.exchange.data.addExchangeKey);
   const removeKey = useMutation(api.exchange.data.removeExchangeKey);
-  const testKey = useAction(api.exchange.sync.testExchangeConnection);
+  const diagnoseKey = useAction(api.exchange.sync.diagnoseExchangeConnection);
+  const quickTestKey = useAction(api.exchange.sync.testExchangeConnection);
 
   const add = useCallback(
     async (opts: {
@@ -41,11 +42,21 @@ export function useExchangeKeys() {
     [removeKey]
   );
 
+  /** Full diagnostic: ping + auth + permission probes, persists health. */
+  const diagnose = useCallback(
+    async (keyId: string) => {
+      if (!user) throw new Error("Not authenticated");
+      return diagnoseKey({ keyId: keyId as any, userId: user._id });
+    },
+    [user, diagnoseKey]
+  );
+
+  /** Quick test — legacy action, no health persistence. */
   const test = useCallback(
     async (keyId: string) => {
-      return testKey({ keyId: keyId as any });
+      return quickTestKey({ keyId: keyId as any });
     },
-    [testKey]
+    [quickTestKey]
   );
 
   return {
@@ -54,6 +65,7 @@ export function useExchangeKeys() {
     add,
     remove,
     test,
+    diagnose,
   };
 }
 

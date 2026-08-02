@@ -384,6 +384,32 @@ export const markKeyActive = mutation({
   },
 });
 
+export const updateKeyHealth = mutation({
+  args: {
+    keyId: v.id("exchangeKeys"),
+    status: v.union(
+      v.literal("connected"),
+      v.literal("disconnected"),
+      v.literal("partial"),
+      v.literal("error"),
+      v.literal("unknown"),
+    ),
+    latencyMs: v.number(),
+    lastError: v.optional(v.string()),
+    detectedPermissions: v.array(v.string()),
+    lastCheckedAt: v.number(),
+  },
+  handler: async (ctx, args) => {
+    await ctx.db.patch(args.keyId, {
+      status: args.status,
+      latencyMs: args.latencyMs,
+      lastError: args.lastError ?? "",
+      detectedPermissions: args.detectedPermissions,
+      lastCheckedAt: args.lastCheckedAt,
+    });
+  },
+});
+
 // ---- Strategy Management ----
 
 export const upsertStrategy = mutation({

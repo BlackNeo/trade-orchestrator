@@ -1,6 +1,7 @@
 "use node";
 
 import crypto from "crypto";
+import { ExchangeApiError } from "./provider";
 
 const OKX_BASE = "https://www.okx.com";
 const OKX_DEMO = "https://www.okx.com";
@@ -14,7 +15,50 @@ function sign(timestamp: string, method: string, path: string, body: string, sec
   return crypto.createHmac("sha256", secret).update(prehash).digest("base64");
 }
 
+/** Parse a non-OK response into a classified ExchangeApiError. */
+async function throwApiError(
+  label: string,
+  res: Response,
+  provider: "binance" | "okx" = "okx"
+): Promise<never> {
+  const raw = await res.text();
+  let code: string | undefined;
+  let msg = raw;
+  try {
+    const j = JSON.parse(raw);
+    code = j?.code !== undefined ? String(j.code) : undefined;
+    msg = j?.msg ?? raw;
+  } catch {
+    // non-JSON body
+  }
+  throw new ExchangeApiError({
+    message: `${label}: ${msg}`,
+    code,
+    provider,
+    httpStatus: res.status,
+  });
+}
+
+/** OKX code guard — throw classified error when body code !== "0". */
+function throwOkxCode(json: any, label: string, provider: "binance" | "okx" = "okx"): never {
+  throw new ExchangeApiError({
+    message: `${label}: ${json?.msg ?? "API error"}`,
+    code: json?.code,
+    provider,
+  });
+}
+
 // ---- Public endpoints (no auth) ----
+
+/** Ping — server time. Used for latency/connectivity diagnosis. */
+export async function fetchServerTime(env: string = "production"): Promise<number> {
+  const base = getBaseUrl(env);
+  const res = await fetch(`${base}/api/v5/public/time`);
+  if (!res.ok) await throwApiError("OKX time", res);
+  const json = await res.json();
+  if (json.code !== "0") throwOkxCode(json, "OKX time");
+  return parseInt(json.data[0].ts, 10);
+}
 
 export async function fetchTicker(
   instId: string,
@@ -31,9 +75,9 @@ export async function fetchTicker(
   const res = await fetch(
     `${base}/api/v5/market/ticker?instId=${instId}`,
   );
-  if (!res.ok) throw new Error(`OKX ticker error: ${res.status}`);
+  if (!res.ok) await throwApiError(`OKX ticker ${instId}`, res);
   const json = await res.json();
-  if (json.code !== "0") throw new Error(`OKX ticker: ${json.msg}`);
+  if (json.code !== "0") throwOkxCode(json, `OKX ticker ${instId}`);
   const d = json.data[0];
   return {
     symbol: d.instId,
@@ -66,9 +110,9 @@ export async function fetchKlines(
   const res = await fetch(
     `${base}/api/v5/market/candles?instId=${instId}&bar=${bar}&limit=${limit}`,
   );
-  if (!res.ok) throw new Error(`OKX klines error: ${res.status}`);
+  if (!res.ok) await throwApiError(`OKX klines ${instId}`, res);
   const json = await res.json();
-  if (json.code !== "0") throw new Error(`OKX klines: ${json.msg}`);
+  if (json.code !== "0") throwOkxCode(json, `OKX klines ${instId}`);
   return json.data.map((k: any[]) => ({
     openTime: parseInt(k[0]),
     open: parseFloat(k[1]),
@@ -118,12 +162,9 @@ export async function fetchAccountBalance(
   const headers = authHeaders(apiKey, secret, passphrase, "GET", path);
 
   const res = await fetch(`${base}${path}`, { headers });
-  if (!res.ok) {
-    const err = await res.text();
-    throw new Error(`OKX balance error: ${res.status} ${err}`);
-  }
+  if (!res.ok) await throwApiError("OKX balance", res);
   const json = await res.json();
-  if (json.code !== "0") throw new Error(`OKX balance: ${json.msg}`);
+  if (json.code !== "0") throwOkxCode(json, "OKX balance");
 
   const details = json.data?.[0]?.details || [];
   return details
@@ -159,12 +200,9 @@ export async function fetchPositions(
   const headers = authHeaders(apiKey, secret, passphrase, "GET", path);
 
   const res = await fetch(`${base}${path}`, { headers });
-  if (!res.ok) {
-    const err = await res.text();
-    throw new Error(`OKX positions error: ${res.status} ${err}`);
-  }
+  if (!res.ok) await throwApiError("OKX positions", res);
   const json = await res.json();
-  if (json.code !== "0") throw new Error(`OKX positions: ${json.msg}`);
+  if (json.code !== "0") throwOkxCode(json, "OKX positions");
 
   return json.data
     .filter((p: any) => parseFloat(p.pos) !== 0)
@@ -203,12 +241,9 @@ export async function fetchOpenOrders(
   const headers = authHeaders(apiKey, secret, passphrase, "GET", path);
 
   const res = await fetch(`${base}${path}`, { headers });
-  if (!res.ok) {
-    const err = await res.text();
-    throw new Error(`OKX openOrders error: ${res.status} ${err}`);
-  }
+  if (!res.ok) await throwApiError("OKX openOrders", res);
   const json = await res.json();
-  if (json.code !== "0") throw new Error(`OKX openOrders: ${json.msg}`);
+  if (json.code !== "0") throwOkxCode(json, "OKX openOrders");
 
   return json.data.map((o: any) => ({
     orderId: o.ordId,

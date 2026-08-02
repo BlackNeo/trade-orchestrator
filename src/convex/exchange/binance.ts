@@ -1,6 +1,7 @@
 "use node";
 
 import crypto from "crypto";
+import { ExchangeApiError } from "./provider";
 
 const BINANCE_FUTURES_BASE = "https://fapi.binance.com";
 const BINANCE_FUTURES_TESTNET = "https://testnet.binancefuture.com";
@@ -13,7 +14,40 @@ function sign(queryString: string, secret: string): string {
   return crypto.createHmac("sha256", secret).update(queryString).digest("hex");
 }
 
+/** Parse a non-OK response into a classified ExchangeApiError. */
+async function throwApiError(
+  label: string,
+  res: Response,
+  provider: "binance" | "okx" = "binance"
+): Promise<never> {
+  const raw = await res.text();
+  let code: string | undefined;
+  let msg = raw;
+  try {
+    const j = JSON.parse(raw);
+    code = j?.code !== undefined ? String(j.code) : undefined;
+    msg = j?.msg ?? raw;
+  } catch {
+    // non-JSON body
+  }
+  throw new ExchangeApiError({
+    message: `${label}: ${msg}`,
+    code,
+    provider,
+    httpStatus: res.status,
+  });
+}
+
 // ---- Public endpoints (no auth) ----
+
+/** Ping — server time. Used for latency/connectivity diagnosis. */
+export async function fetchServerTime(env: string = "production"): Promise<number> {
+  const base = getBaseUrl(env);
+  const res = await fetch(`${base}/fapi/v1/time`);
+  if (!res.ok) await throwApiError("Binance time", res);
+  const data = await res.json();
+  return data.serverTime as number;
+}
 
 export async function fetchTicker(
   symbol: string,
@@ -27,10 +61,8 @@ export async function fetchTicker(
   low24h: number;
 }> {
   const base = getBaseUrl(env);
-  const res = await fetch(
-    `${base}/fapi/v1/ticker/24hr?symbol=${symbol}`,
-  );
-  if (!res.ok) throw new Error(`Binance ticker error: ${res.status}`);
+  const res = await fetch(`${base}/fapi/v1/ticker/24hr?symbol=${symbol}`);
+  if (!res.ok) await throwApiError(`Binance ticker ${symbol}`, res);
   const data = await res.json();
   return {
     symbol: data.symbol,
@@ -61,7 +93,7 @@ export async function fetchKlines(
   const res = await fetch(
     `${base}/fapi/v1/klines?symbol=${symbol}&interval=${interval}&limit=${limit}`,
   );
-  if (!res.ok) throw new Error(`Binance klines error: ${res.status}`);
+  if (!res.ok) await throwApiError(`Binance klines ${symbol}`, res);
   const data = await res.json();
   return data.map((k: any[]) => ({
     openTime: k[0],
@@ -96,10 +128,7 @@ export async function fetchAccountBalance(
     `${base}/fapi/v2/account?${queryString}&signature=${signature}`,
     { headers: { "X-MBX-APIKEY": apiKey } },
   );
-  if (!res.ok) {
-    const err = await res.text();
-    throw new Error(`Binance account error: ${res.status} ${err}`);
-  }
+  if (!res.ok) await throwApiError("Binance account", res);
   const data = await res.json();
   return (data.assets || [])
     .filter((a: any) => parseFloat(a.walletBalance) !== 0)
@@ -137,10 +166,7 @@ export async function fetchPositions(
     `${base}/fapi/v2/positionRisk?${queryString}&signature=${signature}`,
     { headers: { "X-MBX-APIKEY": apiKey } },
   );
-  if (!res.ok) {
-    const err = await res.text();
-    throw new Error(`Binance positions error: ${res.status} ${err}`);
-  }
+  if (!res.ok) await throwApiError("Binance positions", res);
   const data = await res.json();
   return data
     .filter((p: any) => parseFloat(p.positionAmt) !== 0)
@@ -182,10 +208,7 @@ export async function fetchOpenOrders(
     `${base}/fapi/v1/openOrders?${queryString}&signature=${signature}`,
     { headers: { "X-MBX-APIKEY": apiKey } },
   );
-  if (!res.ok) {
-    const err = await res.text();
-    throw new Error(`Binance openOrders error: ${res.status} ${err}`);
-  }
+  if (!res.ok) await throwApiError("Binance openOrders", res);
   const data = await res.json();
   return data.map((o: any) => ({
     orderId: o.orderId.toString(),

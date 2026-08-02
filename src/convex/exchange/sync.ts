@@ -2,8 +2,9 @@
 
 import { action } from "../_generated/server";
 import { v } from "convex/values";
-import { fetchTicker, fetchKlines, fetchAccountBalance, fetchPositions, fetchOpenOrders } from "./binance";
-import { fetchTicker as fetchOkxTicker, fetchKlines as fetchOkxKlines, fetchAccountBalance as fetchOkxBalance, fetchPositions as fetchOkxPositions, fetchOpenOrders as fetchOkxOrders } from "./okx";
+import { fetchTicker, fetchKlines, fetchAccountBalance, fetchPositions, fetchOpenOrders, fetchServerTime } from "./binance";
+import { fetchTicker as fetchOkxTicker, fetchKlines as fetchOkxKlines, fetchAccountBalance as fetchOkxBalance, fetchPositions as fetchOkxPositions, fetchOpenOrders as fetchOkxOrders, fetchServerTime as fetchOkxServerTime } from "./okx";
+import { classifyExchangeError, type ConnectionStatus } from "./provider";
 
 // ---- Sync tickers from both providers (action layer) ----
 
@@ -115,7 +116,173 @@ export const syncKlines = action({
   },
 });
 
-// ---- Test a stored exchange key against the real API ----
+// ---- Full connector diagnosis: ping → auth → permission probes ----
+
+interface KeyDoc {
+  provider: "binance" | "okx";
+  apiKey: string;
+  apiSecret: string;
+  passphrase?: string;
+  env: "production" | "testnet";
+}
+
+/** Structural ctx — only runQuery/runMutation are needed for the diagnosis. */
+type DiagnosisCtx = any;
+
+async function diagnoseKey(ctx: DiagnosisCtx, key: KeyDoc) {
+  // 1. Ping (public endpoint — server time)
+  const pingStart = Date.now();
+  let pingMs = 0;
+  let pingOk = false;
+  try {
+    if (key.provider === "binance") await fetchServerTime(key.env);
+    else await fetchOkxServerTime(key.env);
+    pingOk = true;
+  } catch {
+    // network / provider outage — keep elapsed time
+  }
+  pingMs = Date.now() - pingStart;
+
+  // 2. Auth (private endpoint — account balance)
+  const authStart = Date.now();
+  let authOk = false;
+  let authErr: { className: string; code: string; message: string } | null = null;
+  try {
+    if (key.provider === "binance") {
+      await fetchAccountBalance(key.apiKey, key.apiSecret, key.env);
+    } else {
+      await fetchOkxBalance(key.apiKey, key.apiSecret, key.passphrase ?? "", key.env);
+    }
+    authOk = true;
+  } catch (e: any) {
+    const c = classifyExchangeError(e, key.provider);
+    authErr = { className: c.className, code: c.code, message: c.message };
+  }
+  const authMs = Date.now() - authStart;
+
+  // 3. Permission probes — verify which read routes are reachable
+  const verified: string[] = [];
+  let partial = false;
+  if (authOk) {
+    verified.push("read");
+    const probes: Array<[string, Promise<unknown>]> = [
+      [
+        "read:positions",
+        key.provider === "binance"
+          ? fetchPositions(key.apiKey, key.apiSecret, key.env)
+          : fetchOkxPositions(key.apiKey, key.apiSecret, key.passphrase ?? "", key.env),
+      ],
+      [
+        "read:orders",
+        key.provider === "binance"
+          ? fetchOpenOrders(key.apiKey, key.apiSecret, key.env)
+          : fetchOkxOrders(key.apiKey, key.apiSecret, key.passphrase ?? "", key.env),
+      ],
+    ];
+    for (const [perm, probe] of probes) {
+      try {
+        await probe;
+        verified.push(perm);
+      } catch {
+        partial = true;
+      }
+    }
+  }
+
+  // 4. Derive operational status
+  let status: ConnectionStatus;
+  if (!pingOk) status = "disconnected";
+  else if (!authOk) status = "error";
+  else if (partial) status = "partial";
+  else status = "connected";
+
+  const latencyMs = pingMs + authMs;
+  const message =
+    status === "connected" || status === "partial"
+      ? `Connexion validée — ping ${pingMs} ms, auth ${authMs} ms, permissions vérifiées: ${verified.join(", ")}`
+      : authErr
+        ? `Échec [${authErr.className}] — ${authErr.message}`
+        : "Passerelle injoignable (réseau).";
+
+  return {
+    success: status === "connected" || status === "partial",
+    provider: key.provider,
+    status,
+    pingMs,
+    authMs,
+    latencyMs,
+    errorClass: authErr?.className ?? null,
+    errorCode: authErr?.code ?? null,
+    message,
+    permissions: verified,
+    checkedAt: Date.now(),
+  };
+}
+
+const connectionStatusValidator = v.union(
+  v.literal("connected"),
+  v.literal("disconnected"),
+  v.literal("partial"),
+  v.literal("error"),
+  v.literal("unknown"),
+);
+
+export const diagnoseExchangeConnection = action({
+  args: {
+    keyId: v.id("exchangeKeys"),
+    userId: v.optional(v.id("users")),
+  },
+  returns: v.object({
+    success: v.boolean(),
+    provider: v.string(),
+    status: connectionStatusValidator,
+    pingMs: v.number(),
+    authMs: v.number(),
+    latencyMs: v.number(),
+    errorClass: v.optional(v.string()),
+    errorCode: v.optional(v.string()),
+    message: v.string(),
+    permissions: v.array(v.string()),
+    checkedAt: v.number(),
+  }),
+  handler: async (ctx, args) => {
+    const key = await ctx.runQuery("exchange/data:getKeyById" as any, { keyId: args.keyId });
+    if (!key) throw new Error("Clé introuvable");
+
+    const diag = await diagnoseKey(ctx, key);
+
+    // Persist health on the key
+    await ctx.runMutation("exchange/data:updateKeyHealth" as any, {
+      keyId: args.keyId,
+      status: diag.status,
+      latencyMs: diag.latencyMs,
+      lastError: diag.message,
+      detectedPermissions: diag.permissions,
+      lastCheckedAt: diag.checkedAt,
+    });
+    if (diag.success) {
+      await ctx.runMutation("exchange/data:markKeyActive" as any, { keyId: args.keyId });
+    }
+
+    // Trace the event into the execution log
+    if (args.userId) {
+      await ctx.runMutation("exchange/data:insertLogEntry" as any, {
+        userId: args.userId,
+        level: diag.success ? "INFO" : "ERROR",
+        source: `provider:${diag.provider}`,
+        message: diag.message,
+      });
+    }
+
+    return {
+      ...diag,
+      errorClass: diag.errorClass ?? undefined,
+      errorCode: diag.errorCode ?? undefined,
+    };
+  },
+});
+
+// ---- Backward-compatible quick test (used by Settings) ----
 
 export const testExchangeConnection = action({
   args: {
@@ -124,36 +291,39 @@ export const testExchangeConnection = action({
   returns: v.object({
     success: v.boolean(),
     provider: v.string(),
+    status: connectionStatusValidator,
     latency: v.number(),
+    errorClass: v.optional(v.string()),
+    errorCode: v.optional(v.string()),
     message: v.string(),
   }),
   handler: async (ctx, args) => {
     const key = await ctx.runQuery("exchange/data:getKeyById" as any, { keyId: args.keyId });
     if (!key) throw new Error("Clé introuvable");
 
-    const started = Date.now();
-    try {
-      if (key.provider === "binance") {
-        await fetchAccountBalance(key.apiKey, key.apiSecret, key.env);
-      } else {
-        await fetchOkxBalance(key.apiKey, key.apiSecret, key.passphrase ?? "", key.env);
-      }
-      const latency = Date.now() - started;
+    const diag = await diagnoseKey(ctx, key);
+
+    await ctx.runMutation("exchange/data:updateKeyHealth" as any, {
+      keyId: args.keyId,
+      status: diag.status,
+      latencyMs: diag.latencyMs,
+      lastError: diag.message,
+      detectedPermissions: diag.permissions,
+      lastCheckedAt: diag.checkedAt,
+    });
+    if (diag.success) {
       await ctx.runMutation("exchange/data:markKeyActive" as any, { keyId: args.keyId });
-      return {
-        success: true,
-        provider: key.provider,
-        latency,
-        message: "Connexion réussie — clé API valide.",
-      };
-    } catch (e: any) {
-      return {
-        success: false,
-        provider: key.provider,
-        latency: Date.now() - started,
-        message: e.message || "Erreur de connexion",
-      };
     }
+
+    return {
+      success: diag.success,
+      provider: diag.provider,
+      status: diag.status,
+      latency: diag.latencyMs,
+      errorClass: diag.errorClass ?? undefined,
+      errorCode: diag.errorCode ?? undefined,
+      message: diag.message,
+    };
   },
 });
 

@@ -46,9 +46,23 @@ const schema = defineSchema(
       apiSecret: v.string(),
       passphrase: v.optional(v.string()), // OKX only
       env: v.union(v.literal("production"), v.literal("testnet")),
-      permissions: v.array(v.string()),
+      permissions: v.array(v.string()), // permissions declared by the user (intent)
       isActive: v.boolean(),
       createdAt: v.number(),
+      // --- Health / diagnostics (filled by diagnoseExchangeConnection) ---
+      status: v.optional(
+        v.union(
+          v.literal("connected"),
+          v.literal("disconnected"),
+          v.literal("partial"),
+          v.literal("error"),
+          v.literal("unknown"),
+        ),
+      ),
+      lastCheckedAt: v.optional(v.number()),
+      lastError: v.optional(v.string()),
+      latencyMs: v.optional(v.number()),
+      detectedPermissions: v.optional(v.array(v.string())), // permissions verified against the API
     }).index("by_user", ["userId"])
       .index("by_user_provider", ["userId", "provider"]),
 
