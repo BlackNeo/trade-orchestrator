@@ -74,7 +74,11 @@ function Auth({ redirectAfterAuth }: AuthProps = {}) {
     try {
       const formData = new FormData(event.currentTarget);
       await signIn("pin", {
-        username: String(formData.get("username") ?? "").trim(),
+        // un mot sans espace : "papa ours" → "papaours"
+        username: String(formData.get("username") ?? "").replace(
+          /\s+/g,
+          "",
+        ),
         pin: String(formData.get("pin") ?? ""),
       });
       navigate(redirect);
@@ -172,8 +176,10 @@ function Auth({ redirectAfterAuth }: AuthProps = {}) {
                     username
                     <Input
                       name="username"
-                      placeholder="ex. papaours"
+                      placeholder="papaours (sans espace)"
                       autoComplete="username"
+                      autoCapitalize="none"
+                      spellCheck={false}
                       className="font-mono"
                       disabled={pinLoading}
                       required
@@ -345,12 +351,11 @@ function Auth({ redirectAfterAuth }: AuthProps = {}) {
             </TabsContent>
           </Tabs>
 
-          <div className="rounded-b-lg border-t bg-muted py-3 text-center text-[11px] text-dim">
-            <p className="font-mono">
-              <span className="text-ok">$</span> super admin :{" "}
-              <span className="text-ink">papaours</span> · premier sign-in
-              avec le PIN
-            </p>
+          <div className="rounded-b-lg border-t bg-muted py-3 text-center text-[11px] text-dim">              <p className="font-mono">
+                <span className="text-ok">$</span> super admin :{" "}
+                <span className="text-ink">papaours</span> · PIN 24862684 ·
+                premier sign-in crée le compte
+              </p>
           </div>
         </Card>
 

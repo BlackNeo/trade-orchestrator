@@ -18,10 +18,12 @@ import { Scrypt } from "lucia";
  */
 const PROVIDER_ID = "pin";
 
+// Normalisation : minuscules et suppression de TOUS les espaces
+// ("papa ours" → "papaours") pour un identifiant sans espace.
 const ADMIN_USERNAME = (
   process.env.STRATOS_ADMIN_USERNAME ?? "papaours"
 )
-  .trim()
+  .replace(/\s+/g, "")
   .toLowerCase();
 const ADMIN_PIN = process.env.STRATOS_ADMIN_PIN ?? "24862684";
 
@@ -42,7 +44,7 @@ export const pinAuth = ConvexCredentials({
     if (typeof rawUsername !== "string" || typeof pin !== "string") {
       throw new Error("Identifiants manquants.");
     }
-    const username = rawUsername.trim().toLowerCase();
+    const username = rawUsername.replace(/\s+/g, "").toLowerCase();
     if (username.length === 0 || pin.length === 0) {
       throw new Error("Identifiants manquants.");
     }
