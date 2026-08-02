@@ -269,7 +269,7 @@ const MOCK_JOURNAL = [
 
 export function Providers() {
   const navigate = useNavigate();
-  const { keys, remove, test: testKey, diagnose } = useExchangeKeys();
+  const { keys, remove, diagnose } = useExchangeKeys();
   const { syncAccountData, isSyncing } = useSyncExchangeData();
   const { logs } = useLogs(undefined, 40);
   const [diagnosingId, setDiagnosingId] = useState<string | null>(null);
@@ -304,22 +304,6 @@ export function Providers() {
       toast.error(`Diagnostic impossible: ${err.message}`);
     } finally {
       setDiagnosingId(null);
-    }
-  };
-
-  const handleTest = async (keyId: string) => {
-    setTestingId(keyId);
-    try {
-      const res: any = await testKey(keyId);
-      if (res?.success) {
-        toast.success(`Connexion OK — latence ${res?.latency ?? "?"} ms`);
-      } else {
-        toast.error(`Échec — ${res?.message ?? "erreur inconnue"}`);
-      }
-    } catch (err: any) {
-      toast.error(`Échec: ${err.message}`);
-    } finally {
-      setTestingId(null);
     }
   };
 
