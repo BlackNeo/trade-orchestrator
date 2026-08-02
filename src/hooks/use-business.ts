@@ -1,7 +1,7 @@
 import { api } from "@/convex/_generated/api";
 import { useAuth } from "./use-auth";
 import { useAction, useMutation, useQuery } from "convex/react";
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
 
 // ---- Strategies ----
 
@@ -250,6 +250,96 @@ export function usePositionActions() {
     positionsAll: positionsByStatus ?? [],
     updateProtection,
     closePosition,
+  };
+}
+
+// ---- Orders (enriched) ----
+
+export function useOrdersEnriched() {
+  const { user } = useAuth();
+  const orders = useQuery(
+    api.exchange.data.getUserOrders,
+    user ? { userId: user._id } : "skip"
+  );
+  const cancelMut = useMutation(api.exchange.data.cancelOrder);
+  const updateStatusMut = useMutation(api.exchange.data.updateOrderStatus);
+  const createManualMut = useMutation(api.exchange.data.createManualOrder);
+
+  const cancel = useCallback(
+    async (orderId: string) => {
+      return cancelMut({ orderId: orderId as any });
+    },
+    [cancelMut]
+  );
+
+  const createManual = useCallback(
+    async (opts: {
+      provider: "binance" | "okx";
+      symbol: string;
+      side: "BUY" | "SELL";
+      type: "MARKET" | "LIMIT" | "STOP";
+      price: number;
+      qty: number;
+      linkedStrategyId?: string;
+    }) => {
+      if (!user) throw new Error("Not authenticated");
+      return createManualMut({ userId: user._id, ...opts });
+    },
+    [user, createManualMut]
+  );
+
+  const stats = useMemo(() => {
+    const list = orders ?? [];
+    return {
+      total: list.length,
+      pending: list.filter((o) => o.status === "NEW" || o.status === "PENDING").length,
+      partial: list.filter((o) => o.status === "PARTIALLY_FILLED").length,
+      filled: list.filter((o) => o.status === "FILLED").length,
+      canceled: list.filter((o) => o.status === "CANCELED").length,
+      rejected: list.filter((o) => o.status === "REJECTED").length,
+      todayCount: list.filter((o) => {
+        const d = new Date(o.timestamp);
+        const now = new Date();
+        return d.toDateString() === now.toDateString();
+      }).length,
+    };
+  }, [orders]);
+
+  return {
+    orders: orders ?? [],
+    isLoading: orders === undefined,
+    stats,
+    cancel,
+    updateStatus: updateStatusMut,
+    createManual,
+  };
+}
+
+// ---- Allocation ----
+
+export function useAllocation() {
+  const { user } = useAuth();
+  const allocation = useQuery(
+    api.exchange.data.getUserAllocation,
+    user ? { userId: user._id } : "skip"
+  );
+  return {
+    allocation,
+    isLoading: allocation === undefined,
+  };
+}
+
+// ---- Risk Violations ----
+
+export function useRiskViolations(limit?: number) {
+  const { user } = useAuth();
+  const violations = useQuery(
+    api.exchange.data.getUserRiskViolations,
+    user ? { userId: user._id, limit } : "skip"
+  );
+  return {
+    violations: violations ?? [],
+    isLoading: violations === undefined,
   };
 }
 

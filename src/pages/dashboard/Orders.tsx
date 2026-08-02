@@ -1,91 +1,179 @@
 import { Pill, type PillTone } from "@/components/terminal/Pill";
+import { SectionHeading } from "@/components/terminal/SectionHeading";
+import { Stat } from "@/components/terminal/Stat";
 import { TermCell, TermHead, TermRow, TermTable } from "@/components/terminal/TermTable";
+import { TermWindow } from "@/components/terminal/TermWindow";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useOrdersEnriched, useLogs } from "@/hooks/use-business";
 import { useAccountOrders } from "@/hooks/use-exchange";
-import {
-  ORDERS,
-  fmtNum,
-  fmtPrice,
-  type OrderStatus,
-} from "@/lib/trading-data";
+import { ORDERS, fmtNum, fmtPrice, type OrderStatus } from "@/lib/trading-data";
 import { cn } from "@/lib/utils";
-import { Search } from "lucide-react";
+import {
+  AlertTriangle,
+  ChevronDown,
+  ChevronRight,
+  Clock,
+  ExternalLink,
+  Filter,
+  RefreshCw,
+  Search,
+  ShieldAlert,
+  XCircle,
+} from "lucide-react";
 import { useMemo, useState } from "react";
 
-const FILTERS: string[] = [
-  "all",
-  "filled",
-  "open",
-  "canceled",
-  "rejected",
-  "NEW",
-  "PARTIALLY_FILLED",
-];
-
 const STATUS_TONE: Record<string, PillTone> = {
-  filled: "ok",
   FILLED: "ok",
-  open: "warn",
   NEW: "warn",
+  PENDING: "warn",
   PARTIALLY_FILLED: "warn",
-  canceled: "muted",
   CANCELED: "muted",
-  rejected: "danger",
+  EXPIRED: "muted",
   REJECTED: "danger",
 };
 
+const STATUS_LABEL: Record<string, string> = {
+  FILLED: "Rempli",
+  NEW: "En attente",
+  PENDING: "En attente",
+  PARTIALLY_FILLED: "Partiel",
+  CANCELED: "Annulé",
+  EXPIRED: "Expiré",
+  REJECTED: "Rejeté",
+};
+
+const FILTERS = [
+  { key: "all", label: "Tous" },
+  { key: "PENDING", label: "En attente" },
+  { key: "FILLED", label: "Remplis" },
+  { key: "PARTIALLY_FILLED", label: "Partiels" },
+  { key: "CANCELED", label: "Annulés" },
+  { key: "REJECTED", label: "Rejetés" },
+];
+
 export function Orders() {
-  const { orders: liveOrders, isLoading } = useAccountOrders();
-  const real = liveOrders.length > 0;
-  const [filter, setFilter] = useState<string>("all");
+  const { orders: liveOrders, isLoading: liveLoading } = useAccountOrders();
+  const { orders: enrichedOrders, stats, isLoading: enrichedLoading } = useOrdersEnriched();
+  const { logs } = useLogs("ORDER", 20);
+
+  const real = enrichedOrders.length > 0 || liveOrders.length > 0;
+  const source = enrichedOrders.length > 0 ? enrichedOrders : liveOrders;
+  const displayOrders = real
+    ? source.map((o: any) => ({
+        id: o.orderId,
+        time: o.timestamp,
+        strategy: o.linkedStrategyId ?? "—",
+        pair: o.symbol,
+        side: o.side,
+        type: o.type,
+        price: o.price,
+        qty: o.qty,
+        filledQty: o.filledQty ?? (o.status === "FILLED" ? o.qty : 0),
+        avgFillPrice: o.avgFillPrice,
+        status: o.status,
+        provider: o.provider,
+        error: o.error,
+        retries: o.retries ?? 0,
+        cancelable: o.status === "NEW" || o.status === "PARTIALLY_FILLED" || o.status === "PENDING",
+        positionId: o.linkedPositionId,
+      }))
+    : ORDERS.map((o) => ({
+        ...o,
+        filledQty: o.status === "filled" ? o.qty : 0,
+        avgFillPrice: undefined,
+        retries: 0,
+        cancelable: o.status === "open",
+        error: o.status === "rejected" ? "Marge insuffisante" : undefined,
+        positionId: undefined,
+        strategy: o.strategy,
+      }));
+
+  const [filter, setFilter] = useState("all");
   const [q, setQ] = useState("");
-  const source = real ? liveOrders : ORDERS;
+  const [expandedId, setExpandedId] = useState<string | null>(null);
 
   const rows = useMemo(() => {
-    return source.filter((o: any) => {
-      const status = (o.status ?? "").toUpperCase();
-      const okStatus =
-        filter === "all" ||
-        status === filter.toUpperCase() ||
-        (o.status ?? "").toLowerCase() === filter;
-      const id = (o.id ?? o.orderId ?? "").toLowerCase();
-      const strategy = (o.strategy ?? o.symbol ?? o.provider ?? "").toLowerCase();
-      const pair = (o.pair ?? o.symbol ?? "").toLowerCase();
-      const okQuery =
-        q.trim() === "" ||
-        id.includes(q.toLowerCase()) ||
-        strategy.includes(q.toLowerCase()) ||
-        pair.includes(q.toLowerCase());
-      return okStatus && okQuery;
+    return displayOrders.filter((o) => {
+      const status = o.status.toUpperCase();
+      const okStatus = filter === "all" || status === filter.toUpperCase();
+      const id = (o.id ?? "").toLowerCase();
+      const strat = (o.strategy ?? "").toLowerCase();
+      const pair = (o.pair ?? "").toLowerCase();
+      const okQ = q.trim() === "" || id.includes(q.toLowerCase()) || strat.includes(q.toLowerCase()) || pair.includes(q.toLowerCase());
+      return okStatus && okQ;
     });
-  }, [source, filter, q]);
+  }, [displayOrders, filter, q]);
+
+  const formatTime = (ts: number | string) => {
+    if (typeof ts === "string") return ts;
+    return new Date(ts).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  };
+
+  const formatDateTime = (ts: number | string) => {
+    if (typeof ts === "string") return ts;
+    return new Date(ts).toLocaleString("fr-FR", {
+      day: "2-digit", month: "2-digit", year: "2-digit",
+      hour: "2-digit", minute: "2-digit", second: "2-digit",
+    });
+  };
+
+  const isLoading = real ? enrichedLoading : liveLoading;
 
   return (
     <div className="fade-up space-y-6">
       <div>
         <p className="text-[11px] text-dim">
-          flux d&apos;ordres · passerelles OKX / Binance
+          lifecycle complet · suivi des ordres · OKX / Binance
         </p>
         <h1 className="mt-0.5 text-lg font-bold tracking-tight text-ink">
           Ordres
         </h1>
       </div>
 
+      {/* KPIs */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+        <Stat
+          label="Total"
+          value={String(real ? stats.total : displayOrders.length)}
+          hint={`${real ? stats.todayCount : 0} aujourd'hui`}
+        />
+        <Stat
+          label="En attente"
+          value={String(real ? stats.pending + stats.partial : displayOrders.filter((o) => o.status === "NEW" || o.status === "PENDING" || o.status === "PARTIALLY_FILLED").length)}
+          hint={real ? `${stats.partial} partiels` : undefined}
+        />
+        <Stat
+          label="Remplis"
+          value={String(real ? stats.filled : displayOrders.filter((o) => o.status === "FILLED" || o.status === "filled").length)}
+        />
+        <Stat
+          label="Annulés"
+          value={String(real ? stats.canceled : displayOrders.filter((o) => o.status === "CANCELED" || o.status === "canceled").length)}
+        />
+        <Stat
+          label="Rejetés"
+          value={String(real ? stats.rejected : displayOrders.filter((o) => o.status === "REJECTED" || o.status === "rejected").length)}
+          delta={real && stats.rejected > 0 ? "⚠" : undefined}
+        />
+      </div>
+
+      {/* Filters + Search */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap gap-1.5">
           {FILTERS.map((f) => (
             <button
-              key={f}
+              key={f.key}
               type="button"
-              onClick={() => setFilter(f)}
+              onClick={() => setFilter(f.key)}
               className={cn(
                 "rounded-md border px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide transition-colors",
-                filter === f
+                filter === f.key
                   ? "border-ok/40 bg-accent text-ink"
                   : "border-border bg-card text-dim hover:text-ink",
               )}
             >
-              {f}
+              {f.label}
             </button>
           ))}
         </div>
@@ -100,73 +188,196 @@ export function Orders() {
         </div>
       </div>
 
+      {/* Orders Table */}
       <TermTable
         head={
           <>
             <TermHead>ID ordre</TermHead>
             <TermHead>Heure</TermHead>
+            <TermHead>Provider</TermHead>
             <TermHead>Stratégie</TermHead>
             <TermHead>Paire</TermHead>
             <TermHead className="text-right">Côté</TermHead>
             <TermHead className="text-right">Type</TermHead>
             <TermHead className="text-right">Prix</TermHead>
             <TermHead className="text-right">Qté</TermHead>
+            <TermHead className="text-right">Rempli</TermHead>
             <TermHead className="text-right">Statut</TermHead>
+            <TermHead className="text-right">Actions</TermHead>
           </>
         }
       >
-        {rows.map((o: any, i: number) => {
-          const id = o.id ?? o.orderId ?? `live-${i}`;
-          const time =
-            o.time ??
-            (o.timestamp
-              ? new Date(o.timestamp).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })
-              : "—");
-          const strategy = o.strategy ?? `${o.provider ?? ""}-${o.symbol ?? ""}`.toUpperCase();
-          const pair = o.pair ?? o.symbol ?? "—";
-          const side = o.side ?? "—";
-          const type = o.type ?? "—";
-          const price = o.price ?? 0;
-          const qty = o.qty ?? 0;
-          const status = (o.status ?? "open").toUpperCase();
+        {rows.map((o) => {
+          const key = o.id;
+          const isExpanded = expandedId === key;
+          const statusKey = o.status.toUpperCase();
           return (
-            <TermRow key={id}>
-              <TermCell className="text-dim">{id}</TermCell>
-              <TermCell className="text-dim">{time}</TermCell>
-              <TermCell>
-                <span className="font-semibold text-ink">{strategy}</span>
-              </TermCell>
-              <TermCell className="text-ink">{pair}</TermCell>
-              <TermCell className="text-right">
-                <span
-                  className={cn(
-                    "font-semibold",
-                    side === "BUY" || side === "LONG" ? "text-ok" : "text-warn",
+            <>
+              <TermRow key={key}>
+                <TermCell className="font-mono text-dim text-[11px]">{o.id}</TermCell>
+                <TermCell className="text-dim text-[11px]">
+                  <Clock className="mr-1 inline size-3" />
+                  {formatTime(o.time)}
+                </TermCell>
+                <TermCell className="uppercase text-dim text-[11px]">{o.provider}</TermCell>
+                <TermCell className="text-[11px]">
+                  <span className="font-semibold text-ink">{o.strategy}</span>
+                </TermCell>
+                <TermCell className="text-ink text-[11px]">{o.pair}</TermCell>
+                <TermCell className="text-right text-[11px]">
+                  <span
+                    className={cn(
+                      "font-semibold",
+                      o.side === "BUY" || o.side === "LONG" ? "text-ok" : "text-warn",
+                    )}
+                  >
+                    {o.side}
+                  </span>
+                </TermCell>
+                <TermCell className="text-right text-dim text-[11px]">{o.type}</TermCell>
+                <TermCell className="text-right text-[11px]">{fmtPrice(o.price)}</TermCell>
+                <TermCell className="text-right text-[11px]">{fmtNum(o.qty)}</TermCell>
+                <TermCell className="text-right text-[11px]">
+                  {o.filledQty > 0 ? (
+                    <span className="text-ok">
+                      {o.filledQty === o.qty ? "100%" : `${((o.filledQty / o.qty) * 100).toFixed(0)}%`}
+                    </span>
+                  ) : (
+                    <span className="text-dim">—</span>
                   )}
-                >
-                  {side}
-                </span>
-              </TermCell>
-              <TermCell className="text-right text-dim">{type}</TermCell>
-              <TermCell className="text-right">{fmtPrice(price)}</TermCell>
-              <TermCell className="text-right">{fmtNum(qty)}</TermCell>
-              <TermCell className="text-right">
-                <Pill tone={STATUS_TONE[status] ?? "muted"}>{status}</Pill>
-              </TermCell>
-            </TermRow>
+                </TermCell>
+                <TermCell className="text-right text-[11px]">
+                  <Pill tone={STATUS_TONE[statusKey] ?? "muted"} className="text-[9px]">
+                    {STATUS_LABEL[statusKey] ?? statusKey}
+                  </Pill>
+                </TermCell>
+                <TermCell className="text-right text-[11px]">
+                  <div className="flex items-center justify-end gap-1">
+                    {o.cancelable && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-6 px-1.5 text-[10px] text-danger hover:bg-danger/10"
+                      >
+                        <XCircle className="mr-0.5 size-3" />
+                        annuler
+                      </Button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setExpandedId(isExpanded ? null : key)}
+                      className="rounded p-1 hover:bg-muted"
+                    >
+                      {isExpanded ? (
+                        <ChevronDown className="size-3.5 text-dim" />
+                      ) : (
+                        <ChevronRight className="size-3.5 text-dim" />
+                      )}
+                    </button>
+                  </div>
+                </TermCell>
+              </TermRow>
+
+              {/* Expanded Detail */}
+              {isExpanded && (
+                <TermRow key={`${key}-detail`} className="bg-muted/30 hover:bg-muted/30">
+                  <TermCell colSpan={12}>
+                    <div className="grid grid-cols-2 gap-4 py-2 lg:grid-cols-4">
+                      <div>
+                        <span className="text-[10px] uppercase tracking-wider text-dim">Créé le</span>
+                        <p className="text-[11px] text-ink">{formatDateTime(o.time)}</p>
+                      </div>
+                      <div>
+                        <span className="text-[10px] uppercase tracking-wider text-dim">Prix moyen remplissage</span>
+                        <p className="text-[11px] text-ink">
+                          {o.avgFillPrice ? fmtPrice(o.avgFillPrice) : "—"}
+                        </p>
+                      </div>
+                      <div>
+                        <span className="text-[10px] uppercase tracking-wider text-dim">Retries</span>
+                        <p className="text-[11px] text-ink">{o.retries}</p>
+                      </div>
+                      <div>
+                        <span className="text-[10px] uppercase tracking-wider text-dim">Position liée</span>
+                        <p className="text-[11px] text-ink">{o.positionId ?? "—"}</p>
+                      </div>
+                      {o.error && (
+                        <div className="col-span-2 lg:col-span-4">
+                          <span className="text-[10px] uppercase tracking-wider text-danger">Erreur</span>
+                          <p className="flex items-center gap-1.5 text-[11px] text-danger">
+                            <ShieldAlert className="size-3" />
+                            {o.error}
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  </TermCell>
+                </TermRow>
+              )}
+            </>
           );
         })}
         {rows.length === 0 && (
           <TermRow className="hover:bg-transparent">
-            <TermCell
-              colSpan={9}
-              className="py-8 text-center text-dim"
-            >
+            <TermCell colSpan={12} className="py-8 text-center text-dim">
               {isLoading
                 ? "Chargement des ordres..."
                 : real
-                  ? "Aucun ordre ouvert sur vos comptes."
-                  : "Aucun ordre ne correspond au filtre."}
+                  ? "Aucun ordre ne correspond au filtre."
+                  : "Aucun ordre — connectez un provider pour voir les données live."}
+            </TermCell>
+          </TermRow>
+        )}
+      </TermTable>
+
+      {/* Rejected Orders Alert */}
+      {real && stats.rejected > 0 && (
+        <div className="flex items-center gap-3 rounded-lg border border-danger/40 bg-danger/10 px-4 py-3">
+          <AlertTriangle className="size-5 shrink-0 text-danger" />
+          <div>
+            <p className="text-[12.5px] font-semibold text-danger">
+              {stats.rejected} ordre{stats.rejected > 1 ? "s" : ""} rejeté{stats.rejected > 1 ? "s" : ""}
+            </p>
+            <p className="text-[11.5px] text-ink">
+              Vérifiez les erreurs d&apos;exécution dans le détail de chaque ordre rejeté.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Execution Journal (order-level logs) */}
+      <SectionHeading marker="##" title="Journal d'exécution" />
+      <TermTable
+        head={
+          <>
+            <TermHead>Heure</TermHead>
+            <TermHead>Niveau</TermHead>
+            <TermHead>Source</TermHead>
+            <TermHead>Message</TermHead>
+          </>
+        }
+      >
+        {logs.map((l, i) => (
+          <TermRow key={l._id ?? i}>
+            <TermCell className="text-dim text-[11px]">
+              {new Date(l.timestamp).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
+            </TermCell>
+            <TermCell>
+              <Pill
+                tone={l.level === "ORDER" ? "ok" : l.level === "ERROR" ? "danger" : l.level === "RISK" ? "warn" : "muted"}
+                className="text-[9px]"
+              >
+                {l.level}
+              </Pill>
+            </TermCell>
+            <TermCell className="font-mono text-dim text-[11px]">{l.source}</TermCell>
+            <TermCell className="text-[11px] text-ink">{l.message}</TermCell>
+          </TermRow>
+        ))}
+        {logs.length === 0 && (
+          <TermRow className="hover:bg-transparent">
+            <TermCell colSpan={4} className="py-6 text-center text-dim">
+              Aucun événement d&apos;exécution.
             </TermCell>
           </TermRow>
         )}

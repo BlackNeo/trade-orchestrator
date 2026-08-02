@@ -189,6 +189,23 @@ export function validateOrder(
   };
 }
 
+/* ============================================================
+   Simulation Mode Helper
+   ============================================================ */
+
+/** Check if a rule should be enforced (skipped in simulation). */
+export function isRuleEnforced(
+  ruleId: string,
+  simulationMode: boolean,
+  simulationOverrides?: Record<string, boolean>,
+): boolean {
+  if (!simulationMode) return true;
+  if (simulationOverrides && ruleId in simulationOverrides) {
+    return simulationOverrides[ruleId];
+  }
+  return false;
+}
+
 export function evaluateKillSwitch(
   portfolio: PortfolioState,
   config: RiskConfig = DEFAULT_RISK_CONFIG,
@@ -248,4 +265,296 @@ export function calculateTrailingStop(
     return Math.max(newStop, currentStop);
   }
   return Math.min(newStop, currentStop);
+}
+
+/* ============================================================
+   Position Sizing
+   ============================================================ */
+
+export type SizingMethod = "fixed-pct" | "kelly" | "atr-risk" | "fixed-usd";
+
+export interface SizingConfig {
+  method: SizingMethod;
+  riskPerTradePct: number;   // max % du capital risqué par trade
+  fixedPct?: number;         // pour fixed-pct: % du capital alloué
+  fixedUsd?: number;         // pour fixed-usd: montant fixe
+  kellyFraction?: number;    // pour kelly: fraction de Kelly (0.5 = demi-Kelly)
+  atrMultiplier?: number;    // pour atr-risk: slippage en ATR
+}
+
+export function calculatePositionSize(
+  equity: number,
+  entryPrice: number,
+  stopLossPrice: number,
+  leverage: number,
+  config: SizingConfig,
+  historical?: { winRate: number; avgWin: number; avgLoss: number },
+): { size: number; riskAmount: number; notional: number } {
+  const riskAmount = (equity * config.riskPerTradePct) / 100;
+  const slippage = Math.abs(entryPrice - stopLossPrice);
+  if (slippage === 0) return { size: 0, riskAmount: 0, notional: 0 };
+
+  let notional = 0;
+
+  switch (config.method) {
+    case "fixed-pct": {
+      const pct = config.fixedPct ?? config.riskPerTradePct;
+      notional = (equity * pct) / 100;
+      break;
+    }
+    case "fixed-usd": {
+      notional = config.fixedUsd ?? riskAmount;
+      break;
+    }
+    case "kelly": {
+      if (!historical || historical.avgLoss === 0) {
+        notional = riskAmount;
+        break;
+      }
+      const w = historical.winRate / 100;
+      const r = historical.avgWin / historical.avgLoss;
+      const kellyPct = w - (1 - w) / r;
+      const fraction = config.kellyFraction ?? 0.5;
+      notional = equity * Math.max(0, kellyPct * fraction);
+      break;
+    }
+    case "atr-risk": {
+      // Risk per trade / (ATR-based stop distance / entry)
+      notional = riskAmount / (slippage / entryPrice);
+      break;
+    }
+  }
+
+  // Cap at risk amount
+  const riskBasedNotional = (riskAmount / slippage) * entryPrice;
+  notional = Math.min(notional, riskBasedNotional);
+
+  const size = (notional * leverage) / entryPrice;
+  return {
+    size: Math.round(size * 10000) / 10000,
+    riskAmount: Math.round(riskAmount * 100) / 100,
+    notional: Math.round(notional * 100) / 100,
+  };
+}
+
+/* ============================================================
+   Per-strategy & Per-asset Risk Limits
+   ============================================================ */
+
+export interface StrategyLimits {
+  maxMarginPct: number;       // max % du capital dans cette stratégie
+  maxLeverage: number;
+  maxDailyTrades: number;
+  maxPositionSizePct: number;
+}
+
+export interface AssetLimits {
+  maxExposurePct: number;     // max % de l'exposition totale sur un actif
+  maxPositions: number;       // max positions simultanées sur cet actif
+}
+
+export interface ExtendedRiskConfig extends RiskConfig {
+  strategyLimits: StrategyLimits;
+  assetLimits: AssetLimits;
+  simulationMode: boolean;    // log violations mais ne bloque pas
+  autoPauseOnViolation: boolean;
+  maxConsecutiveLosses: number;
+  maxDailyOrders: number;
+}
+
+export const DEFAULT_EXTENDED_RISK_CONFIG: ExtendedRiskConfig = {
+  ...DEFAULT_RISK_CONFIG,
+  strategyLimits: {
+    maxMarginPct: 30,
+    maxLeverage: 5,
+    maxDailyTrades: 50,
+    maxPositionSizePct: 5,
+  },
+  assetLimits: {
+    maxExposurePct: 40,
+    maxPositions: 3,
+  },
+  simulationMode: false,
+  autoPauseOnViolation: true,
+  maxConsecutiveLosses: 5,
+  maxDailyOrders: 100,
+};
+
+export interface ViolationLog {
+  ruleId: string;
+  ruleName: string;
+  severity: "critical" | "warning" | "info";
+  message: string;
+  blocked: boolean;
+}
+
+/** Validate per-strategy limits. */
+export function validateStrategyLimits(
+  strategyMargin: number,
+  strategyTradesToday: number,
+  strategyLeverage: number,
+  equity: number,
+  config: StrategyLimits,
+): { allowed: boolean; violations: ViolationLog[] } {
+  const violations: ViolationLog[] = [];
+  const marginPct = equity > 0 ? (strategyMargin / equity) * 100 : 0;
+
+  if (marginPct > config.maxMarginPct) {
+    violations.push({
+      ruleId: "strat-margin",
+      ruleName: `Limite marge stratégie (${marginPct.toFixed(1)}% > ${config.maxMarginPct}%)`,
+      severity: "warning",
+      message: `La stratégie utilise ${marginPct.toFixed(1)}% du capital, au-delà de ${config.maxMarginPct}%.`,
+      blocked: true,
+    });
+  }
+
+  if (strategyLeverage > config.maxLeverage) {
+    violations.push({
+      ruleId: "strat-leverage",
+      ruleName: `Levier stratégie (${strategyLeverage}x > ${config.maxLeverage}x)`,
+      severity: "critical",
+      message: `Levier ${strategyLeverage}x dépasse la limite ${config.maxLeverage}x.`,
+      blocked: true,
+    });
+  }
+
+  if (strategyTradesToday > config.maxDailyTrades) {
+    violations.push({
+      ruleId: "strat-daily-trades",
+      ruleName: `Limite trades/jour stratégie (${strategyTradesToday} > ${config.maxDailyTrades})`,
+      severity: "warning",
+      message: `${strategyTradesToday} trades aujourd'hui, au-delà de ${config.maxDailyTrades}.`,
+      blocked: true,
+    });
+  }
+
+  return { allowed: violations.every((v) => !v.blocked), violations };
+}
+
+/** Validate per-asset limits. */
+export function validateAssetLimits(
+  assetNotional: number,
+  assetPositionCount: number,
+  totalNotional: number,
+  config: AssetLimits,
+): { allowed: boolean; violations: ViolationLog[] } {
+  const violations: ViolationLog[] = [];
+  const exposurePct = totalNotional > 0 ? (assetNotional / totalNotional) * 100 : 0;
+
+  if (exposurePct > config.maxExposurePct) {
+    violations.push({
+      ruleId: "asset-exposure",
+      ruleName: `Concentration actif (${exposurePct.toFixed(1)}% > ${config.maxExposurePct}%)`,
+      severity: "warning",
+      message: `Exposition sur cet actif = ${exposurePct.toFixed(1)}%, au-delà de ${config.maxExposurePct}%.`,
+      blocked: true,
+    });
+  }
+
+  if (assetPositionCount >= config.maxPositions) {
+    violations.push({
+      ruleId: "asset-positions",
+      ruleName: `Max positions actif (${assetPositionCount} >= ${config.maxPositions})`,
+      severity: "warning",
+      message: `${assetPositionCount} positions sur cet actif, maximum ${config.maxPositions}.`,
+      blocked: true,
+    });
+  }
+
+  return { allowed: violations.every((v) => !v.blocked), violations };
+}
+
+/** Evaluate auto-pause conditions for a strategy. */
+export function evaluateAutoPause(params: {
+  consecutiveLosses: number;
+  dailyTrades: number;
+  strategyDrawdownPct: number;
+  config: ExtendedRiskConfig;
+}): { shouldPause: boolean; reason?: string } {
+  if (params.consecutiveLosses >= params.config.maxConsecutiveLosses) {
+    return { shouldPause: true, reason: `${params.consecutiveLosses} pertes consécutives (max ${params.config.maxConsecutiveLosses})` };
+  }
+  if (params.dailyTrades >= params.config.maxDailyOrders) {
+    return { shouldPause: true, reason: `${params.dailyTrades} ordres aujourd'hui (max ${params.config.maxDailyOrders})` };
+  }
+  if (params.strategyDrawdownPct <= -20) {
+    return { shouldPause: true, reason: `Drawdown stratégie ${params.strategyDrawdownPct.toFixed(1)}% (seuil -20%)` };
+  }
+  return { shouldPause: false };
+}
+
+/** Full risk gate combining all checks. Returns blocked + all violations. */
+export function evaluateFullRiskGate(
+  order: {
+    symbol: string;
+    side: "BUY" | "SELL";
+    size: number;
+    price: number;
+    leverage: number;
+    atrPct?: number;
+    strategyId?: string;
+  },
+  portfolio: PortfolioState,
+  strategyContext?: {
+    margin: number;
+    tradesToday: number;
+    consecutiveLosses: number;
+    drawdownPct: number;
+  },
+  assetContext?: {
+    assetNotional: number;
+    assetPositionCount: number;
+  },
+  config: ExtendedRiskConfig = DEFAULT_EXTENDED_RISK_CONFIG,
+): { allowed: boolean; allViolations: ViolationLog[]; checks: RiskCheck[] } {
+  // 1. Core order validation
+  const core = validateOrder(order, portfolio, config);
+  const allViolations: ViolationLog[] = [];
+
+  if (!core.allowed && core.reason) {
+    allViolations.push({
+      ruleId: "core-order",
+      ruleName: core.reason,
+      severity: "critical",
+      message: `Ordre bloqué par le risk engine : ${core.reason}`,
+      blocked: true,
+    });
+  }
+
+  // 2. Per-strategy limits
+  if (strategyContext && order.strategyId) {
+    const stratCheck = validateStrategyLimits(
+      strategyContext.margin,
+      strategyContext.tradesToday,
+      order.leverage,
+      portfolio.totalEquity,
+      config.strategyLimits,
+    );
+    allViolations.push(...stratCheck.violations);
+  }
+
+  // 3. Per-asset limits
+  if (assetContext) {
+    const totalNotional = portfolio.positions.reduce((a, p) => a + p.notional, 0) + order.size * order.price;
+    const assetCheck = validateAssetLimits(
+      assetContext.assetNotional + order.size * order.price,
+      assetContext.assetPositionCount + 1,
+      totalNotional,
+      config.assetLimits,
+    );
+    allViolations.push(...assetCheck.violations);
+  }
+
+  // 4. Simulation mode: log but don't block
+  if (config.simulationMode) {
+    return {
+      allowed: true,
+      allViolations: allViolations.map((v) => ({ ...v, blocked: false })),
+      checks: core.checks,
+    };
+  }
+
+  const blocked = allViolations.some((v) => v.blocked) || !core.allowed;
+  return { allowed: !blocked, allViolations, checks: core.checks };
 }

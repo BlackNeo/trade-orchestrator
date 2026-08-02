@@ -199,10 +199,10 @@ export const upsertOrders = mutation({
         orderId: o.orderId,
         symbol: o.symbol,
         side: o.side,
-        type: o.type,
+        type: o.type as any,
         price: o.price,
         qty: o.qty,
-        status: o.status,
+        status: o.status as any,
         timestamp: o.timestamp,
       });
     }
@@ -367,14 +367,106 @@ export const insertOrder = mutation({
     orderId: v.string(),
     symbol: v.string(),
     side: v.union(v.literal("BUY"), v.literal("SELL")),
-    type: v.string(),
+    type: v.union(v.literal("MARKET"), v.literal("LIMIT"), v.literal("STOP"), v.literal("STOP_LIMIT"), v.literal("TRAILING_STOP")),
     price: v.number(),
     qty: v.number(),
-    status: v.string(),
-    strategyId: v.optional(v.string()),
+    status: v.union(
+      v.literal("NEW"), v.literal("PARTIALLY_FILLED"), v.literal("FILLED"),
+      v.literal("CANCELED"), v.literal("REJECTED"), v.literal("EXPIRED"),
+      v.literal("PENDING"),
+    ),
+    linkedStrategyId: v.optional(v.string()),
+    linkedPositionId: v.optional(v.string()),
+    filledQty: v.optional(v.number()),
+    avgFillPrice: v.optional(v.number()),
+    error: v.optional(v.string()),
+    errorClass: v.optional(v.string()),
+    retries: v.optional(v.number()),
+    cancelable: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
     await ctx.db.insert("accountOrders", { ...args, timestamp: Date.now() });
+  },
+});
+
+export const updateOrderStatus = mutation({
+  args: {
+    orderId: v.id("accountOrders"),
+    status: v.union(
+      v.literal("NEW"), v.literal("PARTIALLY_FILLED"), v.literal("FILLED"),
+      v.literal("CANCELED"), v.literal("REJECTED"), v.literal("EXPIRED"),
+      v.literal("PENDING"),
+    ),
+    filledQty: v.optional(v.number()),
+    avgFillPrice: v.optional(v.number()),
+    error: v.optional(v.string()),
+    errorClass: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    await ctx.db.patch(args.orderId, {
+      status: args.status,
+      filledQty: args.filledQty,
+      avgFillPrice: args.avgFillPrice,
+      error: args.error,
+      errorClass: args.errorClass,
+    });
+  },
+});
+
+export const cancelOrder = mutation({
+  args: { orderId: v.id("accountOrders") },
+  handler: async (ctx, args) => {
+    const order = await ctx.db.get(args.orderId);
+    if (!order) throw new Error("Ordre introuvable");
+    const cancelable = order.status === "NEW" || order.status === "PARTIALLY_FILLED" || order.status === "PENDING";
+    if (!cancelable) throw new Error(`Impossible d'annuler un ordre en statut ${order.status}`);
+    await ctx.db.patch(args.orderId, { status: "CANCELED", cancelable: false });
+    await ctx.db.insert("executionLogs", {
+      userId: order.userId,
+      level: "ORDER",
+      source: `${order.provider}-gw`,
+      message: `Ordre ${order.orderId} annulé — ${order.symbol} ${order.side} ${order.qty}`,
+      timestamp: Date.now(),
+    });
+    return { ok: true };
+  },
+});
+
+export const createManualOrder = mutation({
+  args: {
+    userId: v.id("users"),
+    provider: v.union(v.literal("binance"), v.literal("okx")),
+    symbol: v.string(),
+    side: v.union(v.literal("BUY"), v.literal("SELL")),
+    type: v.union(v.literal("MARKET"), v.literal("LIMIT"), v.literal("STOP")),
+    price: v.number(),
+    qty: v.number(),
+    linkedStrategyId: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const id = `manual-${Date.now().toString(36)}`;
+    await ctx.db.insert("accountOrders", {
+      userId: args.userId,
+      provider: args.provider,
+      orderId: id,
+      symbol: args.symbol,
+      side: args.side,
+      type: args.type,
+      price: args.price,
+      qty: args.qty,
+      status: args.type === "MARKET" ? "FILLED" : "PENDING",
+      linkedStrategyId: args.linkedStrategyId,
+      cancelable: args.type !== "MARKET",
+      timestamp: Date.now(),
+    });
+    await ctx.db.insert("executionLogs", {
+      userId: args.userId,
+      level: "ORDER",
+      source: `${args.provider}-gw`,
+      message: `Ordre manuel ${args.type} ${args.side} ${args.symbol} — qty ${args.qty} @ ${args.price}`,
+      timestamp: Date.now(),
+    });
+    return id;
   },
 });
 
@@ -790,6 +882,171 @@ export const insertBacktestResult = mutation({
   },
   handler: async (ctx, args) => {
     return await ctx.db.insert("backtestResults", { ...args, createdAt: Date.now() });
+  },
+});
+
+// ---- Risk Violations ----
+
+export const insertRiskViolation = mutation({
+  args: {
+    userId: v.id("users"),
+    ruleId: v.optional(v.string()),
+    ruleName: v.string(),
+    severity: v.union(v.literal("critical"), v.literal("warning"), v.literal("info")),
+    message: v.string(),
+    blocked: v.boolean(),
+    simulationMode: v.boolean(),
+    metadata: v.optional(v.any()),
+  },
+  handler: async (ctx, args) => {
+    await ctx.db.insert("riskViolations", { ...args, timestamp: Date.now() });
+  },
+});
+
+export const getUserRiskViolations = query({
+  args: { userId: v.id("users"), limit: v.optional(v.number()) },
+  handler: async (ctx, args) => {
+    const limit = args.limit ?? 50;
+    return await ctx.db
+      .query("riskViolations")
+      .withIndex("by_user_time", (q) => q.eq("userId", args.userId))
+      .order("desc")
+      .take(limit);
+  },
+});
+
+// ---- Portfolio / Allocation ----
+
+export const getUserAllocation = query({
+  args: { userId: v.id("users") },
+  handler: async (ctx, args) => {
+    const strategies = await ctx.db
+      .query("strategies")
+      .withIndex("by_user", (q) => q.eq("userId", args.userId))
+      .collect();
+    const balances = await ctx.db
+      .query("accountBalances")
+      .withIndex("by_user", (q) => q.eq("userId", args.userId))
+      .collect();
+    const positions = await ctx.db
+      .query("accountPositions")
+      .withIndex("by_user", (q) => q.eq("userId", args.userId))
+      .collect();
+
+    const totalStableBalance = balances
+      .filter((b) => /USDT|USD|USDC|BUSD/.test(b.asset))
+      .reduce((a, b) => a + b.total, 0);
+    const totalPositionPnl = positions.reduce((a, p) => a + p.unrealizedPnl, 0);
+    const totalMargin = positions.reduce((a, p) => a + p.margin, 0);
+    const totalNotional = positions.reduce((a, p) => a + p.margin * p.leverage, 0);
+    const equity = totalStableBalance + totalPositionPnl;
+
+    // Allocation par stratégie
+    const stratAlloc = strategies.map((s) => {
+      const rootAsset = s.pair.split("/")[0].toUpperCase();
+      const stratPositions = positions.filter((p) => p.symbol.toUpperCase().includes(rootAsset));
+      const stratMargin = stratPositions.reduce((a, p) => a + p.margin, 0);
+      const stratPnl = stratPositions.reduce((a, p) => a + p.unrealizedPnl, 0);
+      return {
+        strategyId: s._id,
+        name: s.name,
+        type: s.type,
+        provider: s.provider,
+        pair: s.pair,
+        capital: s.capital,
+        margin: stratMargin,
+        pnl: stratPnl,
+        leverage: s.leverage,
+        status: s.status,
+        allocationPct: equity > 0 ? (stratMargin / equity) * 100 : 0,
+        unrealizedPnlPct: s.capital > 0 ? (stratPnl / s.capital) * 100 : 0,
+      };
+    });
+
+    // Allocation par asset
+    const assetMap: Record<string, { notional: number; pnl: number; margin: number; count: number; longMargin: number; shortMargin: number }> = {};
+    for (const p of positions) {
+      const asset = p.symbol.split("/")[0];
+      if (!assetMap[asset]) assetMap[asset] = { notional: 0, pnl: 0, margin: 0, count: 0, longMargin: 0, shortMargin: 0 };
+      assetMap[asset].notional += p.margin * p.leverage;
+      assetMap[asset].pnl += p.unrealizedPnl;
+      assetMap[asset].margin += p.margin;
+      assetMap[asset].count += 1;
+      if (p.side === "LONG") assetMap[asset].longMargin += p.margin;
+      else assetMap[asset].shortMargin += p.margin;
+    }
+    const assetAlloc = Object.entries(assetMap).map(([asset, data]) => ({
+      asset,
+      notional: data.notional,
+      pnl: data.pnl,
+      margin: data.margin,
+      count: data.count,
+      allocationPct: totalNotional > 0 ? (data.notional / totalNotional) * 100 : 0,
+      isLong: data.longMargin > data.shortMargin,
+    }));
+
+    // Allocation par provider
+    const provMap: Record<string, { margin: number; notional: number; pnl: number; count: number }> = {};
+    for (const p of positions) {
+      if (!provMap[p.provider]) provMap[p.provider] = { margin: 0, notional: 0, pnl: 0, count: 0 };
+      provMap[p.provider].margin += p.margin;
+      provMap[p.provider].notional += p.margin * p.leverage;
+      provMap[p.provider].pnl += p.unrealizedPnl;
+      provMap[p.provider].count += 1;
+    }
+    const providerAlloc = Object.entries(provMap).map(([provider, data]) => ({
+      provider,
+      margin: data.margin,
+      notional: data.notional,
+      pnl: data.pnl,
+      positionCount: data.count,
+      allocationPct: totalNotional > 0 ? (data.notional / totalNotional) * 100 : 0,
+    }));
+
+    // Concentration
+    const maxStratPct = stratAlloc.length > 0 ? Math.max(...stratAlloc.map((s) => s.allocationPct)) : 0;
+    const maxAssetPct = assetAlloc.length > 0 ? Math.max(...assetAlloc.map((a) => a.allocationPct)) : 0;
+    const maxProvPct = providerAlloc.length > 0 ? Math.max(...providerAlloc.map((p) => p.allocationPct)) : 0;
+    const hhi = stratAlloc.reduce((a, s) => a + Math.pow(s.allocationPct / 100, 2), 0);
+
+    // Exposition nette / brute
+    const longExposure = positions
+      .filter((p) => p.side === "LONG")
+      .reduce((a, p) => a + p.margin * p.leverage, 0);
+    const shortExposure = positions
+      .filter((p) => p.side === "SHORT")
+      .reduce((a, p) => a + p.margin * p.leverage, 0);
+
+    let warningLevel = "safe";
+    if (hhi > 0.4 || maxStratPct > 60 || maxAssetPct > 70) warningLevel = "danger";
+    else if (hhi > 0.25 || maxStratPct > 40 || maxAssetPct > 50) warningLevel = "concentrated";
+    else if (hhi > 0.15 || maxStratPct > 30 || maxAssetPct > 40) warningLevel = "caution";
+
+    return {
+      equity,
+      totalMargin,
+      totalNotional,
+      availableCapital: Math.max(0, totalStableBalance - totalMargin),
+      reservedCapital: totalMargin,
+      netExposure: longExposure - shortExposure,
+      grossExposure: longExposure + shortExposure,
+      longExposure,
+      shortExposure,
+      strategies: stratAlloc,
+      assets: assetAlloc,
+      providers: providerAlloc,
+      concentration: {
+        maxStrategyPct: maxStratPct,
+        maxAssetPct: maxAssetPct,
+        maxProviderPct: maxProvPct,
+        hhi,
+        isConcentrated: hhi > 0.25 || maxStratPct > 40 || maxAssetPct > 50,
+        warningLevel,
+      },
+      balanceCount: balances.length,
+      positionCount: positions.length,
+      strategyCount: strategies.length,
+    };
   },
 });
 

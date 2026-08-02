@@ -134,15 +134,26 @@ const schema = defineSchema(
       orderId: v.string(),
       symbol: v.string(),
       side: v.union(v.literal("BUY"), v.literal("SELL")),
-      type: v.string(),
+      type: v.union(v.literal("MARKET"), v.literal("LIMIT"), v.literal("STOP"), v.literal("STOP_LIMIT"), v.literal("TRAILING_STOP")),
       price: v.number(),
       qty: v.number(),
-      status: v.string(),
+      status: v.union(
+        v.literal("NEW"), v.literal("PARTIALLY_FILLED"), v.literal("FILLED"),
+        v.literal("CANCELED"), v.literal("REJECTED"), v.literal("EXPIRED"),
+        v.literal("PENDING"),
+      ),
       timestamp: v.number(),
-      strategyId: v.optional(v.string()),
+      filledQty: v.optional(v.number()),
+      avgFillPrice: v.optional(v.number()),
+      linkedStrategyId: v.optional(v.string()),
+      linkedPositionId: v.optional(v.string()),
+      error: v.optional(v.string()),
+      errorClass: v.optional(v.string()),
+      retries: v.optional(v.number()),
+      cancelable: v.optional(v.boolean()),
     }).index("by_user", ["userId"])
       .index("by_user_provider", ["userId", "provider"])
-      .index("by_strategy", ["strategyId"]),
+      .index("by_strategy", ["linkedStrategyId"]),
 
     // --- Business Tables ---
 
@@ -257,6 +268,19 @@ const schema = defineSchema(
       ),
       createdAt: v.number(),
     }).index("by_user", ["userId"]),
+
+    riskViolations: defineTable({
+      userId: v.id("users"),
+      ruleId: v.optional(v.string()),
+      ruleName: v.string(),
+      severity: v.union(v.literal("critical"), v.literal("warning"), v.literal("info")),
+      message: v.string(),
+      blocked: v.boolean(),
+      simulationMode: v.boolean(),
+      metadata: v.optional(v.any()),
+      timestamp: v.number(),
+    }).index("by_user", ["userId"])
+      .index("by_user_time", ["userId", "timestamp"]),
 
     backtestResults: defineTable({
       userId: v.id("users"),
