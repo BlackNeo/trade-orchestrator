@@ -1,0 +1,246 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@custom-variant dark (&:is(.dark *));
+
+/* ============================================================
+   STRATOS — LIGHT TERMINAL THEME
+   Off-white "paper" surfaces, ink text, restrained green/amber
+   status accents. Monospace throughout. No dark palette.
+   ============================================================ */
+
+@theme inline {
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  /* Terminal status accents */
+  --color-ok: var(--term-green);
+  --color-warn: var(--term-amber);
+  --color-danger: var(--term-red);
+  --color-ink: var(--term-ink);
+  --color-paper: var(--term-paper);
+  --color-dim: var(--term-dim);
+  --color-terminal: var(--term-green);
+
+  /* Monospace-first typography */
+  --font-sans: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas,
+    "Liberation Mono", monospace;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas,
+    "Liberation Mono", monospace;
+}
+
+/* Light terminal palette (default) */
+:root {
+  --radius: 0.375rem;
+
+  --term-green: oklch(0.52 0.115 152);
+  --term-green-soft: oklch(0.94 0.03 150);
+  --term-amber: oklch(0.57 0.12 72);
+  --term-amber-soft: oklch(0.94 0.035 80);
+  --term-red: oklch(0.55 0.185 27);
+  --term-red-soft: oklch(0.945 0.03 27);
+  --term-ink: oklch(0.235 0.008 80);
+  --term-ink-soft: oklch(0.44 0.01 80);
+  --term-paper: oklch(0.976 0.005 85);
+  --term-paper-strong: oklch(0.992 0.003 85);
+  --term-dim: oklch(0.52 0.01 80);
+
+  --background: var(--term-paper);
+  --foreground: var(--term-ink);
+  --card: var(--term-paper-strong);
+  --card-foreground: var(--term-ink);
+  --popover: var(--term-paper-strong);
+  --popover-foreground: var(--term-ink);
+  --primary: var(--term-ink);
+  --primary-foreground: oklch(0.976 0.005 85);
+  --secondary: oklch(0.952 0.006 85);
+  --secondary-foreground: var(--term-ink);
+  --muted: oklch(0.952 0.006 85);
+  --muted-foreground: var(--term-dim);
+  --accent: var(--term-green-soft);
+  --accent-foreground: oklch(0.35 0.09 152);
+  --destructive: var(--term-red);
+  --border: oklch(0.885 0.007 85);
+  --input: oklch(0.885 0.007 85);
+  --ring: var(--term-green);
+  --chart-1: var(--term-green);
+  --chart-2: var(--term-amber);
+  --chart-3: var(--term-ink);
+  --chart-4: oklch(0.66 0.09 152);
+  --chart-5: var(--term-red);
+  --sidebar: oklch(0.962 0.005 85);
+  --sidebar-foreground: var(--term-ink);
+  --sidebar-primary: var(--term-ink);
+  --sidebar-primary-foreground: oklch(0.976 0.005 85);
+  --sidebar-accent: var(--term-green-soft);
+  --sidebar-accent-foreground: oklch(0.35 0.09 152);
+  --sidebar-border: oklch(0.885 0.007 85);
+  --sidebar-ring: var(--term-green);
+}
+
+/* Keep the dark block for token completeness, but the product
+   ships light-terminal only (per design direction). */
+.dark {
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.205 0 0);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.922 0 0);
+  --primary-foreground: oklch(0.205 0 0);
+  --secondary: oklch(0.269 0 0);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.269 0 0);
+  --muted-foreground: oklch(0.708 0 0);
+  --accent: oklch(0.269 0 0);
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.704 0.191 22.216);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.556 0 0);
+  --chart-1: oklch(0.488 0.243 264.376);
+  --chart-2: oklch(0.696 0.17 162.48);
+  --chart-3: oklch(0.769 0.188 70.08);
+  --chart-4: oklch(0.627 0.265 303.9);
+  --chart-5: oklch(0.645 0.246 16.439);
+  --sidebar: oklch(0.205 0 0);
+  --sidebar-foreground: oklch(0.985 0 0);
+  --sidebar-primary: oklch(0.488 0.243 264.376);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.269 0 0);
+  --sidebar-accent-foreground: oklch(0.985 0 0);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: oklch(0.556 0 0);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    scroll-behavior: smooth;
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo,
+      Consolas, "Liberation Mono", monospace;
+    font-feature-settings: "calt" 1, "liga" 1, "tnum" 1;
+    -webkit-font-smoothing: antialiased;
+  }
+  button:not([disabled]),
+  [role="button"]:not([disabled]) {
+    cursor: pointer;
+  }
+  ::selection {
+    background: oklch(0.85 0.07 152 / 0.6);
+  }
+}
+
+/* ---- Terminal utilities ----------------------------------- */
+
+/* Hairline grid backdrop (hero, panels) */
+.bg-terminal-grid {
+  background-image: linear-gradient(
+      to right,
+      oklch(0.235 0.008 80 / 0.05) 1px,
+      transparent 1px
+    ),
+    linear-gradient(
+      to bottom,
+      oklch(0.235 0.008 80 / 0.05) 1px,
+      transparent 1px
+    );
+  background-size: 34px 34px;
+}
+
+/* Blinking block cursor */
+@keyframes term-blink {
+  0%,
+  49% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0;
+  }
+}
+.term-cursor {
+  display: inline-block;
+  width: 0.55em;
+  height: 1.05em;
+  margin-left: 2px;
+  vertical-align: text-bottom;
+  background: var(--term-green);
+  animation: term-blink 1.15s step-end infinite;
+}
+
+/* Corner tick (data-junction decor) */
+.term-tick::before {
+  content: "┌";
+  color: oklch(0.52 0.115 152 / 0.85);
+}
+
+/* Thin scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: oklch(0.84 0.008 85) transparent;
+}
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+*::-webkit-scrollbar-thumb {
+  background: oklch(0.84 0.008 85);
+  border-radius: 8px;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* Subtle reveal for sections */
+@keyframes fade-slide-up {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.fade-up {
+  animation: fade-slide-up 0.5s ease-out both;
+}

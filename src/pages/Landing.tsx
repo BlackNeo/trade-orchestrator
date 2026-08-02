@@ -1,0 +1,618 @@
+import { Button } from "@/components/ui/button";
+import { Pill } from "@/components/terminal/Pill";
+import {
+  HERO_SERIES,
+  PROVIDER_LABEL,
+  STRATEGIES,
+  fmtPct,
+  fmtUsd,
+  lastKpis,
+} from "@/lib/trading-data";
+import { cn } from "@/lib/utils";
+import { motion } from "framer-motion";
+import {
+  ArrowRight,
+  BarChart3,
+  ChevronRight,
+  Gauge,
+  Layers,
+  Receipt,
+  ScrollText,
+  Settings,
+  Shield,
+  Workflow,
+} from "lucide-react";
+import { useMemo } from "react";
+import { Link } from "react-router";
+import {
+  Area,
+  AreaChart,
+  ResponsiveContainer,
+  XAxis,
+  YAxis,
+} from "recharts";
+
+const MODULES = [
+  { icon: Gauge, title: "Vue d'ensemble", path: "overview", desc: "Équité, PnL, exposition et état des moteurs en un coup d'œil." },
+  { icon: Workflow, title: "Stratégies", path: "strategies", desc: "Configurer, activer, mettre en pause et versionner vos stratégies." },
+  { icon: Layers, title: "Positions", path: "positions", desc: "Suivi live des positions, marges, prix de liquidation." },
+  { icon: Receipt, title: "Ordres", path: "orders", desc: "Flux d'ordres filtré, horodaté, rattaché aux stratégies." },
+  { icon: Shield, title: "Risk cockpit", path: "risk", desc: "Exposition, drawdown, VaR, kill switch et garde-fous." },
+  { icon: BarChart3, title: "Analytics", path: "analytics", desc: "Backtests comparatifs : rendement, Sharpe, profit factor." },
+  { icon: ScrollText, title: "Journal", path: "logs", desc: "Journal d'exécution complet : chaque signal et décision." },
+  { icon: Settings, title: "Paramètres", path: "settings", desc: "Connecteurs OKX/Binance, préférences, notifications." },
+] as const;
+
+const METHODES = [
+  {
+    name: "Momentum",
+    code: "lookback: 14\nseuil: > 0.8%\natr_stop: 2.0x",
+    desc: "Entre sur les mouvements forts et confirmés, sort sur épuisement du momentum.",
+  },
+  {
+    name: "Trend following",
+    code: "ema_fast: 50\nema_slow: 200\nadx_filter: > 25",
+    desc: "Suit la tendance de fond avec croisement d'EMA et filtre ADX, trailing stop ATR.",
+  },
+  {
+    name: "Breakout",
+    code: "range: 20\nbreakout: +0.35%\nvolume: >= 1.5x",
+    desc: "Exploite la sortie de consolidation avec confirmation de volume.",
+  },
+  {
+    name: "EMA / ATR",
+    code: "ema_fast: 9\nema_slow: 21\natr: 1.5x",
+    desc: "Croisement rapide EMA/EMA, canal ATR pour stops et prises de profit.",
+  },
+] as const;
+
+const ROADMAP = [
+  {
+    phase: "MVP",
+    tag: "actuel",
+    tone: "ok" as const,
+    items: [
+      "Connexion OKX + Binance (lecture, testnet)",
+      "4 familles de stratégies (momentum, trend, breakout, EMA/ATR)",
+      "Supervision positions & ordres",
+      "Risk rules de base + kill switch",
+      "Journal d'exécution horodaté",
+      "Backtest simple par stratégie",
+    ],
+  },
+  {
+    phase: "V1",
+    tag: "3 mois",
+    tone: "warn" as const,
+    items: [
+      "Paper trading & déploiement progressif",
+      "Backtest avancé : frais, slippage, latence",
+      "Optimisation de paramètres (grid search)",
+      "Alertes push (signaux, risque)",
+      "Multi-timeframe & multi-pair",
+    ],
+  },
+  {
+    phase: "V2",
+    tag: "6 mois",
+    tone: "muted" as const,
+    items: [
+      "Équipes & rôles multi-utilisateurs",
+      "Allocation dynamique par stratégie",
+      "API publique & webhooks",
+      "Analyse de régime de marché",
+      "Marketplace de stratégies validées",
+    ],
+  },
+] as const;
+
+function BootLines() {
+  const lines = [
+    "STRATOS v1.0.0 — boot séquence",
+    "ok · auth       [session sécurisée]",
+    "ok · engine     [risk-engine armé]",
+    "ok · gateway    [OKX · 84 ms]",
+    "ok · gateway    [Binance · 121 ms]",
+    "ok · scheduler  [4 stratégies actives]",
+    "→ console prête. Tapez `help`.",
+  ];
+  return (
+    <div className="space-y-0.5 font-mono text-[10.5px] leading-5">
+      {lines.map((l, i) => (
+        <p
+          key={i}
+          className={cn(
+            i < 2 ? "text-ink" : i === lines.length - 1 ? "text-ok font-semibold" : "text-dim",
+          )}
+        >
+          <span className="text-ok">$</span>{" "}
+          {l.startsWith("ok") && <span className="text-ok">✔</span>} {l}
+        </p>
+      ))}
+    </div>
+  );
+}
+
+export default function Landing() {
+  const kpis = useMemo(() => lastKpis(), []);
+
+  return (
+    <div className="min-h-screen bg-background text-foreground">
+      {/* Header */}
+      <header className="sticky top-0 z-40 border-b bg-background/85 backdrop-blur">
+        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4 md:px-6">
+          <Link to="/" className="flex items-center gap-2">
+            <span className="flex size-7 items-center justify-center rounded border border-ink/15 bg-ink text-[12px] font-bold text-paper">
+              S
+            </span>
+            <span className="text-[14px] font-bold tracking-tight text-ink">
+              STRATOS
+              <span className="font-medium text-dim">://v1.0</span>
+            </span>
+          </Link>
+          <nav className="hidden items-center gap-6 text-[12px] font-medium text-dim md:flex">
+            <a href="#produit" className="transition-colors hover:text-ok">
+              Le produit
+            </a>
+            <a href="#modules" className="transition-colors hover:text-ok">
+              Modules
+            </a>
+            <a href="#methode" className="transition-colors hover:text-ok">
+              Méthode
+            </a>
+            <a href="#roadmap" className="transition-colors hover:text-ok">
+              Roadmap
+            </a>
+          </nav>
+          <Button asChild size="sm" className="gap-1.5">
+            <Link to="/auth?returnTo=/dashboard">
+              Accès console
+              <ArrowRight className="size-3.5" />
+            </Link>
+          </Button>
+        </div>
+      </header>
+
+      {/* Hero */}
+      <section className="relative overflow-hidden">
+        <div className="pointer-events-none absolute inset-0 bg-terminal-grid" />
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-background to-transparent" />
+        <div className="relative mx-auto grid max-w-6xl gap-12 px-4 py-16 md:px-6 md:py-24 lg:grid-cols-[1.05fr_1fr] lg:gap-10">
+          <motion.div
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.5 }}
+          >
+            <Pill tone="ink" className="mb-5">
+              console de pilotage · OKX · Binance
+            </Pill>
+            <h1 className="text-[30px] font-bold leading-[1.12] tracking-tight text-ink md:text-[40px]">
+              Vos stratégies de trading automatisé, pilotées comme un{" "}
+              <span className="text-ok">système de production</span>.
+            </h1>
+            <p className="mt-5 max-w-xl text-[13.5px] leading-relaxed text-dim md:text-[14px]">
+              STRATOS n&apos;est pas un bot « boîte noire ». C&apos;est un
+              dashboard de contrôle : connectez vos comptes, orchestrez vos
+              stratégies momentum, trend following, breakout et EMA/ATR,
+              supervisiez chaque position et chaque ordre, et sécurisez
+              l&apos;exploitation avec des règles de risk management.
+            </p>
+            <div className="mt-7 flex flex-wrap items-center gap-3">
+              <Button asChild className="gap-2">
+                <Link to="/auth?returnTo=/dashboard">
+                  Ouvrir la console
+                  <ChevronRight className="size-4" />
+                </Link>
+              </Button>
+              <Button asChild variant="outline">
+                <a href="#modules">Voir les modules</a>
+              </Button>
+            </div>
+            <p className="mt-5 text-[11px] text-dim">
+              <span className="text-ok">$</span> strategie --help
+              <span className="ml-3">
+                momentum · trend-following · breakout · ema-atr
+              </span>
+            </p>
+          </motion.div>
+
+          {/* Boot terminal */}
+          <motion.div
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.5, delay: 0.15 }}
+            className="relative"
+          >
+            <div className="overflow-hidden rounded-lg border bg-card shadow-[0_18px_50px_-20px_rgba(28,27,24,0.35)]">
+              <div className="flex items-center gap-3 border-b bg-muted/60 px-3 py-2">
+                <div className="flex gap-1.5">
+                  <span className="size-2.5 rounded-full border border-ok/40 bg-ok/70" />
+                  <span className="size-2.5 rounded-full border border-warn/40 bg-warn/60" />
+                  <span className="size-2.5 rounded-full border border-border bg-muted-foreground/30" />
+                </div>
+                <span className="text-[11px] font-medium text-dim">
+                  stratos://console — bash
+                </span>
+                <span className="ml-auto size-1.5 animate-pulse rounded-full bg-ok" />
+              </div>
+              <div className="space-y-5 p-4 md:p-5">
+                <BootLines />
+
+                <div className="h-[110px]">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <AreaChart
+                      data={HERO_SERIES}
+                      margin={{ top: 4, right: 0, bottom: 0, left: 0 }}
+                    >
+                      <defs>
+                        <linearGradient id="hero" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor="var(--term-green)" stopOpacity={0.3} />
+                          <stop offset="100%" stopColor="var(--term-green)" stopOpacity={0.02} />
+                        </linearGradient>
+                      </defs>
+                      <XAxis dataKey="t" hide />
+                      <YAxis hide domain={[96, "dataMax + 2"]} />
+                      <Area
+                        type="monotone"
+                        dataKey="v"
+                        stroke="var(--term-green)"
+                        strokeWidth={1.6}
+                        fill="url(#hero)"
+                      />
+                    </AreaChart>
+                  </ResponsiveContainer>
+                </div>
+
+                <div className="border-t pt-3">
+                  <p className="mb-1.5 text-[9.5px] font-semibold uppercase tracking-[0.16em] text-dim">
+                    stratégies actives
+                  </p>
+                  <div className="space-y-1">
+                    {STRATEGIES.filter((s) => s.status === "running").map(
+                      (s) => (
+                        <div
+                          key={s.id}
+                          className="flex items-center justify-between text-[11px]"
+                        >
+                          <span className="text-ink">{s.name}</span>
+                          <span className="tabular-nums text-dim">
+                            {fmtUsd(s.capital, 0)}
+                          </span>
+                        </div>
+                      ),
+                    )}
+                  </div>
+                  <p className="mt-2 flex items-center text-[10.5px] text-dim">
+                    <span className="term-cursor" />
+                    <span className="ml-1">waiting for market data…</span>
+                  </p>
+                </div>
+              </div>
+            </div>
+          </motion.div>
+        </div>
+      </section>
+
+      {/* KPI strip */}
+      <section className="mx-auto max-w-6xl px-4 md:px-6">
+        <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border/70 md:grid-cols-4">
+          {[
+            ["Disponibilité moteurs", "99.97 %", "sur 30 jours"],
+            ["Stratégies actives", "4 / 6", `${kpis.activeStrategies} en production`],
+            ["Équité simulée", fmtUsd(kpis.equity, 0), "portfolio agrégé"],
+            ["Drawdown max 60 j", fmtPct(kpis.maxDrawdown), "toutes stratégies"],
+          ].map(([k, v, h]) => (
+            <div key={k} className="bg-card px-4 py-4">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-dim">
+                {k}
+              </p>
+              <p className="mt-1 text-[19px] font-bold tabular-nums tracking-tight text-ink">
+                {v}
+              </p>
+              <p className="mt-0.5 text-[10.5px] text-dim">{h}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Product summary — README */}
+      <section id="produit" className="mx-auto max-w-6xl scroll-mt-20 px-4 py-20 md:px-6">
+        <div className="mb-8 flex items-center gap-3">
+          <span className="text-ok">$</span>
+          <h2 className="text-[16px] font-bold text-ink">cat README.md</h2>
+        </div>
+        <div className="overflow-hidden rounded-lg border bg-card">
+          <div className="border-b bg-muted/60 px-4 py-2 text-[11px] font-medium text-dim">
+            README.md — STRATOS, plateforme de pilotage de trading automatisé
+          </div>
+          <div className="space-y-3 px-4 py-5 text-[12.5px] leading-relaxed text-ink md:px-6">
+            <p>
+              <span className="text-ok"># </span>STRATOS centralise la gestion
+              de vos stratégies de trading automatisé sur crypto avec{" "}
+              <strong>OKX</strong> et <strong>Binance</strong> comme providers
+              principaux. L&apos;objectif n&apos;est pas un bot « boîte noire
+              », mais une plateforme de pilotage, supervision, test et
+              amélioration continue des stratégies.
+            </p>
+            <p>
+              <span className="text-dim">## </span>Vous connectez vos comptes,
+              configurez des stratégies fondées sur le momentum, le trend
+              following, le breakout et l&apos;approche EMA/ATR, puis vous
+              supervisiez positions, ordres, performances et risques depuis un
+              dashboard unique.
+            </p>
+            <p>
+              <span className="text-dim">## </span>Un moteur de backtest
+              comparatif valide chaque variante avant sa mise en production. Un
+              journal d&apos;exécution horodaté documente chaque signal et
+              chaque décision — la base de l&apos;audit et de
+              l&apos;apprentissage.
+            </p>
+            <p>
+              <span className="text-dim">## </span>Des règles de risk
+              management — kill switch, perte journalière maximale, taille de
+              position, levier, fenêtre de trading — sécurisent
+              l&apos;exploitation.
+            </p>
+            <p>
+              <span className="text-dim">## </span>Le produit vise le trader
+              technicien ou la petite équipe quantitative qui veut de la
+              maîtrise, pas une promesse de rendement. Responsive, rapide,
+              pensé décision.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {/* Value proposition */}
+      <section className="border-y bg-card/40">
+        <div className="mx-auto grid max-w-6xl gap-10 px-4 py-16 md:px-6 lg:grid-cols-[1fr_1.2fr] lg:gap-14">
+          <div>
+            <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-ok">
+              proposition de valeur
+            </p>
+            <h3 className="mt-3 text-[22px] font-bold leading-snug tracking-tight text-ink md:text-[26px]">
+              La boîte noire n&apos;existe plus : de la conception à
+              l&apos;exécution, tout est visible, testé, mesuré.
+            </h3>
+            <p className="mt-4 text-[12.5px] leading-relaxed text-dim">
+              STRATOS donne au trader la visibilité et le contrôle d&apos;un
+              système d&apos;exploitation : chaque stratégie a une
+              configuration versionnée, un historique de signaux, un passif de
+              backtests et un cadre de risque. On trade avec méthode, pas avec
+              espoir.
+            </p>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            {[
+              ["Centralisez", "Un seul écran pour OKX et Binance : comptes, marges, positions, ordres."],
+              ["Supervisez", "Risk cockpit permanent : exposition, drawdown, VaR, kill switch."],
+              ["Testez", "Backtests comparatifs frais et slippage inclus avant tout déploiement."],
+              ["Améliorez", "Chaque signal est journalisé : vos apprentissages deviennent du code."],
+            ].map(([t, d]) => (
+              <div
+                key={t}
+                className="rounded-lg border bg-card p-4 transition-colors hover:border-ok/40"
+              >
+                <p className="text-[12.5px] font-bold text-ink">
+                  <span className="mr-1.5 text-ok">›</span>
+                  {t}
+                </p>
+                <p className="mt-1.5 text-[11.5px] leading-relaxed text-dim">
+                  {d}
+                </p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Modules */}
+      <section id="modules" className="mx-auto max-w-6xl scroll-mt-20 px-4 py-20 md:px-6">
+        <div className="mb-8">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-ok">
+            arborescence fonctionnelle
+          </p>
+          <h2 className="mt-2 text-[22px] font-bold tracking-tight text-ink md:text-[26px]">
+            Huit modules, une logique opérationnelle
+          </h2>
+        </div>
+        <div className="grid gap-px overflow-hidden rounded-lg border bg-border/70 sm:grid-cols-2 lg:grid-cols-4">
+          {MODULES.map((m) => {
+            const Icon = m.icon;
+            return (
+              <Link
+                key={m.path}
+                to="/auth?returnTo=/dashboard"
+                className="group bg-card p-4 transition-colors hover:bg-accent/60"
+              >
+                <div className="flex items-center justify-between">
+                  <Icon className="size-4 text-ok" />
+                  <span className="text-[9.5px] uppercase tracking-widest text-dim">
+                    ~/{m.path}
+                  </span>
+                </div>
+                <p className="mt-3 text-[13px] font-bold text-ink group-hover:text-ok transition-colors">
+                  {m.title}
+                </p>
+                <p className="mt-1.5 text-[11px] leading-relaxed text-dim">
+                  {m.desc}
+                </p>
+              </Link>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Method */}
+      <section id="methode" className="mx-auto max-w-6xl scroll-mt-20 px-4 pb-20 md:px-6">
+        <div className="mb-8">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-ok">
+            orientation stratégique
+          </p>
+          <h2 className="mt-2 text-[22px] font-bold tracking-tight text-ink md:text-[26px]">
+            Quatre familles, configurées, jamais cachées
+          </h2>
+        </div>
+        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+          {METHODES.map((m) => (
+            <div
+              key={m.name}
+              className="overflow-hidden rounded-lg border bg-card transition-colors hover:border-ok/40"
+            >
+              <div className="border-b bg-muted/50 px-3.5 py-2">
+                <p className="text-[12px] font-bold text-ink">{m.name}</p>
+              </div>
+              <pre className="px-3.5 py-3 font-mono text-[10.5px] leading-5 text-ok">
+                {m.code}
+              </pre>
+              <p className="border-t px-3.5 py-2.5 text-[11px] leading-relaxed text-dim">
+                {m.desc}
+              </p>
+            </div>
+          ))}
+        </div>
+
+        {/* Providers */}
+        <div className="mt-12 grid gap-4 md:grid-cols-2">
+          {(
+            ["okx", "binance"] as const
+          ).map((p) => (
+            <div
+              key={p}
+              className="flex items-center justify-between rounded-lg border bg-card px-5 py-4"
+            >
+              <div className="flex items-center gap-3">
+                <span className="flex size-8 items-center justify-center rounded border bg-ink text-[11px] font-bold text-paper">
+                  {p === "okx" ? "OKX" : "BIN"}
+                </span>
+                <div>
+                  <p className="text-[13px] font-bold text-ink">
+                    {PROVIDER_LABEL[p]}
+                  </p>
+                  <p className="text-[10.5px] text-dim">
+                    passerelle native · lecture + exécution
+                  </p>
+                </div>
+              </div>
+              <Pill tone="ok" pulse>
+                connecté
+              </Pill>
+            </div>
+          ))}
+        </div>
+
+        {/* Profiles */}
+        <div className="mt-12 grid gap-4 md:grid-cols-3">
+          {[
+            ["Trader technicien", "Le principal opérateur : il configure, supervise et décide. Le journal et le risk cockpit sont ses outils de travail."],
+            ["Petite équipe quant", "Plusieurs stratèges, un seul système : backtests partagés, règles de risque centralisées, déploiement sous contrôle."],
+            ["Développeur de stratégies", "Il transforme une expérimentation en produit : versioning des paramètres, tests A/B, passage progressif au capital réel."],
+          ].map(([t, d], i) => (
+            <div
+              key={t}
+              className="rounded-lg border border-dashed bg-card/50 px-4 py-4"
+            >
+              <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-dim">
+                profil 0{i + 1}
+              </p>
+              <p className="mt-1.5 text-[12.5px] font-bold text-ink">{t}</p>
+              <p className="mt-1 text-[11px] leading-relaxed text-dim">{d}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Roadmap */}
+      <section id="roadmap" className="border-y bg-card/40">
+        <div className="mx-auto max-w-6xl px-4 py-16 md:px-6">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-ok">
+            feuille de route
+          </p>
+          <h2 className="mt-2 text-[22px] font-bold tracking-tight text-ink md:text-[26px]">
+            MVP → V2 : une montée en rigueur
+          </h2>
+          <div className="mt-10 grid gap-6 md:grid-cols-3">
+            {ROADMAP.map((r, i) => (
+              <div key={r.phase} className="relative">
+                {i < ROADMAP.length - 1 && (
+                  <span className="absolute -right-3 top-3 hidden text-dim md:block">
+                    ──
+                  </span>
+                )}
+                <div className="flex items-center gap-2">
+                  <span
+                    className={cn(
+                      "flex size-7 items-center justify-center rounded-full border text-[11px] font-bold",
+                      r.tone === "ok"
+                        ? "border-ok/40 bg-ok/10 text-ok"
+                        : r.tone === "warn"
+                          ? "border-warn/40 bg-warn/10 text-warn"
+                          : "border-border bg-muted text-dim",
+                    )}
+                  >
+                    {i + 1}
+                  </span>
+                  <span className="text-[15px] font-bold text-ink">
+                    {r.phase}
+                  </span>
+                  <Pill tone={r.tone}>{r.tag}</Pill>
+                </div>
+                <ul className="mt-4 space-y-2 pl-1">
+                  {r.items.map((item) => (
+                    <li
+                      key={item}
+                      className="flex gap-2 text-[11.5px] leading-relaxed text-dim"
+                    >
+                      <span className="text-ok">·</span> {item}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Final CTA */}
+      <section className="relative overflow-hidden">
+        <div className="pointer-events-none absolute inset-0 bg-terminal-grid" />
+        <div className="relative mx-auto max-w-4xl px-4 py-20 text-center md:px-6">
+          <p className="text-[11px] text-dim">
+            <span className="text-ok">$</span> stratos --deploy
+          </p>
+          <h2 className="mt-3 text-[24px] font-bold tracking-tight text-ink md:text-[30px]">
+            Reprenez le contrôle de vos stratégies.
+          </h2>
+          <p className="mx-auto mt-3 max-w-xl text-[12.5px] leading-relaxed text-dim">
+            Ouvrez la console, créez votre espace et passez vos premières
+            stratégies en paper trading — les données affichées sont
+            simulées.
+          </p>
+          <div className="mt-7 flex justify-center">
+            <Button asChild size="lg" className="gap-2">
+              <Link to="/auth?returnTo=/dashboard">
+                Accéder à la console
+                <ChevronRight className="size-4" />
+              </Link>
+            </Button>
+          </div>
+        </div>
+      </section>
+
+      {/* Footer */}
+      <footer className="border-t bg-card/60">
+        <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-6 text-[10.5px] text-dim md:flex-row md:items-center md:justify-between md:px-6">
+          <p>
+            <span className="font-bold text-ink">STRATOS</span>://v1.0 — console
+            de pilotage de trading automatisé
+          </p>
+          <p>
+            Les données affichées sont simulées. Le trading automatique
+            comporte un risque de perte en capital.
+          </p>
+        </div>
+      </footer>
+    </div>
+  );
+}

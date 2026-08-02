@@ -1,0 +1,429 @@
+import { Pill, type PillTone } from "@/components/terminal/Pill";
+import { SectionHeading } from "@/components/terminal/SectionHeading";
+import { TermCell, TermHead, TermRow, TermTable } from "@/components/terminal/TermTable";
+import { TermWindow } from "@/components/terminal/TermWindow";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  STRATEGIES as SEED,
+  STRATEGY_TYPE_LABEL,
+  fmtPct,
+  fmtSigned,
+  fmtUsd,
+  type Provider,
+  type Strategy,
+  type StrategyStatus,
+  type StrategyType,
+} from "@/lib/trading-data";
+import { cn } from "@/lib/utils";
+import { Pause, Play, Plus, Settings2 } from "lucide-react";
+import { useState } from "react";
+
+const STATUS_TONE: Record<StrategyStatus, PillTone> = {
+  running: "ok",
+  paused: "warn",
+  stopped: "danger",
+  paper: "muted",
+};
+
+const STATUS_LABEL: Record<StrategyStatus, string> = {
+  running: "run",
+  paused: "pause",
+  stopped: "stop",
+  paper: "paper",
+};
+
+function NewStrategyDialog({ onAdd }: { onAdd: (s: Strategy) => void }) {
+  const [open, setOpen] = useState(false);
+  const [type, setType] = useState<StrategyType>("momentum");
+  const [provider, setProvider] = useState<Provider>("okx");
+  const [name, setName] = useState("");
+  const [pair, setPair] = useState("ETH/USDT");
+  const [timeframe, setTimeframe] = useState("1h");
+  const [capital, setCapital] = useState("10000");
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!name.trim()) return;
+    onAdd({
+      id: `strat-${Date.now().toString(36)}`,
+      name: name.trim(),
+      type,
+      provider,
+      pair,
+      timeframe,
+      status: "paper",
+      capital: Number(capital) || 10000,
+      pnl24h: 0,
+      pnl30d: 0,
+      winRate: 0,
+      sharpe: 0,
+      maxDrawdown: 0,
+      trades30d: 0,
+      params: [
+        { key: "mode", value: "paper (démo)" },
+        { key: "fichier", value: "config.yaml" },
+      ],
+    });
+    setName("");
+    setOpen(false);
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button size="sm" className="gap-1.5">
+          <Plus className="size-3.5" />
+          Nouvelle stratégie
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="font-mono">
+        <DialogHeader>
+          <DialogTitle className="text-[15px]">nouvelle_stratégie</DialogTitle>
+          <DialogDescription>
+            Créez une stratégie en mode paper trading. Elle sera disponible
+            dans la liste et pourra être activée après validation.
+          </DialogDescription>
+        </DialogHeader>
+        <form onSubmit={submit} className="grid gap-3 py-2">
+          <label className="grid gap-1.5 text-[11px] text-dim">
+            identifiant (slug)
+            <Input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="momentum-btcusdt-30m"
+              className="font-mono"
+              required
+            />
+          </label>
+          <div className="grid grid-cols-2 gap-3">
+            <label className="grid gap-1.5 text-[11px] text-dim">
+              type
+              <Select
+                value={type}
+                onValueChange={(v) => setType(v as StrategyType)}
+              >
+                <SelectTrigger className="font-mono">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent className="font-mono">
+                  {(Object.keys(STRATEGY_TYPE_LABEL) as StrategyType[]).map(
+                    (t) => (
+                      <SelectItem key={t} value={t}>
+                        {STRATEGY_TYPE_LABEL[t]}
+                      </SelectItem>
+                    ),
+                  )}
+                </SelectContent>
+              </Select>
+            </label>
+            <label className="grid gap-1.5 text-[11px] text-dim">
+              provider
+              <Select
+                value={provider}
+                onValueChange={(v) => setProvider(v as Provider)}
+              >
+                <SelectTrigger className="font-mono">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent className="font-mono">
+                  <SelectItem value="okx">OKX</SelectItem>
+                  <SelectItem value="binance">Binance</SelectItem>
+                </SelectContent>
+              </Select>
+            </label>
+            <label className="grid gap-1.5 text-[11px] text-dim">
+              paire
+              <Input
+                value={pair}
+                onChange={(e) => setPair(e.target.value)}
+                className="font-mono"
+                required
+              />
+            </label>
+            <label className="grid gap-1.5 text-[11px] text-dim">
+              timeframe
+              <Input
+                value={timeframe}
+                onChange={(e) => setTimeframe(e.target.value)}
+                className="font-mono"
+                required
+              />
+            </label>
+            <label className="col-span-2 grid gap-1.5 text-[11px] text-dim">
+              capital alloué (USDT)
+              <Input
+                value={capital}
+                onChange={(e) => setCapital(e.target.value)}
+                className="font-mono"
+                type="number"
+                min="100"
+              />
+            </label>
+          </div>
+          <DialogFooter className="mt-2">
+            <Button type="submit" className="font-mono">
+              enregistrer
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function Strategies() {
+  const [strategies, setStrategies] = useState<Strategy[]>(SEED);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+
+  const selected =
+    strategies.find((s) => s.id === selectedId) ?? null;
+
+  const toggle = (id: string) => {
+    setStrategies((prev) =>
+      prev.map((s) =>
+        s.id === id
+          ? {
+              ...s,
+              status:
+                s.status === "running"
+                  ? "paused"
+                  : s.status === "paused"
+                    ? "running"
+                    : s.status,
+            }
+          : s,
+      ),
+    );
+  };
+
+  return (
+    <div className="fade-up space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p className="text-[11px] text-dim">
+            orchestrateur de stratégies · {strategies.length} définies
+          </p>
+          <h1 className="mt-0.5 text-lg font-bold tracking-tight text-ink">
+            Stratégies
+          </h1>
+        </div>
+        <NewStrategyDialog
+          onAdd={(s) => {
+            setStrategies((prev) => [...prev, s]);
+            setSelectedId(s.id);
+          }}
+        />
+      </div>
+
+      <TermTable
+        head={
+          <>
+            <TermHead>Stratégie</TermHead>
+            <TermHead>Type</TermHead>
+            <TermHead className="text-right">Provider</TermHead>
+            <TermHead className="text-right">Statut</TermHead>
+            <TermHead className="text-right">PnL 24 h</TermHead>
+            <TermHead className="text-right">PnL 30 j</TermHead>
+            <TermHead className="text-right">Win rate</TermHead>
+            <TermHead className="text-right">Action</TermHead>
+          </>
+        }
+      >
+        {strategies.map((s) => (
+          <TermRow
+            key={s.id}
+            onClick={() => setSelectedId(s.id)}
+            className={cn(
+              selectedId === s.id && "bg-accent/60 hover:bg-accent/60",
+            )}
+          >
+            <TermCell>
+              <span className="font-semibold text-ink">{s.name}</span>
+              <span className="ml-2 text-[10.5px] text-dim">
+                {s.pair} · {s.timeframe}
+              </span>
+            </TermCell>
+            <TermCell className="text-dim">
+              {STRATEGY_TYPE_LABEL[s.type]}
+            </TermCell>
+            <TermCell className="text-right uppercase text-dim">
+              {s.provider}
+            </TermCell>
+            <TermCell className="text-right">
+              <Pill tone={STATUS_TONE[s.status]} pulse={s.status === "running"}>
+                {STATUS_LABEL[s.status]}
+              </Pill>
+            </TermCell>
+            <TermCell
+              className={cn(
+                "text-right font-semibold",
+                s.pnl24h >= 0 ? "text-ok" : "text-danger",
+              )}
+            >
+              {fmtSigned(s.pnl24h)}
+            </TermCell>
+            <TermCell
+              className={cn(
+                "text-right font-semibold",
+                s.pnl30d >= 0 ? "text-ok" : "text-danger",
+              )}
+            >
+              {fmtSigned(s.pnl30d)}
+            </TermCell>
+            <TermCell className="text-right text-dim">
+              {s.winRate > 0 ? fmtPct(s.winRate) : "—"}
+            </TermCell>
+            <TermCell
+              className="text-right"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {(s.status === "running" || s.status === "paused") && (
+                <Button
+                  size="icon-sm"
+                  variant="outline"
+                  onClick={() => toggle(s.id)}
+                  title={
+                    s.status === "running"
+                      ? "Mettre en pause"
+                      : "Relancer"
+                  }
+                >
+                  {s.status === "running" ? (
+                    <Pause className="size-3.5 text-warn" />
+                  ) : (
+                    <Play className="size-3.5 text-ok" />
+                  )}
+                </Button>
+              )}
+            </TermCell>
+          </TermRow>
+        ))}
+      </TermTable>
+
+      {/* Detail panel */}
+      <SectionHeading
+        marker="##"
+        title="Configuration"
+        right={
+          selected && (
+            <span className="text-[10px] uppercase tracking-widest text-dim">
+              {selected.name}
+            </span>
+          )
+        }
+      />
+      {selected ? (
+        <div className="grid gap-4 lg:grid-cols-3">
+          <TermWindow
+            title="config://parametres"
+            className="lg:col-span-2"
+            right={<Settings2 className="size-3.5 text-dim" />}
+          >
+            <div className="grid gap-px bg-border/60 sm:grid-cols-2">
+              {selected.params.map((p, i) => (
+                <div
+                  key={i}
+                  className="flex items-center justify-between gap-3 bg-card px-3.5 py-2.5"
+                >
+                  <span className="text-[11.5px] text-dim">{p.key}</span>
+                  <span className="text-[12px] font-semibold tabular-nums text-ink">
+                    {p.value}
+                  </span>
+                </div>
+              ))}
+              <div className="flex items-center justify-between gap-3 bg-card px-3.5 py-2.5">
+                <span className="text-[11.5px] text-dim">capital</span>
+                <span className="text-[12px] font-semibold tabular-nums text-ink">
+                  {fmtUsd(selected.capital, 0)}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-3 bg-card px-3.5 py-2.5">
+                <span className="text-[11.5px] text-dim">sharpe</span>
+                <span className="text-[12px] font-semibold tabular-nums text-ink">
+                  {selected.sharpe > 0 ? selected.sharpe.toFixed(2) : "—"}
+                </span>
+              </div>
+            </div>
+            <div className="border-t bg-muted/40 px-3.5 py-2.5 text-[11px] text-dim">
+              Les paramètres sont lus depuis config.yaml au démarrage de la
+              stratégie. Un changement nécessite un redémarrage du processus.
+            </div>
+          </TermWindow>
+
+          <div className="space-y-4">
+            <TermWindow title="risk://regles" accent="amber">
+              <ul className="divide-y divide-border/60 px-3.5">
+                {[
+                  "Stop global : 2 × ATR(14)",
+                  "Take profit : 3.5 × ATR(14)",
+                  "Taille position : ≤ 2.5 % capital",
+                  "Levier max : 3 ×",
+                ].map((r, i) => (
+                  <li
+                    key={i}
+                    className="flex items-center gap-2 py-2 text-[11.5px] text-ink"
+                  >
+                    <span className="text-ok">✔</span> {r}
+                  </li>
+                ))}
+              </ul>
+            </TermWindow>
+            <div className="flex gap-2">
+              <Button
+                variant="outline"
+                className="flex-1 font-mono"
+                onClick={() =>
+                  setStrategies((prev) =>
+                    prev.map((s) =>
+                      s.id === selected.id
+                        ? { ...s, status: "running" as const }
+                        : s,
+                    ),
+                  )
+                }
+              >
+                <Play className="size-3.5 text-ok" /> démarrer
+              </Button>
+              <Button
+                variant="outline"
+                className="flex-1 font-mono"
+                onClick={() =>
+                  setStrategies((prev) =>
+                    prev.map((s) =>
+                      s.id === selected.id
+                        ? { ...s, status: "stopped" as const }
+                        : s,
+                    ),
+                  )
+                }
+              >
+                arrêter
+              </Button>
+            </div>
+          </div>
+        </div>
+      ) : (
+        <p className="rounded-lg border border-dashed px-4 py-6 text-center text-[12px] text-dim">
+          Sélectionnez une ligne du tableau pour inspecter sa configuration.
+        </p>
+      )}
+    </div>
+  );
+}

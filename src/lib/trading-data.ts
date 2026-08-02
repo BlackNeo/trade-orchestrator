@@ -1,0 +1,521 @@
+/* ============================================================
+   STRATOS — trading data layer (simulation)
+   Types + deterministic mock data for the console. Replace the
+   arrays with Convex-backed queries when wiring real providers.
+   ============================================================ */
+
+export type Provider = "okx" | "binance";
+export type StrategyType =
+  | "momentum"
+  | "trend-following"
+  | "breakout"
+  | "ema-atr";
+export type StrategyStatus = "running" | "paused" | "stopped" | "paper";
+export type Side = "LONG" | "SHORT";
+export type OrderStatus = "filled" | "open" | "canceled" | "rejected";
+export type OrderType = "MARKET" | "LIMIT" | "STOP";
+export type LogLevel = "INFO" | "SIGNAL" | "ORDER" | "RISK" | "ERROR";
+
+export const STRATEGY_TYPE_LABEL: Record<StrategyType, string> = {
+  momentum: "Momentum",
+  "trend-following": "Trend following",
+  breakout: "Breakout",
+  "ema-atr": "EMA / ATR",
+};
+
+export const PROVIDER_LABEL: Record<Provider, string> = {
+  okx: "OKX",
+  binance: "Binance",
+};
+
+/* ---------- Strategies ---------- */
+
+export interface StrategyParam {
+  key: string;
+  value: string;
+}
+
+export interface Strategy {
+  id: string;
+  name: string;
+  type: StrategyType;
+  provider: Provider;
+  pair: string;
+  timeframe: string;
+  status: StrategyStatus;
+  capital: number;
+  pnl24h: number;
+  pnl30d: number;
+  winRate: number;
+  sharpe: number;
+  maxDrawdown: number;
+  trades30d: number;
+  params: StrategyParam[];
+}
+
+export const STRATEGIES: Strategy[] = [
+  {
+    id: "strat-mom-eth",
+    name: "momentum-ethusdt-1h",
+    type: "momentum",
+    provider: "okx",
+    pair: "ETH/USDT",
+    timeframe: "1h",
+    status: "running",
+    capital: 25000,
+    pnl24h: 412.6,
+    pnl30d: 2841.9,
+    winRate: 58.2,
+    sharpe: 1.84,
+    maxDrawdown: 6.8,
+    trades30d: 47,
+    params: [
+      { key: "lookback", value: "14" },
+      { key: "seuil_momentum", value: "> 0.8 %" },
+      { key: "atr_stop", value: "2.0 × ATR(14)" },
+      { key: "take_profit", value: "3.5 × ATR(14)" },
+    ],
+  },
+  {
+    id: "strat-tf-btc",
+    name: "trend-btcusdt-4h",
+    type: "trend-following",
+    provider: "binance",
+    pair: "BTC/USDT",
+    timeframe: "4h",
+    status: "running",
+    capital: 40000,
+    pnl24h: -183.2,
+    pnl30d: 1930.4,
+    winRate: 44.1,
+    sharpe: 1.31,
+    maxDrawdown: 9.2,
+    trades30d: 19,
+    params: [
+      { key: "ema_fast", value: "50" },
+      { key: "ema_slow", value: "200" },
+      { key: "adx_filter", value: "> 25" },
+      { key: "trailing_stop", value: "2.5 × ATR(14)" },
+    ],
+  },
+  {
+    id: "strat-bo-sol",
+    name: "breakout-solusdt-15m",
+    type: "breakout",
+    provider: "okx",
+    pair: "SOL/USDT",
+    timeframe: "15m",
+    status: "paused",
+    capital: 10000,
+    pnl24h: 0,
+    pnl30d: 641.2,
+    winRate: 52.7,
+    sharpe: 1.12,
+    maxDrawdown: 11.4,
+    trades30d: 88,
+    params: [
+      { key: "range_lookback", value: "20" },
+      { key: "breakout_pct", value: "+0.35 %" },
+      { key: "volume_mult", value: "≥ 1.5 × moy." },
+      { key: "stop", value: "0.9 × ATR(14)" },
+    ],
+  },
+  {
+    id: "strat-ea-arb",
+    name: "ema-atr-arbusdt-30m",
+    type: "ema-atr",
+    provider: "binance",
+    pair: "ARB/USDT",
+    timeframe: "30m",
+    status: "running",
+    capital: 8000,
+    pnl24h: 87.4,
+    pnl30d: 512.8,
+    winRate: 61.5,
+    sharpe: 1.67,
+    maxDrawdown: 5.1,
+    trades30d: 63,
+    params: [
+      { key: "ema_fast", value: "9" },
+      { key: "ema_slow", value: "21" },
+      { key: "atr_channel", value: "1.5 × ATR(14)" },
+      { key: "take_profit", value: "2.2 × ATR(14)" },
+    ],
+  },
+  {
+    id: "strat-mom-link",
+    name: "momentum-linkusdt-4h",
+    type: "momentum",
+    provider: "okx",
+    pair: "LINK/USDT",
+    timeframe: "4h",
+    status: "stopped",
+    capital: 5000,
+    pnl24h: 0,
+    pnl30d: -187.3,
+    winRate: 41.9,
+    sharpe: 0.42,
+    maxDrawdown: 14.8,
+    trades30d: 12,
+    params: [
+      { key: "lookback", value: "21" },
+      { key: "seuil_momentum", value: "> 1.1 %" },
+      { key: "atr_stop", value: "1.6 × ATR(14)" },
+    ],
+  },
+  {
+    id: "strat-tf-dot",
+    name: "trend-dotusdt-1d",
+    type: "trend-following",
+    provider: "binance",
+    pair: "DOT/USDT",
+    timeframe: "1d",
+    status: "paper",
+    capital: 5000,
+    pnl24h: 0,
+    pnl30d: 0,
+    winRate: 0,
+    sharpe: 0,
+    maxDrawdown: 0,
+    trades30d: 0,
+    params: [
+      { key: "ema_fast", value: "20" },
+      { key: "ema_slow", value: "100" },
+      { key: "regime_filter", value: "ADX(14) > 22" },
+      { key: "stop", value: "3 × ATR(14)" },
+    ],
+  },
+];
+
+/* ---------- Positions ---------- */
+
+export interface Position {
+  id: string;
+  strategy: string;
+  pair: string;
+  side: Side;
+  size: number;
+  entry: number;
+  mark: number;
+  pnl: number;
+  pnlPct: number;
+  leverage: number;
+  margin: number;
+  liquidation: number;
+  openedAt: string;
+  notional: number;
+}
+
+export const POSITIONS: Position[] = [
+  {
+    id: "pos-88412",
+    strategy: "momentum-ethusdt-1h",
+    pair: "ETH/USDT",
+    side: "LONG",
+    size: 6.5,
+    entry: 3398.2,
+    mark: 3412.5,
+    pnl: 92.95,
+    pnlPct: 0.42,
+    leverage: 3,
+    margin: 7362.77,
+    liquidation: 2265.4,
+    openedAt: "2026-08-02 09:14",
+    notional: 22181.25,
+  },
+  {
+    id: "pos-88391",
+    strategy: "trend-btcusdt-4h",
+    pair: "BTC/USDT",
+    side: "LONG",
+    size: 0.42,
+    entry: 64120,
+    mark: 63860,
+    pnl: -109.2,
+    pnlPct: -0.41,
+    leverage: 5,
+    margin: 5375.04,
+    liquidation: 51300,
+    openedAt: "2026-08-01 21:02",
+    notional: 26821.2,
+  },
+  {
+    id: "pos-88377",
+    strategy: "ema-atr-arbusdt-30m",
+    pair: "ARB/USDT",
+    side: "LONG",
+    size: 12000,
+    entry: 1.0842,
+    mark: 1.0897,
+    pnl: 66.0,
+    pnlPct: 0.51,
+    leverage: 2,
+    margin: 6538.2,
+    liquidation: 0.7228,
+    openedAt: "2026-08-02 07:45",
+    notional: 13076.4,
+  },
+  {
+    id: "pos-88352",
+    strategy: "breakout-solusdt-15m",
+    pair: "SOL/USDT",
+    side: "SHORT",
+    size: 140,
+    entry: 164.8,
+    mark: 166.12,
+    pnl: -184.8,
+    pnlPct: -0.8,
+    leverage: 3,
+    margin: 7748.93,
+    liquidation: 189.4,
+    openedAt: "2026-08-02 04:31",
+    notional: 23256.8,
+  },
+  {
+    id: "pos-88340",
+    strategy: "trend-btcusdt-4h",
+    pair: "BTC/USDT",
+    side: "SHORT",
+    size: 0.15,
+    entry: 64490,
+    mark: 63860,
+    pnl: 94.5,
+    pnlPct: 0.98,
+    leverage: 5,
+    margin: 1934.7,
+    liquidation: 67400,
+    openedAt: "2026-08-01 14:20",
+    notional: 9579.0,
+  },
+  {
+    id: "pos-88331",
+    strategy: "ema-atr-arbusdt-30m",
+    pair: "ARB/USDT",
+    side: "SHORT",
+    size: 8000,
+    entry: 1.0911,
+    mark: 1.0897,
+    pnl: 11.2,
+    pnlPct: 0.13,
+    leverage: 2,
+    margin: 4358.8,
+    liquidation: 0.7274,
+    openedAt: "2026-08-02 02:58",
+    notional: 8717.6,
+  },
+];
+
+/* ---------- Orders ---------- */
+
+export interface Order {
+  id: string;
+  time: string;
+  strategy: string;
+  pair: string;
+  side: Side;
+  type: OrderType;
+  price: number;
+  qty: number;
+  status: OrderStatus;
+  provider: Provider;
+}
+
+export const ORDERS: Order[] = [
+  { id: "OKX-9f21c7", time: "2026-08-02 09:14", strategy: "momentum-ethusdt-1h", pair: "ETH/USDT", side: "LONG", type: "MARKET", price: 3398.2, qty: 6.5, status: "filled", provider: "okx" },
+  { id: "OKX-9f21b2", time: "2026-08-02 08:57", strategy: "ema-atr-arbusdt-30m", pair: "ARB/USDT", side: "LONG", type: "LIMIT", price: 1.0841, qty: 12000, status: "filled", provider: "okx" },
+  { id: "BIN-77aa01", time: "2026-08-02 08:12", strategy: "trend-btcusdt-4h", pair: "BTC/USDT", side: "SHORT", type: "STOP", price: 64520, qty: 0.15, status: "open", provider: "binance" },
+  { id: "OKX-9f20f4", time: "2026-08-02 07:45", strategy: "ema-atr-arbusdt-30m", pair: "ARB/USDT", side: "SHORT", type: "MARKET", price: 1.0911, qty: 8000, status: "filled", provider: "okx" },
+  { id: "OKX-9f20d1", time: "2026-08-02 06:33", strategy: "breakout-solusdt-15m", pair: "SOL/USDT", side: "SHORT", type: "MARKET", price: 164.8, qty: 140, status: "filled", provider: "okx" },
+  { id: "BIN-77a9c4", time: "2026-08-02 04:02", strategy: "trend-btcusdt-4h", pair: "BTC/USDT", side: "LONG", type: "LIMIT", price: 64110, qty: 0.42, status: "filled", provider: "binance" },
+  { id: "BIN-77a9a0", time: "2026-08-02 03:41", strategy: "trend-btcusdt-4h", pair: "BTC/USDT", side: "LONG", type: "LIMIT", price: 64200, qty: 0.2, status: "canceled", provider: "binance" },
+  { id: "OKX-9f1fce", time: "2026-08-02 02:19", strategy: "ema-atr-arbusdt-30m", pair: "ARB/USDT", side: "LONG", type: "LIMIT", price: 1.0877, qty: 5000, status: "rejected", provider: "okx" },
+  { id: "BIN-77a88b", time: "2026-08-01 23:57", strategy: "trend-btcusdt-4h", pair: "BTC/USDT", side: "LONG", type: "LIMIT", price: 63850, qty: 0.5, status: "filled", provider: "binance" },
+  { id: "OKX-9f1e77", time: "2026-08-01 22:40", strategy: "momentum-ethusdt-1h", pair: "ETH/USDT", side: "SHORT", type: "STOP", price: 3360, qty: 6.5, status: "open", provider: "okx" },
+];
+
+/* ---------- Logs ---------- */
+
+export interface LogEntry {
+  ts: string;
+  level: LogLevel;
+  source: string;
+  message: string;
+}
+
+export const SEED_LOGS: LogEntry[] = [
+  { ts: "2026-08-02 09:14:32", level: "SIGNAL", source: "momentum-ethusdt-1h", message: "BUY LONG ETH/USDT @ 3,398.20 — momentum 1.12 %, RSI 61, vol. ok" },
+  { ts: "2026-08-02 09:14:33", level: "ORDER", source: "okx-gw", message: "Ordre MARKET envoyé — id OKX-9f21c7 · qty 6.5 ETH · rempli en 42 ms" },
+  { ts: "2026-08-02 09:14:35", level: "INFO", source: "risk-engine", message: "Exposition après entrée : 11.4 % du capital — sous la limite (25 %)" },
+  { ts: "2026-08-02 08:57:11", level: "SIGNAL", source: "ema-atr-arbusdt-30m", message: "BUY LONG ARB/USDT @ 1.0841 — EMA9 > EMA21, distance 1.4 × ATR" },
+  { ts: "2026-08-02 08:57:12", level: "ORDER", source: "okx-gw", message: "Ordre LIMIT envoyé — id OKX-9f21b2 · prix 1.0841 · partiel 60 %" },
+  { ts: "2026-08-02 08:12:04", level: "RISK", source: "risk-engine", message: "Alerte : SL/TP non armés sur position BTC pos-88340 (SHORT 0.15)" },
+  { ts: "2026-08-02 08:12:05", level: "ORDER", source: "binance-gw", message: "STOP de protection armé — id BIN-77aa01 @ 64,520" },
+  { ts: "2026-08-02 07:45:40", level: "SIGNAL", source: "ema-atr-arbusdt-30m", message: "SELL SHORT ARB/USDT @ 1.0911 — divergence ATR, overextension" },
+  { ts: "2026-08-02 07:45:41", level: "ORDER", source: "okx-gw", message: "Ordre MARKET envoyé — id OKX-9f20f4 · qty 8,000 ARB" },
+  { ts: "2026-08-02 06:33:22", level: "SIGNAL", source: "breakout-solusdt-15m", message: "SELL SHORT SOL/USDT @ 164.80 — breakout baissier du range 20" },
+  { ts: "2026-08-02 06:33:23", level: "ORDER", source: "okx-gw", message: "Ordre MARKET envoyé — id OKX-9f20d1 · qty 140 SOL" },
+  { ts: "2026-08-02 06:10:00", level: "INFO", source: "scheduler", message: "Candle 15m close SOL — reprise du scan breakout (88 tickers)" },
+  { ts: "2026-08-02 05:48:17", level: "INFO", source: "momentum-ethusdt-1h", message: "Aucun signal — momentum 0.31 % sous le seuil (0.8 %)" },
+  { ts: "2026-08-02 04:02:51", level: "SIGNAL", source: "trend-btcusdt-4h", message: "BUY LONG BTC/USDT @ 64,110 — EMA50 > EMA200, ADX 27.4" },
+  { ts: "2026-08-02 04:02:52", level: "ORDER", source: "binance-gw", message: "Ordre LIMIT envoyé — id BIN-77a9c4 · prix 64,110 · rempli" },
+  { ts: "2026-08-02 03:41:09", level: "ORDER", source: "binance-gw", message: "Ordre BIN-77a9a0 annulé — slippage estimé > 0.25 %" },
+  { ts: "2026-08-02 02:58:37", level: "SIGNAL", source: "ema-atr-arbusdt-30m", message: "SELL SHORT ARB/USDT @ 1.0911 — touche bande ATR supérieure" },
+  { ts: "2026-08-02 02:19:14", level: "ERROR", source: "okx-gw", message: "Ordre OKX-9f1fce rejeté — marge insuffisante (code 51008)" },
+  { ts: "2026-08-02 02:19:15", level: "RISK", source: "risk-engine", message: "Limite de marge OKX approchée : 68 % de la limite configurée" },
+  { ts: "2026-08-02 00:00:00", level: "INFO", source: "system", message: "Journal du 2026-08-01 clôturé · 214 événements · 3 erreurs · 0 incident" },
+  { ts: "2026-08-01 23:57:33", level: "SIGNAL", source: "trend-btcusdt-4h", message: "BUY LONG BTC/USDT @ 63,850 — pullback sur EMA50 confirmé" },
+  { ts: "2026-08-01 22:40:18", level: "ORDER", source: "okx-gw", message: "STOP de sortie armé — id OKX-9f1e77 @ 3,360 sur position ETH" },
+];
+
+/* ---------- Backtests ---------- */
+
+export interface Backtest {
+  id: string;
+  name: string;
+  type: StrategyType;
+  pair: string;
+  period: string;
+  returnPct: number;
+  sharpe: number;
+  maxDD: number;
+  winRate: number;
+  trades: number;
+  profitFactor: number;
+}
+
+export const BACKTESTS: Backtest[] = [
+  { id: "bt-mom-eth", name: "momentum-ethusdt-1h", type: "momentum", pair: "ETH/USDT", period: "2025-01 → 2026-07", returnPct: 84.3, sharpe: 1.84, maxDD: 6.8, winRate: 58.2, trades: 1240, profitFactor: 1.72 },
+  { id: "bt-tf-btc", name: "trend-btcusdt-4h", type: "trend-following", pair: "BTC/USDT", period: "2025-01 → 2026-07", returnPct: 61.7, sharpe: 1.31, maxDD: 9.2, winRate: 44.1, trades: 402, profitFactor: 1.48 },
+  { id: "bt-bo-sol", name: "breakout-solusdt-15m", type: "breakout", pair: "SOL/USDT", period: "2025-01 → 2026-07", returnPct: 42.9, sharpe: 1.12, maxDD: 11.4, winRate: 52.7, trades: 2180, profitFactor: 1.31 },
+  { id: "bt-ea-arb", name: "ema-atr-arbusdt-30m", type: "ema-atr", pair: "ARB/USDT", period: "2025-01 → 2026-07", returnPct: 51.2, sharpe: 1.67, maxDD: 5.1, winRate: 61.5, trades: 1512, profitFactor: 1.9 },
+  { id: "bt-mom-link", name: "momentum-linkusdt-4h", type: "momentum", pair: "LINK/USDT", period: "2025-01 → 2026-07", returnPct: 12.6, sharpe: 0.42, maxDD: 14.8, winRate: 41.9, trades: 268, profitFactor: 0.91 },
+];
+
+/* ---------- Risk ---------- */
+
+export interface RiskRule {
+  id: string;
+  name: string;
+  value: string;
+  active: boolean;
+  kind: "kill-switch" | "limit" | "guard";
+}
+
+export const RISK_RULES: RiskRule[] = [
+  { id: "ks-1", name: "Kill switch — perte journalière", value: "−3.0 % du capital", active: true, kind: "kill-switch" },
+  { id: "ks-2", name: "Kill switch — drawdown cumulé", value: "−12 % sur 7 jours", active: true, kind: "kill-switch" },
+  { id: "lim-1", name: "Exposition totale max", value: "25 % du capital", active: true, kind: "limit" },
+  { id: "lim-2", name: "Taille max par position", value: "2.5 % du capital", active: true, kind: "limit" },
+  { id: "lim-3", name: "Levier max", value: "5 ×", active: true, kind: "limit" },
+  { id: "lim-4", name: "Marge utilisée / provider", value: "70 % max", active: true, kind: "limit" },
+  { id: "guard-1", name: "Fenêtre de trading", value: "07:00 → 21:00 UTC", active: true, kind: "guard" },
+  { id: "guard-2", name: "Slippage max accepté", value: "0.25 %", active: false, kind: "guard" },
+  { id: "guard-3", name: "Interdit — volatilité extrême", value: "ATR > 6 % (hault)", active: true, kind: "guard" },
+];
+
+export interface Connector {
+  id: string;
+  provider: Provider;
+  label: string;
+  env: "production" | "testnet";
+  keyMasked: string;
+  permissions: string[];
+  status: "connected" | "degraded" | "disconnected";
+  pingMs: number;
+}
+
+export const CONNECTORS: Connector[] = [
+  { id: "conn-okx", provider: "okx", label: "Compte principal OKX", env: "production", keyMasked: "8f3a…c21d", permissions: ["Lecture", "Exécution"], status: "connected", pingMs: 84 },
+  { id: "conn-bin", provider: "binance", label: "Compte futures Binance", env: "production", keyMasked: "b91e…77aa", permissions: ["Lecture", "Exécution"], status: "connected", pingMs: 121 },
+  { id: "conn-okx-test", provider: "okx", label: "Sandbox testnet OKX", env: "testnet", keyMasked: "t-4a2c…0f9", permissions: ["Lecture"], status: "degraded", pingMs: 340 },
+];
+
+/* ---------- Series ---------- */
+
+export interface EquityPoint {
+  t: string;
+  equity: number;
+  drawdown: number;
+}
+
+/** Deterministic 60-point equity series (simulated account growth). */
+export const EQUITY_SERIES: EquityPoint[] = (() => {
+  const points: EquityPoint[] = [];
+  let equity = 100000;
+  let peak = equity;
+  const days = 60;
+  const labels = ["J-60", "J-52", "J-44", "J-36", "J-28", "J-20", "J-12", "J-4", "J"];
+  const steps = [0.14, 0.22, -0.08, 0.31, 0.18, -0.12, 0.27, 0.4, -0.05, 0.33, 0.11, 0.24, -0.15, 0.29, 0.17, 0.38, -0.2, 0.26, 0.09, 0.31, -0.11, 0.19, 0.34, 0.12, 0.23, -0.07, 0.28, 0.15, -0.09, 0.36, 0.13, 0.21, 0.3, -0.13, 0.25, 0.08, 0.32, 0.16, -0.06, 0.29, 0.2, 0.12, 0.35, -0.1, 0.27, 0.14, 0.22, -0.14, 0.31, 0.18, 0.1, 0.33, -0.08, 0.24, 0.3, 0.12, 0.26, -0.11, 0.29, 0.22];
+  for (let i = 0; i < days; i++) {
+    equity = equity * (1 + steps[i % steps.length] / 100);
+    peak = Math.max(peak, equity);
+    const drawdown = ((equity - peak) / peak) * 100;
+    points.push({
+      t: labels[Math.round((i / (days - 1)) * (labels.length - 1))],
+      equity: Math.round(equity * 100) / 100,
+      drawdown: Math.round(drawdown * 100) / 100,
+    });
+  }
+  return points;
+})();
+
+/** Deterministic 36-point series used on the landing hero chart. */
+export const HERO_SERIES = (() => {
+  const pts: { t: string; v: number }[] = [];
+  let v = 100;
+  const steps = [1.1, 0.8, 1.4, 0.5, -0.3, 1.2, 0.9, 1.6, 0.6, -0.5, 1.3, 1.0, 0.7, 1.8, 0.4, -0.2, 1.5, 0.9, 1.1, 0.6, 2.0, 0.3, -0.6, 1.7, 1.2, 0.8, 1.4, -0.1, 1.9, 0.5, 1.3, 0.7, 1.6, 1.1, 0.9, 1.5];
+  for (let i = 0; i < steps.length; i++) {
+    v = v * (1 + steps[i] / 100);
+    pts.push({ t: `${i}`, v: Math.round(v * 100) / 100 });
+  }
+  return pts;
+})();
+
+/* ---------- KPI (computed from series) ---------- */
+
+export function lastKpis() {
+  const last = EQUITY_SERIES[EQUITY_SERIES.length - 1];
+  const prev30 = EQUITY_SERIES[EQUITY_SERIES.length - 31];
+  const pnl30d = last.equity - prev30.equity;
+  const active = STRATEGIES.filter((s) => s.status === "running");
+  const openNotional = POSITIONS.reduce((a, p) => a + p.notional, 0);
+  const openPnl = POSITIONS.reduce((a, p) => a + p.pnl, 0);
+  const pnl24h = STRATEGIES.reduce((a, s) => a + s.pnl24h, 0);
+  return {
+    equity: last.equity,
+    pnl30d,
+    pnl30dPct: (pnl30d / prev30.equity) * 100,
+    pnl24h,
+    openPositions: POSITIONS.length,
+    openNotional,
+    openPnl,
+    activeStrategies: active.length,
+    maxDrawdown: Math.min(...EQUITY_SERIES.map((p) => p.drawdown)),
+  };
+}
+
+/* ---------- Formatting helpers ---------- */
+
+const nf = new Intl.NumberFormat("fr-FR");
+
+export function fmtUsd(v: number, decimals = 2): string {
+  return `${nf.format(v)} USDT`;
+}
+
+export function fmtNum(v: number, decimals = 2): string {
+  return nf.format(v);
+}
+
+export function fmtSigned(v: number, decimals = 2): string {
+  const s = v > 0 ? "+" : "";
+  return `${s}${nf.format(v)}`;
+}
+
+export function fmtPct(v: number, decimals = 2): string {
+  const s = v > 0 ? "+" : "";
+  return `${s}${v.toFixed(decimals)} %`;
+}
+
+export function fmtPrice(v: number): string {
+  return v >= 1000 ? nf.format(Math.round(v)) : v.toFixed(4);
+}
