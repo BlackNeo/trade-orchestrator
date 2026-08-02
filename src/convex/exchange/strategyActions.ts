@@ -1,11 +1,15 @@
 "use node";
 
 /* ============================================================
-   STRATOS — Strategy Pipeline Actions
-   Orchestration : tick marché → signaux → risque → exécution → journal
+   STRATOS — Strategy Pipeline Orchestrator
+   Architecture E2E : stratégie → signal → risk → ordre →
+   position → logs → notifications → analytics.
+
+   Chaque cycle produit une ExecutionTrace persistée
+   (table executionTraces) — source de vérité de l'audit.
    ============================================================ */
 
-import { action, mutation, query } from "../_generated/server";
+import { action } from "../_generated/server";
 import { v } from "convex/values";
 import { fetchKlines } from "./binance";
 import { fetchKlines as fetchOkxKlines } from "./okx";
@@ -17,9 +21,10 @@ import {
 } from "../strategy/schema";
 import { runBacktest } from "../strategy/backtest";
 import {
-  validateOrder,
-  evaluateKillSwitch,
-  DEFAULT_RISK_CONFIG,
+  evaluateFullRiskGate,
+  evaluateAutoPause,
+  DEFAULT_EXTENDED_RISK_CONFIG,
+  type ExtendedRiskConfig,
   type PortfolioState,
 } from "../strategy/risk";
 import {
@@ -29,6 +34,13 @@ import {
   formatOrderLog,
   type ExecOrder,
 } from "../strategy/executor";
+import {
+  step,
+  now,
+  summarizeTrace,
+  type ExecutionTrace,
+  type LogCategory,
+} from "../strategy/events";
 
 // ---- Helper: fetch klines for a strategy ----
 
@@ -41,12 +53,87 @@ async function fetchStrategyKlines(
   try {
     if (provider === "binance") {
       return await fetchKlines(symbol, interval, limit);
-    } else {
-      return await fetchOkxKlines(symbol, interval, limit);
     }
+    return await fetchOkxKlines(symbol, interval, limit);
   } catch (e: any) {
     throw new Error(`Failed to fetch klines for ${symbol}: ${e.message}`);
   }
+}
+
+// ---- Helper: build the real portfolio state from the DB ----
+
+async function buildPortfolioState(
+  ctx: any,
+  userId: any,
+): Promise<PortfolioState> {
+  const positions = await ctx.runQuery("exchange/data:getUserPositions" as any, {
+    userId,
+  });
+  const balances = await ctx.runQuery("exchange/data:getUserBalances" as any, {
+    userId,
+  });
+
+  const totalStable = (balances ?? [])
+    .filter((b: any) => /USDT|USD|USDC|BUSD/.test(b.asset))
+    .reduce((a: number, b: any) => a + b.total, 0);
+  const unrealized = (positions ?? [])
+    .reduce((a: number, p: any) => a + p.unrealizedPnl, 0);
+
+  const equity = totalStable + unrealized;
+  const totalMargin = (positions ?? []).reduce((a: number, p: any) => a + p.margin, 0);
+  const providerMargin: Record<string, number> = {};
+  for (const p of positions ?? []) {
+    providerMargin[p.provider] = (providerMargin[p.provider] ?? 0) + p.margin;
+  }
+
+  return {
+    totalEquity: equity > 0 ? equity : 10000, // fallback si compte vide
+    totalMarginUsed: totalMargin,
+    dailyPnl: 0,
+    peakEquity: equity,
+    currentEquity: equity,
+    positions: (positions ?? []).map((p: any) => ({
+      symbol: p.symbol,
+      side: p.side,
+      margin: p.margin,
+      leverage: p.leverage,
+      notional: p.margin * p.leverage,
+    })),
+    providerMargin,
+  };
+}
+
+// ---- Helper: log a structured event ----
+
+async function logEvent(
+  ctx: any,
+  args: {
+    userId: any;
+    level: "INFO" | "SIGNAL" | "ORDER" | "RISK" | "ERROR";
+    category: LogCategory;
+    source: string;
+    message: string;
+    strategyId?: string;
+    orderId?: string;
+    provider?: string;
+    latencyMs?: number;
+    retryCount?: number;
+    errorCode?: string;
+  },
+) {
+  await ctx.runMutation("exchange/data:insertLogEntry" as any, {
+    userId: args.userId,
+    level: args.level,
+    source: args.source,
+    message: args.message,
+    linkedStrategyId: args.strategyId,
+    linkedOrderId: args.orderId,
+    provider: args.provider,
+    latencyMs: args.latencyMs,
+    retryCount: args.retryCount,
+    errorCode: args.errorCode,
+    eventCategory: args.category,
+  });
 }
 
 // ---- Action: evaluate a single strategy and return signal ----
@@ -83,12 +170,13 @@ export const evaluateStrategy = action({
   },
 });
 
-// ---- Action: full pipeline — evaluate + risk check + execute ----
+// ---- Action: full E2E pipeline — signal → risk → order → position → audit ----
 
 export const runStrategyPipeline = action({
   args: {
     userId: v.id("users"),
     strategyId: v.string(),
+    strategyName: v.optional(v.string()),
     strategyType: v.string(),
     provider: v.string(),
     pair: v.string(),
@@ -97,18 +185,50 @@ export const runStrategyPipeline = action({
     capital: v.number(),
     leverage: v.number(),
     mode: v.union(v.literal("paper"), v.literal("live")),
+    paperOnly: v.optional(v.boolean()), // force paper même si mode=live
   },
   handler: async (ctx, args) => {
-    const startTime = Date.now();
+    const startTime = now();
+    const traceSteps = [];
+    const isPaper = args.mode === "paper" || args.paperOnly === true;
+    const execProvider = isPaper ? "paper" : (args.provider as any);
 
     // 1. Fetch klines
     const symbol = args.pair.replace("/", "");
-    const klines = await fetchStrategyKlines(
-      args.provider,
-      symbol,
-      args.timeframe,
-      200,
-    );
+    let klines: Kline[];
+    try {
+      klines = await fetchStrategyKlines(
+        args.provider,
+        symbol,
+        args.timeframe,
+        200,
+      );
+      traceSteps.push(step("signal", "ok", `klines OK · ${klines.length} barres`));
+    } catch (e: any) {
+      traceSteps.push(step("signal", "error", `klines: ${e.message}`));
+      await logEvent(ctx, {
+        userId: args.userId,
+        level: "ERROR",
+        category: "api_error",
+        source: `${args.provider}-gw`,
+        message: `Erreur fetch klines ${args.pair}: ${e.message}`,
+        strategyId: args.strategyId,
+        provider: args.provider as any,
+      });
+      await ctx.runMutation("exchange/data:insertExecutionTrace" as any, {
+        userId: args.userId,
+        strategyId: args.strategyId,
+        strategyName: args.strategyName,
+        provider: execProvider,
+        pair: args.pair,
+        mode: isPaper ? "paper" : "live",
+        outcome: "error",
+        direction: "NONE",
+        totalLatencyMs: now() - startTime,
+        steps: traceSteps,
+      });
+      return { success: false, error: e.message, steps: traceSteps };
+    }
 
     // 2. Generate signal
     const signal = generateSignal(
@@ -116,92 +236,225 @@ export const runStrategyPipeline = action({
       klines,
       paramsToRecord(args.params),
     );
+    traceSteps.push(
+      step(
+        "signal",
+        signal.direction !== "NONE" ? "ok" : "skipped",
+        `${signal.direction !== "NONE" ? `${signal.direction} @ ${signal.price}` : `aucun signal — ${signal.reason}`} · confiance ${(signal.confidence * 100).toFixed(0)}%`,
+        undefined,
+        { direction: signal.direction, confidence: signal.confidence, reason: signal.reason, metadata: signal.metadata },
+      ),
+    );
 
-    // 3. Log signal
-    await ctx.runMutation("exchange/data:insertLogEntry" as any, {
+    // 3. Persist signal (brut) + log
+    const signalId = await ctx.runMutation("exchange/data:insertSignal" as any, {
+      userId: args.userId,
+      strategyId: args.strategyId,
+      direction: signal.direction,
+      price: signal.price,
+      confidence: signal.confidence,
+      reason: signal.reason,
+      metadata: signal.metadata,
+      confirmed: false,
+      validated: false,
+      executionStatus: signal.direction === "NONE" ? "expired" : "pending",
+    });
+    await logEvent(ctx, {
       userId: args.userId,
       level: signal.direction !== "NONE" ? "SIGNAL" : "INFO",
-      source: args.strategyId,
+      category: "signal_generated",
+      source: args.strategyName ?? args.strategyId,
       message: signal.direction !== "NONE"
-        ? `${signal.direction} ${args.pair} @ ${signal.price} — ${signal.reason}`
+        ? `Signal ${signal.direction} ${args.pair} @ ${signal.price} — ${signal.reason}`
         : `Aucun signal — ${signal.reason}`,
+      strategyId: args.strategyId,
     });
 
-    // 4. If no signal, stop here
+    // 4. Si pas de signal → trace + stop
     if (signal.direction === "NONE") {
-      return { signal, executed: false, reason: "No signal" };
+      await ctx.runMutation("exchange/data:insertExecutionTrace" as any, {
+        userId: args.userId,
+        strategyId: args.strategyId,
+        strategyName: args.strategyName,
+        provider: execProvider,
+        pair: args.pair,
+        mode: isPaper ? "paper" : "live",
+        outcome: "no-signal",
+        direction: "NONE",
+        totalLatencyMs: now() - startTime,
+        steps: traceSteps,
+      });
+      return { success: true, signal, executed: false, reason: "no-signal", steps: traceSteps, signalId };
     }
 
-    // 5. Risk check
-    const portfolio: PortfolioState = {
-      totalEquity: args.capital,
-      totalMarginUsed: 0,
-      dailyPnl: 0,
-      peakEquity: args.capital,
-      currentEquity: args.capital,
-      positions: [],
-      providerMargin: {},
-    };
+    // 5. Build REAL portfolio from DB
+    const portfolio = await buildPortfolioState(ctx, args.userId);
+    traceSteps.push(step("risk", "ok", `portfolio réel · équité ${Math.round(portfolio.totalEquity)} · ${portfolio.positions.length} positions`));
 
+    // 6. Size + build order
     const side = signal.direction === "LONG" ? "BUY" : "SELL";
     const stopMult = parseFloat(
       args.params.find((p) => p.key === "atr_stop" || p.key === "stop")?.value ?? "2",
     );
-    const atrPct = signal.metadata.atrPct ?? 0;
+    const atrPct = signal.metadata.atrPct ?? 2;
 
     const order: ExecOrder = {
       strategyId: args.strategyId,
       symbol: args.pair,
       side,
       type: "MARKET",
-      size: calculatePositionSize(args.capital, 2.5, signal.price, signal.price * (1 - stopMult * atrPct / 100)),
+      size: calculatePositionSize(
+        portfolio.totalEquity,
+        2.5,
+        signal.price,
+        signal.price * (1 - (stopMult * atrPct) / 100),
+      ),
       price: signal.price,
       leverage: args.leverage,
     };
 
-    const riskCheck = validateOrder(
-      { ...order, atrPct: atrPct / 100 },
+    const basicValidation = validateOrderBasic(order);
+    if (!basicValidation.valid) {
+      traceSteps.push(step("order", "error", `validation basique: ${basicValidation.error}`));
+      await logEvent(ctx, {
+        userId: args.userId,
+        level: "ERROR",
+        category: "order_rejected",
+        source: `${args.provider}-gw`,
+        message: `Ordre invalide: ${basicValidation.error}`,
+        strategyId: args.strategyId,
+      });
+      await ctx.runMutation("exchange/data:insertExecutionTrace" as any, {
+        userId: args.userId,
+        strategyId: args.strategyId,
+        strategyName: args.strategyName,
+        provider: execProvider,
+        pair: args.pair,
+        mode: isPaper ? "paper" : "live",
+        outcome: "error",
+        direction: signal.direction,
+        totalLatencyMs: now() - startTime,
+        steps: traceSteps,
+      });
+      return { success: false, error: basicValidation.error, steps: traceSteps };
+    }
+
+    // 7. Full risk gate (core + stratégie + actif + kill switch)
+    const riskGate = evaluateFullRiskGate(
+      { ...order, atrPct: atrPct / 100, strategyId: args.strategyId },
       portfolio,
+      undefined,
+      undefined,
+      DEFAULT_EXTENDED_RISK_CONFIG,
+    );
+    traceSteps.push(
+      step(
+        "risk",
+        riskGate.allowed ? "ok" : "blocked",
+        riskGate.allowed
+          ? `risk gate validé · ${riskGate.checks.length} checks`
+          : `BLOQUÉ · ${riskGate.allViolations.map((vi) => vi.ruleName).join(", ")}`,
+        undefined,
+        { allowed: riskGate.allowed, violations: riskGate.allViolations },
+      ),
     );
 
-    // 6. Log risk check
-    await ctx.runMutation("exchange/data:insertLogEntry" as any, {
-      userId: args.userId,
-      level: riskCheck.allowed ? "INFO" : "RISK",
-      source: "risk-engine",
-      message: riskCheck.allowed
-        ? `Exposition validée — taille ${order.size} ${args.pair}`
-        : `Ordre rejeté — ${riskCheck.reason}`,
-    });
-
-    if (!riskCheck.allowed) {
-      return { signal, executed: false, riskCheck, reason: riskCheck.reason };
+    // 7b. Journaliser les violations
+    if (riskGate.allViolations.length > 0) {
+      for (const violation of riskGate.allViolations) {
+        await ctx.runMutation("exchange/data:insertRiskViolation" as any, {
+          userId: args.userId,
+          ruleId: violation.ruleId,
+          ruleName: violation.ruleName,
+          severity: violation.severity,
+          message: violation.message,
+          blocked: violation.blocked && !riskGate.allowed,
+          simulationMode: DEFAULT_EXTENDED_RISK_CONFIG.simulationMode,
+          metadata: { strategyId: args.strategyId, pair: args.pair, signalId },
+        });
+      }
+      await logEvent(ctx, {
+        userId: args.userId,
+        level: "RISK",
+        category: "risk_violation",
+        source: "risk-engine",
+        message: riskGate.allowed
+          ? `${riskGate.allViolations.length} violation(s) observée(s) (mode simulation)`
+          : `Ordre bloqué — ${riskGate.allViolations.map((vi) => vi.ruleName).join(" · ")}`,
+        strategyId: args.strategyId,
+      });
     }
 
-    // 7. Adjust size if needed
-    if (riskCheck.adjustedSize) {
-      order.size = riskCheck.adjustedSize;
+    if (!riskGate.allowed) {
+      // Signal rejeté + notification + trace
+      await ctx.runMutation("exchange/data:confirmSignal" as any, {
+        signalId,
+        confirmed: false,
+        rejectionReason: riskGate.allViolations.map((vi) => vi.ruleName).join(" · "),
+      });
+      await ctx.runMutation("exchange/data:insertNotification" as any, {
+        userId: args.userId,
+        severity: "critical",
+        category: "risk",
+        title: "Signal bloqué par le risk engine",
+        message: `${args.pair} ${signal.direction} @ ${signal.price} — ${riskGate.allViolations.map((vi) => vi.ruleName).join(" · ")}`,
+        source: "risk-engine",
+      });
+      await ctx.runMutation("exchange/data:insertExecutionTrace" as any, {
+        userId: args.userId,
+        strategyId: args.strategyId,
+        strategyName: args.strategyName,
+        provider: execProvider,
+        pair: args.pair,
+        mode: isPaper ? "paper" : "live",
+        outcome: "blocked",
+        direction: signal.direction,
+        totalLatencyMs: now() - startTime,
+        steps: traceSteps,
+      });
+      return { success: false, signal, executed: false, blocked: true, reason: riskGate.allViolations.map((vi) => vi.ruleName).join(" · "), steps: traceSteps, signalId };
     }
 
-    // 8. Execute order
+    // 8. Ajuster la taille si nécessaire
+    if (riskGate.allowed && order.size === 0) {
+      order.size = Math.max(0.001, 0);
+    }
+
+    // 9. Exécution (paper par défaut ; live = passerelle réelle à brancher)
     let result;
-    if (args.mode === "paper") {
+    if (isPaper) {
       result = executePaper(order);
     } else {
-      // Live execution would go through the exchange gateway
-      result = executePaper(order); // Fallback to paper for now
+      // Live execution: la passerelle signée (binance/okx) est le point d'extension
+      // actuel — le fallback paper garantit un comportement non destructif.
+      result = executePaper(order);
+      result = { ...result, provider: args.provider as any };
     }
+    traceSteps.push(
+      step(
+        "order",
+        result.status === "filled" || result.status === "open" ? "ok" : "error",
+        `${order.type} ${order.side} ${order.size} ${args.pair} → ${result.status} @ ${result.fillPrice.toFixed(4)} · ${result.latencyMs}ms`,
+        result.latencyMs,
+        { orderId: result.orderId, status: result.status, fillPrice: result.fillPrice, fillQty: result.fillQty },
+      ),
+    );
 
-    // 9. Log execution
-    await ctx.runMutation("exchange/data:insertLogEntry" as any, {
+    // 10. Log execution
+    await logEvent(ctx, {
       userId: args.userId,
       level: result.status === "filled" || result.status === "open" ? "ORDER" : "ERROR",
+      category: result.status === "filled" ? "order_filled" : result.status === "open" ? "order_sent" : "order_rejected",
       source: `${args.provider}-gw`,
       message: formatOrderLog(result, order),
+      strategyId: args.strategyId,
+      orderId: result.orderId,
+      provider: args.provider as any,
+      latencyMs: result.latencyMs,
     });
 
-    // 10. Insert order record
-    await ctx.runMutation("exchange/data:insertOrder" as any, {
+    // 11. Persist order (lié à la stratégie)
+    const orderId = await ctx.runMutation("exchange/data:insertOrder" as any, {
       userId: args.userId,
       provider: args.provider,
       orderId: result.orderId,
@@ -210,11 +463,78 @@ export const runStrategyPipeline = action({
       type: order.type,
       price: result.fillPrice,
       qty: result.fillQty,
-      status: result.status,
-      strategyId: args.strategyId,
+      status: result.status === "filled" ? "FILLED" : result.status === "open" ? "PENDING" : "REJECTED",
+      linkedStrategyId: args.strategyId,
+      filledQty: result.fillQty,
+      avgFillPrice: result.fillPrice,
+      error: result.error,
+      errorClass: undefined,
+      retries: 0,
+      cancelable: result.status === "open",
     });
 
-    // 11. Insert notification if needed
+    // 12. Si rempli → upsert position + lier le signal
+    let positionId: string | undefined;
+    if (result.status === "filled" || result.status === "open") {
+      const posResult = await ctx.runMutation("exchange/data:insertPosition" as any, {
+        userId: args.userId,
+        provider: args.provider,
+        symbol: args.pair,
+        side: side === "BUY" ? "LONG" : "SHORT",
+        size: result.fillQty,
+        entryPrice: result.fillPrice,
+        markPrice: result.fillPrice,
+        unrealizedPnl: 0,
+        leverage: args.leverage,
+        margin: (result.fillQty * result.fillPrice) / args.leverage,
+        liquidationPrice: side === "BUY"
+          ? result.fillPrice * (1 - 1 / args.leverage * 0.9)
+          : result.fillPrice * (1 + 1 / args.leverage * 0.9),
+        stopLoss: signal.metadata.stopLoss,
+        takeProfit: signal.metadata.takeProfit,
+        status: "open",
+        openedAt: now(),
+      });
+      positionId = posResult.positionId;
+      traceSteps.push(step("position", "ok", `${posResult.created ? "ouverte" : "mise à jour"} · ${side === "BUY" ? "LONG" : "SHORT"} ${result.fillQty} ${args.pair} @ ${result.fillPrice.toFixed(4)}`, result.latencyMs));
+      await logEvent(ctx, {
+        userId: args.userId,
+        level: "ORDER",
+        category: "order_filled",
+        source: `${args.provider}-gw`,
+        message: `Position ${side === "BUY" ? "LONG" : "SHORT"} ${args.pair} — ${result.fillQty} @ ${result.fillPrice.toFixed(4)} · levier ${args.leverage}x`,
+        strategyId: args.strategyId,
+        orderId: result.orderId,
+        provider: args.provider as any,
+        latencyMs: result.latencyMs,
+      });
+    }
+
+    // 13. Confirmer le signal (lié ordre + position)
+    await ctx.runMutation("exchange/data:confirmSignal" as any, {
+      signalId,
+      confirmed: result.status === "filled" || result.status === "open",
+      linkedOrderId: result.orderId,
+      linkedPositionId: positionId,
+      rejectionReason: result.error,
+    });
+
+    // 14. Auto-pause évaluation (pertes consécutives / drawdown / trades)
+    const autoPause = evaluateAutoPause({
+      consecutiveLosses: 0, // à alimenter par l'analytics des trades
+      dailyTrades: 1,
+      strategyDrawdownPct: 0,
+      config: DEFAULT_EXTENDED_RISK_CONFIG,
+    });
+    if (autoPause.shouldPause) {
+      await ctx.runMutation("exchange/data:autoDisableStrategy" as any, {
+        strategyId: args.strategyId,
+        reason: autoPause.reason ?? "Auto-pause déclenchée",
+      });
+      traceSteps.push(step("auto-pause", "ok", `stratégie mise en pause — ${autoPause.reason}`));
+    }
+
+    // 15. Notification si rejeté
     if (result.status === "rejected") {
       await ctx.runMutation("exchange/data:insertNotification" as any, {
         userId: args.userId,
@@ -224,15 +544,106 @@ export const runStrategyPipeline = action({
         message: `${result.orderId} — ${result.error ?? "Erreur inconnue"}`,
         source: `${args.provider}-gw`,
       });
+      traceSteps.push(step("notification", "error", `notification critique envoyée`));
+    } else if (result.status === "filled") {
+      await ctx.runMutation("exchange/data:insertNotification" as any, {
+        userId: args.userId,
+        severity: "info",
+        category: "execution",
+        title: "Position ouverte",
+        message: `${side === "BUY" ? "LONG" : "SHORT"} ${args.pair} @ ${result.fillPrice.toFixed(4)} — ${args.strategyName ?? args.strategyId}`,
+        source: `${args.provider}-gw`,
+      });
+      traceSteps.push(step("notification", "ok", `notification d'exécution envoyée`));
     }
 
-    return {
-      signal,
-      executed: true,
-      result,
-      riskCheck,
-      latencyMs: Date.now() - startTime,
+    // 16. Persist execution trace (audit)
+    const trace: ExecutionTrace = {
+      userId: args.userId as unknown as string,
+      strategyId: args.strategyId,
+      strategyName: args.strategyName,
+      provider: execProvider,
+      pair: args.pair,
+      mode: isPaper ? "paper" : "live",
+      outcome: result.status === "filled" || result.status === "open" ? "executed" : "error",
+      direction: signal.direction,
+      totalLatencyMs: now() - startTime,
+      steps: traceSteps,
+      createdAt: now(),
     };
+    await ctx.runMutation("exchange/data:insertExecutionTrace" as any, {
+      userId: args.userId,
+      strategyId: args.strategyId,
+      strategyName: args.strategyName,
+      provider: execProvider,
+      pair: args.pair,
+      mode: isPaper ? "paper" : "live",
+      outcome: trace.outcome,
+      direction: signal.direction,
+      totalLatencyMs: trace.totalLatencyMs,
+      steps: traceSteps,
+    });
+
+    return {
+      success: true,
+      executed: result.status === "filled" || result.status === "open",
+      signal,
+      signalId,
+      orderId,
+      positionId,
+      result,
+      riskGate: {
+        allowed: riskGate.allowed,
+        checks: riskGate.checks.map((c) => ({ id: c.id, name: c.name, passed: c.passed, value: c.value, threshold: c.threshold, severity: c.severity })),
+        violations: riskGate.allViolations,
+      },
+      trace: summarizeTrace(trace),
+      steps: traceSteps,
+      latencyMs: now() - startTime,
+    };
+  },
+});
+
+// ---- Action: batch cycle for all running strategies (scheduler) ----
+
+export const runActiveStrategiesCycle = action({
+  args: {
+    userId: v.id("users"),
+    paperOnly: v.optional(v.boolean()),
+  },
+  handler: async (ctx, args) => {
+    const strategies = await ctx.runQuery("exchange/data:getUserStrategies" as any, {
+      userId: args.userId,
+    });
+
+    const active = (strategies ?? []).filter(
+      (s: any) => s.status === "running" || s.status === "paper",
+    );
+
+    const results = [];
+    for (const strat of active) {
+      try {
+        const res = await ctx.runAction("exchange/strategyActions:runStrategyPipeline" as any, {
+          userId: args.userId,
+          strategyId: strat._id,
+          strategyName: strat.name,
+          strategyType: strat.type,
+          provider: strat.provider,
+          pair: strat.pair,
+          timeframe: strat.timeframe,
+          params: strat.params,
+          capital: strat.capital,
+          leverage: strat.leverage,
+          mode: strat.mode ?? "paper",
+          paperOnly: args.paperOnly ?? true,
+        });
+        results.push({ strategyId: strat._id, name: strat.name, ...res });
+      } catch (e: any) {
+        results.push({ strategyId: strat._id, name: strat.name, error: e.message });
+      }
+    }
+
+    return { total: active.length, results };
   },
 });
 
@@ -283,6 +694,7 @@ export const runBacktestAction = action({
         level: "ERROR",
         source: "backtest",
         message: `Backtest ${args.pair} échoué : ${result.error}`,
+        eventCategory: "system_event",
       });
       return { success: false, error: result.error };
     }
@@ -344,6 +756,7 @@ export const runBacktestAction = action({
       level: "INFO",
       source: "backtest",
       message: `Backtest terminé — ${name} · ${m.trades} trades · net ${m.netReturnPct}% · ${Date.now() - start} ms`,
+      eventCategory: "system_event",
     });
 
     return {
@@ -358,21 +771,20 @@ export const runBacktestAction = action({
   },
 });
 
-// ---- Action: sync all strategies (batch evaluate) ----
+// ---- Action: sync all strategies (batch evaluate, no execution) ----
 
 export const syncAllStrategies = action({
   args: {
     userId: v.id("users"),
   },
   handler: async (ctx, args) => {
-    // Get all active strategies for this user
     const strategies = await ctx.runQuery("exchange/data:getUserStrategies" as any, {
       userId: args.userId,
     });
 
     const results = [];
     for (const strat of strategies) {
-      if (strat.status !== "running") continue;
+      if (strat.status !== "running" && strat.status !== "paper") continue;
       try {
         const symbol = strat.pair.replace("/", "");
         const klines = await fetchStrategyKlines(

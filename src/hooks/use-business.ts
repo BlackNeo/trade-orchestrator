@@ -377,12 +377,13 @@ export function useSettings() {
   };
 }
 
-// ---- Strategy Execution ----
+// ---- Strategy Execution (E2E pipeline) ----
 
 export function useStrategyExecution() {
   const { user } = useAuth();
   const evaluateStrategy = useAction(api.exchange.strategyActions.evaluateStrategy);
   const runPipeline = useAction(api.exchange.strategyActions.runStrategyPipeline);
+  const runCycle = useAction(api.exchange.strategyActions.runActiveStrategiesCycle);
 
   const evaluate = useCallback(
     async (opts: {
@@ -398,9 +399,11 @@ export function useStrategyExecution() {
     [evaluateStrategy]
   );
 
+  /** Cycle complet E2E : signal → risk → ordre → position → audit. */
   const execute = useCallback(
     async (opts: {
       strategyId: string;
+      strategyName?: string;
       strategyType: string;
       provider: string;
       pair: string;
@@ -409,6 +412,7 @@ export function useStrategyExecution() {
       capital: number;
       leverage: number;
       mode: "paper" | "live";
+      paperOnly?: boolean;
     }) => {
       if (!user) throw new Error("Not authenticated");
       return runPipeline({
@@ -419,5 +423,28 @@ export function useStrategyExecution() {
     [user, runPipeline]
   );
 
-  return { evaluate, execute };
+  /** Batch : exécute le pipeline pour toutes les stratégies actives. */
+  const runAll = useCallback(
+    async (opts: { paperOnly?: boolean }) => {
+      if (!user) throw new Error("Not authenticated");
+      return runCycle({ userId: user._id, ...opts });
+    },
+    [user, runCycle]
+  );
+
+  return { evaluate, execute, runAll };
+}
+
+// ---- Execution Traces (piste d'audit du pipeline) ----
+
+export function usePipelineTraces(limit?: number) {
+  const { user } = useAuth();
+  const traces = useQuery(
+    api.exchange.data.getExecutionTraces,
+    user ? { userId: user._id, limit } : "skip"
+  );
+  return {
+    traces: traces ?? [],
+    isLoading: traces === undefined,
+  };
 }

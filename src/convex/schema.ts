@@ -301,6 +301,25 @@ const schema = defineSchema(
     }).index("by_user", ["userId"])
       .index("by_user_time", ["userId", "timestamp"]),
 
+    executionTraces: defineTable({
+      userId: v.id("users"),
+      strategyId: v.string(),
+      strategyName: v.optional(v.string()),
+      provider: v.union(v.literal("binance"), v.literal("okx"), v.literal("paper")),
+      pair: v.string(),
+      mode: v.union(v.literal("paper"), v.literal("live")),
+      outcome: v.union(
+        v.literal("executed"), v.literal("blocked"),
+        v.literal("no-signal"), v.literal("error"),
+      ),
+      direction: v.union(v.literal("LONG"), v.literal("SHORT"), v.literal("NONE")),
+      totalLatencyMs: v.number(),
+      steps: v.array(v.any()),
+      createdAt: v.number(),
+    }).index("by_user", ["userId"])
+      .index("by_strategy", ["strategyId"])
+      .index("by_user_time", ["userId", "createdAt"]),
+
     userSettings: defineTable({
       userId: v.id("users"),
       currency: v.optional(v.string()),

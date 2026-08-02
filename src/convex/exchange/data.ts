@@ -123,6 +123,78 @@ export const upsertBalances = mutation({
   },
 });
 
+export const insertPosition = mutation({
+  args: {
+    userId: v.id("users"),
+    provider: v.union(v.literal("binance"), v.literal("okx")),
+    symbol: v.string(),
+    side: v.union(v.literal("LONG"), v.literal("SHORT")),
+    size: v.number(),
+    entryPrice: v.number(),
+    markPrice: v.number(),
+    unrealizedPnl: v.number(),
+    leverage: v.number(),
+    margin: v.number(),
+    liquidationPrice: v.number(),
+    stopLoss: v.optional(v.number()),
+    takeProfit: v.optional(v.number()),
+    trailingStop: v.optional(v.number()),
+    status: v.optional(v.union(v.literal("open"), v.literal("closed"), v.literal("partial"))),
+    openedAt: v.optional(v.number()),
+  },
+  handler: async (ctx, args) => {
+    // Upsert: une seule position ouverte par (user, provider, symbol)
+    const existing = await ctx.db
+      .query("accountPositions")
+      .withIndex("by_user_provider", (q) =>
+        q.eq("userId", args.userId).eq("provider", args.provider),
+      )
+      .filter((q) => q.eq(q.field("symbol"), args.symbol))
+      .filter((q) => q.eq(q.field("status"), "open"))
+      .first();
+
+    const now = Date.now();
+    if (existing) {
+      await ctx.db.patch(existing._id, {
+        side: args.side,
+        size: args.size,
+        entryPrice: args.entryPrice,
+        markPrice: args.markPrice,
+        unrealizedPnl: args.unrealizedPnl,
+        leverage: args.leverage,
+        margin: args.margin,
+        liquidationPrice: args.liquidationPrice,
+        stopLoss: args.stopLoss,
+        takeProfit: args.takeProfit,
+        trailingStop: args.trailingStop,
+        timestamp: now,
+      });
+      return { positionId: existing._id, created: false };
+    }
+
+    const positionId = await ctx.db.insert("accountPositions", {
+      userId: args.userId,
+      provider: args.provider,
+      symbol: args.symbol,
+      side: args.side,
+      size: args.size,
+      entryPrice: args.entryPrice,
+      markPrice: args.markPrice,
+      unrealizedPnl: args.unrealizedPnl,
+      leverage: args.leverage,
+      margin: args.margin,
+      liquidationPrice: args.liquidationPrice,
+      stopLoss: args.stopLoss,
+      takeProfit: args.takeProfit,
+      trailingStop: args.trailingStop,
+      status: args.status ?? "open",
+      openedAt: args.openedAt ?? now,
+      timestamp: now,
+    });
+    return { positionId, created: true };
+  },
+});
+
 export const upsertPositions = mutation({
   args: {
     userId: v.id("users"),
@@ -1162,6 +1234,44 @@ export const getUserBacktests = query({
       .query("backtestResults")
       .withIndex("by_user", (q) => q.eq("userId", args.userId))
       .collect();
+  },
+});
+
+// ---- Execution Traces ----
+
+export const insertExecutionTrace = mutation({
+  args: {
+    userId: v.id("users"),
+    strategyId: v.string(),
+    strategyName: v.optional(v.string()),
+    provider: v.union(v.literal("binance"), v.literal("okx"), v.literal("paper")),
+    pair: v.string(),
+    mode: v.union(v.literal("paper"), v.literal("live")),
+    outcome: v.union(
+      v.literal("executed"), v.literal("blocked"),
+      v.literal("no-signal"), v.literal("error"),
+    ),
+    direction: v.union(v.literal("LONG"), v.literal("SHORT"), v.literal("NONE")),
+    totalLatencyMs: v.number(),
+    steps: v.array(v.any()),
+  },
+  handler: async (ctx, args) => {
+    await ctx.db.insert("executionTraces", {
+      ...args,
+      createdAt: Date.now(),
+    });
+  },
+});
+
+export const getExecutionTraces = query({
+  args: { userId: v.id("users"), limit: v.optional(v.number()) },
+  handler: async (ctx, args) => {
+    const limit = args.limit ?? 50;
+    return await ctx.db
+      .query("executionTraces")
+      .withIndex("by_user_time", (q) => q.eq("userId", args.userId))
+      .order("desc")
+      .take(limit);
   },
 });
 

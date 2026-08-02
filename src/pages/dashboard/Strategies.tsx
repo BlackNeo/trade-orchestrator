@@ -23,7 +23,7 @@ import {
 } from "@/components/ui/select";
 import { validateStrategyParams } from "@/convex/strategy/params";
 import { useMarketTickers, useSyncExchangeData } from "@/hooks/use-exchange";
-import { useStrategies, useStrategyVersions } from "@/hooks/use-business";
+import { useStrategies, useStrategyExecution, useStrategyVersions } from "@/hooks/use-business";
 import {
   STRATEGIES as SEED,
   STRATEGY_PARAM_FIELDS,
@@ -38,7 +38,7 @@ import {
   type StrategyType,
 } from "@/lib/trading-data";
 import { cn } from "@/lib/utils";
-import { Pause, Play, Plus, RefreshCw, Settings2, ShieldAlert, Copy, GitBranch } from "lucide-react";
+import { Pause, Play, Plus, RefreshCw, Settings2, ShieldAlert, Copy, GitBranch, PlayCircle, Loader2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -442,7 +442,10 @@ export function Strategies() {
   const { strategies, isLoading, add, toggleStatus, updateParams, duplicate, autoDisable, remove } = useStrategies();
   const { tickers, isLoading: tickersLoading } = useMarketTickers();
   const { syncMarketData, isSyncing } = useSyncExchangeData();
+  const { execute } = useStrategyExecution();
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [runningId, setRunningId] = useState<string | null>(null);
+  const [lastTrace, setLastTrace] = useState<string | null>(null);
   const seededRef = useRef(false);
 
   const selected = strategies.find((s) => s._id === selectedId) ?? null;
@@ -503,6 +506,41 @@ export function Strategies() {
       toast.info("Stratégie supprimée.");
     } catch (err: any) {
       toast.error(`Erreur: ${err.message}`);
+    }
+  };
+
+  /** Déclenche le pipeline E2E : signal → risk → ordre → position → audit. */
+  const handleRunCycle = async (strategy: any) => {
+    setRunningId(strategy._id);
+    setLastTrace(null);
+    try {
+      const res: any = await execute({
+        strategyId: strategy._id,
+        strategyName: strategy.name,
+        strategyType: strategy.type,
+        provider: strategy.provider,
+        pair: strategy.pair,
+        timeframe: strategy.timeframe,
+        params: strategy.params ?? [],
+        capital: strategy.capital ?? 10000,
+        leverage: strategy.leverage ?? 3,
+        mode: "paper",
+        paperOnly: true,
+      });
+      setLastTrace(res?.trace ?? null);
+      if (res?.executed) {
+        toast.success(`Cycle exécuté — ${strategy.pair} ${res.signal?.direction ?? ""} · ${res.result?.fillPrice?.toFixed(4) ?? ""} · ${res.latencyMs ?? 0}ms`);
+      } else if (res?.blocked) {
+        toast.warning(`Cycle bloqué — ${res.reason ?? "risk engine"}`);
+      } else if (res?.reason === "no-signal") {
+        toast.info("Cycle terminé — aucun signal.");
+      } else {
+        toast.error(`Cycle en erreur — ${res?.error ?? "inconnu"}`);
+      }
+    } catch (err: any) {
+      toast.error(`Erreur pipeline: ${err.message}`);
+    } finally {
+      setRunningId(null);
     }
   };
 
@@ -672,7 +710,26 @@ export function Strategies() {
 
           <div className="space-y-4">
             <RiskRules strategy={selected} />
+            {lastTrace && (
+              <div className="rounded-md border border-ok/30 bg-ok/5 px-3 py-2.5 font-mono text-[10.5px] text-ink">
+                <span className="text-ok">▸ </span>
+                {lastTrace}
+              </div>
+            )}
             <div className="flex flex-col gap-2">
+              <Button
+                size="sm"
+                className="gap-1.5 font-mono"
+                onClick={() => handleRunCycle(selected)}
+                disabled={runningId === selected._id || selected.status === "stopped"}
+              >
+                {runningId === selected._id ? (
+                  <Loader2 className="size-3.5 animate-spin" />
+                ) : (
+                  <PlayCircle className="size-3.5" />
+                )}
+                {runningId === selected._id ? "cycle en cours..." : "run cycle (paper)"}
+              </Button>
               {selected.status === "stopped" ? (
                 <Button variant="outline" className="font-mono" onClick={() => toggleStatus(selected._id, selected.status)}>
                   <Play className="size-3.5 text-ok" /> relancer
