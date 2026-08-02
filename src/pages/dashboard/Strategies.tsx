@@ -25,6 +25,7 @@ import { validateStrategyParams } from "@/convex/strategy/params";
 import { SWIFT_PRESETS } from "@/convex/strategy/schema";
 import { useMarketTickers, useSyncExchangeData } from "@/hooks/use-exchange";
 import { useStrategies, useStrategyExecution, useStrategyVersions } from "@/hooks/use-business";
+import { useDemoExecution, useDemoAccount } from "@/hooks/use-demo";
 import {
   STRATEGIES as SEED,
   STRATEGY_PARAM_FIELDS,
@@ -39,7 +40,7 @@ import {
   type StrategyType,
 } from "@/lib/trading-data";
 import { cn } from "@/lib/utils";
-import { Pause, Play, Plus, RefreshCw, Settings2, ShieldAlert, Copy, GitBranch, PlayCircle, Loader2, Activity } from "lucide-react";
+import { Pause, Play, Plus, RefreshCw, Settings2, ShieldAlert, Copy, GitBranch, PlayCircle, Loader2, Activity, TestTube } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -529,8 +530,11 @@ export function Strategies() {
   const { tickers, isLoading: tickersLoading } = useMarketTickers();
   const { syncMarketData, isSyncing } = useSyncExchangeData();
   const { execute } = useStrategyExecution();
+  const { execute: executeDemo, runAll: runDemoAll } = useDemoExecution();
+  const { isActive: isDemoActive } = useDemoAccount();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [runningId, setRunningId] = useState<string | null>(null);
+  const [runningDemo, setRunningDemo] = useState(false);
   const [lastTrace, setLastTrace] = useState<string | null>(null);
   const seededRef = useRef(false);
 
@@ -629,6 +633,39 @@ export function Strategies() {
       toast.error(`Erreur pipeline: ${err.message}`);
     } finally {
       setRunningId(null);
+    }
+  };
+
+  /** Déclenche le pipeline démo : signal → risk → ordre simulé → position virtuelle. */
+  const handleRunDemoCycle = async (strategy: any) => {
+    setRunningDemo(true);
+    setLastTrace(null);
+    try {
+      const res: any = await executeDemo({
+        strategyId: strategy._id,
+        strategyName: strategy.name,
+        strategyType: strategy.type,
+        provider: strategy.provider,
+        pair: strategy.pair,
+        timeframe: strategy.timeframe,
+        params: strategy.params ?? [],
+        capital: strategy.capital ?? 10000,
+        leverage: strategy.leverage ?? 3,
+      });
+      setLastTrace(res?.trace ?? null);
+      if (res?.executed) {
+        toast.success(`Cycle démo — ${strategy.pair} ${res.signal?.direction ?? ""} · PnL: ${res.result?.pnl?.toFixed(2) ?? "?"} USDT`);
+      } else if (res?.blocked) {
+        toast.warning(`Cycle démo bloqué — ${res.reason ?? "risk engine"}`);
+      } else if (res?.reason === "no-signal") {
+        toast.info("Cycle démo — aucun signal.");
+      } else {
+        toast.error(`Cycle démo erreur — ${res?.error ?? "inconnu"}`);
+      }
+    } catch (err: any) {
+      toast.error(`Erreur démo: ${err.message}`);
+    } finally {
+      setRunningDemo(false);
     }
   };
 
@@ -819,6 +856,21 @@ export function Strategies() {
                   <PlayCircle className="size-3.5" />
                 )}
                 {runningId === selected._id ? "cycle en cours..." : "run cycle (paper)"}
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                className="gap-1.5 font-mono"
+                onClick={() => handleRunDemoCycle(selected)}
+                disabled={runningDemo || !isDemoActive || selected.status === "stopped"}
+                title={!isDemoActive ? "Activez le mode démo dans Settings" : undefined}
+              >
+                {runningDemo ? (
+                  <Loader2 className="size-3.5 animate-spin" />
+                ) : (
+                  <TestTube className="size-3.5" />
+                )}
+                {runningDemo ? "démo en cours..." : "run cycle (démo)"}
               </Button>
               {selected.status === "stopped" ? (
                 <Button variant="outline" className="font-mono" onClick={() => toggleStatus(selected._id, selected.status)}>

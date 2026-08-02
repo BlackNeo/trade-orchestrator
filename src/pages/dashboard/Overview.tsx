@@ -12,6 +12,7 @@ import { TermCell, TermHead, TermRow, TermTable } from "@/components/terminal/Te
 import { TermWindow } from "@/components/terminal/TermWindow";
 import { useOverview, type OverviewKPIs } from "@/hooks/use-overview";
 import { useSyncExchangeData } from "@/hooks/use-exchange";
+import { useDemoAccount } from "@/hooks/use-demo";
 import { STRATEGIES, fmtUsd, fmtSigned, type Strategy } from "@/lib/trading-data";
 import { cn } from "@/lib/utils";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -37,6 +38,7 @@ import {
   TrendingUp,
   TrendingDown,
   Clock,
+  TestTube,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -231,6 +233,7 @@ function OverviewEmpty() {
 export function Overview() {
   const { kpis, isLoading, hasLiveData, isDemo, dataSource } = useOverview();
   const { syncMarketData, syncAccountData, isSyncing } = useSyncExchangeData();
+  const { account: demoAccount, isActive: isDemoActive } = useDemoAccount();
   const [lastRefresh, setLastRefresh] = useState(Date.now());
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -299,6 +302,13 @@ export function Overview() {
           <Pill tone={statusPillTone[dataSource]} pulse={hasLiveData}>
             {hasLiveData ? "données live" : "mode démo"}
           </Pill>
+          {isDemoActive && (
+            <div className="flex items-center gap-1.5 rounded-md border border-warn/30 bg-warn/[0.06] px-2.5 py-1">
+              <TestTube className="size-3 text-warn" />
+              <span className="text-[10.5px] font-semibold text-warn">DEMO</span>
+              <span className="text-[10px] text-dim">· {Number(demoAccount?.currentCapital ?? 0).toLocaleString()} USDT</span>
+            </div>
+          )}
         </div>
       </div>
 

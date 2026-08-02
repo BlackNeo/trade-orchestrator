@@ -331,8 +331,103 @@ const schema = defineSchema(
       defaultStrategyParams: v.optional(v.any()),
       riskConfig: v.optional(v.any()),
       notifConfig: v.optional(v.any()),
+      // --- Demo mode config ---
+      demoMode: v.optional(v.boolean()),
+      demoConfig: v.optional(v.any()),
       updatedAt: v.number(),
     }).index("by_user", ["userId"]),
+
+    // --- Demo Account (capital virtuel séparé) ---
+    demoAccounts: defineTable({
+      userId: v.id("users"),
+      provider: v.union(v.literal("binance"), v.literal("okx")),
+      initialCapital: v.number(),
+      currentCapital: v.number(),
+      realizedPnl: v.number(),
+      unrealizedPnl: v.number(),
+      peakCapital: v.number(),
+      drawdownPct: v.number(),
+      maxDrawdownPct: v.number(),
+      dailyPnl: v.number(),
+      dailyPnlPct: v.number(),
+      totalFees: v.number(),
+      totalTrades: v.number(),
+      winningTrades: v.number(),
+      losingTrades: v.number(),
+      isActive: v.boolean(),
+      maxDrawdownLimit: v.number(),
+      dailyLossLimit: v.number(),
+      autoStopTriggered: v.boolean(),
+      autoStopReason: v.optional(v.string()),
+      createdAt: v.number(),
+      updatedAt: v.number(),
+    }).index("by_user", ["userId"])
+      .index("by_user_active", ["userId", "isActive"]),
+
+    // --- Demo Positions (positions virtuelles séparées) ---
+    demoPositions: defineTable({
+      userId: v.id("users"),
+      provider: v.union(v.literal("binance"), v.literal("okx")),
+      symbol: v.string(),
+      side: v.union(v.literal("LONG"), v.literal("SHORT")),
+      size: v.number(),
+      entryPrice: v.number(),
+      markPrice: v.number(),
+      unrealizedPnl: v.number(),
+      leverage: v.number(),
+      margin: v.number(),
+      liquidationPrice: v.number(),
+      stopLoss: v.optional(v.number()),
+      takeProfit: v.optional(v.number()),
+      trailingStop: v.optional(v.number()),
+      realizedPnl: v.optional(v.number()),
+      status: v.union(v.literal("open"), v.literal("closed"), v.literal("partial")),
+      openedAt: v.number(),
+      closedAt: v.optional(v.number()),
+      closePrice: v.optional(v.number()),
+      fees: v.number(),
+      strategyId: v.optional(v.string()),
+      timestamp: v.number(),
+    }).index("by_user", ["userId"])
+      .index("by_user_status", ["userId", "status"])
+      .index("by_user_provider", ["userId", "provider"]),
+
+    // --- Demo Orders (ordres simulés séparés) ---
+    demoOrders: defineTable({
+      userId: v.id("users"),
+      provider: v.union(v.literal("binance"), v.literal("okx")),
+      orderId: v.string(),
+      symbol: v.string(),
+      side: v.union(v.literal("BUY"), v.literal("SELL")),
+      type: v.union(v.literal("MARKET"), v.literal("LIMIT"), v.literal("STOP")),
+      price: v.number(),
+      qty: v.number(),
+      status: v.union(
+        v.literal("FILLED"), v.literal("CANCELED"), v.literal("REJECTED"),
+      ),
+      filledQty: v.number(),
+      avgFillPrice: v.number(),
+      fees: v.number(),
+      slippage: v.number(),
+      latencyMs: v.number(),
+      linkedStrategyId: v.optional(v.string()),
+      linkedPositionId: v.optional(v.string()),
+      timestamp: v.number(),
+    }).index("by_user", ["userId"])
+      .index("by_user_time", ["userId", "timestamp"]),
+
+    // --- Demo Equity Curve (historique equity) ---
+    demoEquityCurve: defineTable({
+      userId: v.id("users"),
+      accountId: v.string(),
+      timestamp: v.number(),
+      equity: v.number(),
+      drawdown: v.number(),
+      realizedPnl: v.number(),
+      unrealizedPnl: v.number(),
+      tradesCount: v.number(),
+    }).index("by_user", ["userId"])
+      .index("by_account", ["accountId"]),
 
     backtestResults: defineTable({
       userId: v.id("users"),

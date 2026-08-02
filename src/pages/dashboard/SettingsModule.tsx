@@ -22,9 +22,10 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { useExchangeKeys, useSyncExchangeData } from "@/hooks/use-exchange";
 import { useSettings } from "@/hooks/use-business";
+import { useDemoAccount } from "@/hooks/use-demo";
 import { type Provider, STRATEGIES, POSITIONS, ORDERS, BACKTESTS, NOTIFICATIONS } from "@/lib/trading-data";
 import { cn } from "@/lib/utils";
-import { KeyRound, Plug, Plus, RefreshCw, Save, Trash2 } from "lucide-react";
+import { KeyRound, Plug, Plus, RefreshCw, Save, Trash2, TestTube, RotateCcw, AlertTriangle } from "lucide-react";
 import { useCallback, useState } from "react";
 import { toast } from "sonner";
 
@@ -90,6 +91,14 @@ export function SettingsModule() {
   const { keys, add, remove, test: testKey } = useExchangeKeys();
   const { syncAccountData, isSyncing } = useSyncExchangeData();
   const { settings, update: updateSettings } = useSettings();
+  const { account: demoAccount, isActive: isDemoActive, activateDemo, deactivateDemo, resetDemo } = useDemoAccount();
+
+  // Demo state
+  const [demoCapital, setDemoCapital] = useState(String(demoAccount?.initialCapital ?? 50000));
+  const [demoDrawdown, setDemoDrawdown] = useState(String(demoAccount?.maxDrawdownPct ?? 20));
+  const [demoDailyLoss, setDemoDailyLoss] = useState(String(demoAccount?.dailyLossLimit ?? 5));
+  const [togglingDemo, setTogglingDemo] = useState(false);
+  const [resettingDemo, setResettingDemo] = useState(false);
 
   // Form state
   const [provider, setProvider] = useState<Provider>("okx");
@@ -203,6 +212,39 @@ export function SettingsModule() {
 
   const toggleNotif = (k: keyof typeof notifs) => setNotifs((n) => ({ ...n, [k]: !n[k] }));
 
+  const toggleDemo = async () => {
+    setTogglingDemo(true);
+    try {
+      if (isDemoActive) {
+        await deactivateDemo();
+        toast.success("Mode démo désactivé.");
+      } else {
+        await activateDemo({
+          initialCapital: Number(demoCapital) || 50000,
+          maxDrawdownPct: Number(demoDrawdown) || 20,
+          dailyLossLimit: Number(demoDailyLoss) || 5,
+        });
+        toast.success("Mode démo activé — capital virtuel: " + Number(demoCapital).toLocaleString() + " USDT");
+      }
+    } catch (err: any) {
+      toast.error(`Erreur: ${err.message}`);
+    } finally {
+      setTogglingDemo(false);
+    }
+  };
+
+  const handleResetDemo = async () => {
+    setResettingDemo(true);
+    try {
+      await resetDemo();
+      toast.success("Compte démo réinitialisé.");
+    } catch (err: any) {
+      toast.error(`Erreur: ${err.message}`);
+    } finally {
+      setResettingDemo(false);
+    }
+  };
+
   return (
     <div className="fade-up space-y-8">
       <div className="flex items-start justify-between">
@@ -309,6 +351,77 @@ export function SettingsModule() {
             Recommandé : commencez en paper trading avant de basculer en live.
           </div>
         </TermWindow>
+      </div>
+
+      {/* Demo Mode */}
+      <div className="space-y-3">
+        <SectionHeading marker="##" title="Mode démo" right={
+          <Pill tone={isDemoActive ? "warn" : "muted"}>{isDemoActive ? "actif" : "inactif"}</Pill>
+        } />
+        <TermWindow title="demo://simulation">
+          <div className="divide-y divide-border/60">
+            <div className="flex items-center justify-between gap-4 px-3.5 py-3">
+              <div>
+                <p className="text-[12.5px] font-semibold text-ink">Activer le mode démo</p>
+                <p className="text-[11px] text-dim">Simule des trades avec un capital virtuel — aucune interaction avec vos fonds réels</p>
+              </div>
+              <div className="flex items-center gap-2">
+                <Pill tone={isDemoActive ? "ok" : "muted"}>{isDemoActive ? "DEMO" : "OFF"}</Pill>
+                <Switch checked={isDemoActive} onCheckedChange={toggleDemo} disabled={togglingDemo} />
+              </div>
+            </div>
+            <div className="flex items-center justify-between gap-4 px-3.5 py-3">
+              <div>
+                <p className="text-[12.5px] font-semibold text-ink">Capital initial</p>
+                <p className="text-[11px] text-dim">Bankroll virtuelle de départ (USDT)</p>
+              </div>
+              <Input value={demoCapital} onChange={(e) => setDemoCapital(e.target.value)} className="h-8 w-28 font-mono text-[12px] text-right" disabled={isDemoActive} />
+            </div>
+            <div className="flex items-center justify-between gap-4 px-3.5 py-3">
+              <div>
+                <p className="text-[12.5px] font-semibold text-ink">Drawdown max</p>
+                <p className="text-[11px] text-dim">Arrêt auto si perte cumulée atteinte (%)</p>
+              </div>
+              <Input value={demoDrawdown} onChange={(e) => setDemoDrawdown(e.target.value)} className="h-8 w-28 font-mono text-[12px] text-right" disabled={isDemoActive} />
+            </div>
+            <div className="flex items-center justify-between gap-4 px-3.5 py-3">
+              <div>
+                <p className="text-[12.5px] font-semibold text-ink">Perte journalière max</p>
+                <p className="text-[11px] text-dim">Limite de perte par jour (%)</p>
+              </div>
+              <Input value={demoDailyLoss} onChange={(e) => setDemoDailyLoss(e.target.value)} className="h-8 w-28 font-mono text-[12px] text-right" disabled={isDemoActive} />
+            </div>
+            {demoAccount && isDemoActive && (
+              <div className="px-3.5 py-3">
+                <p className="mb-2 text-[11px] font-semibold uppercase tracking-widest text-dim">État du compte démo</p>
+                <div className="grid grid-cols-2 gap-3 text-[11.5px]">
+                  <div className="flex justify-between"><span className="text-dim">Capital initial</span><span className="font-semibold tabular-nums text-ink">{Number(demoAccount.initialCapital).toLocaleString()} USDT</span></div>
+                  <div className="flex justify-between"><span className="text-dim">Capital courant</span><span className="font-semibold tabular-nums text-ink">{Number(demoAccount.currentCapital).toLocaleString()} USDT</span></div>
+                  <div className="flex justify-between"><span className="text-dim">PnL réalisé</span><span className={cn("font-semibold tabular-nums", (demoAccount.realizedPnl ?? 0) >= 0 ? "text-ok" : "text-danger")}>{(demoAccount.realizedPnl ?? 0) >= 0 ? "+" : ""}{Number(demoAccount.realizedPnl ?? 0).toFixed(2)} USDT</span></div>
+                  <div className="flex justify-between"><span className="text-dim">Drawdown max</span><span className="font-semibold tabular-nums text-danger">{Number(demoAccount.maxDrawdownPct).toFixed(1)}%</span></div>
+                </div>
+              </div>
+            )}
+          </div>
+          <div className="flex items-center justify-between border-t bg-muted/40 px-3.5 py-2.5">
+            <p className="text-[11px] text-dim">
+              <TestTube className="mr-1 inline size-3" />
+              Le mode démo utilise les données marché réelles mais aucun ordre n&apos;est envoyé.
+            </p>
+            {isDemoActive && (
+              <Button variant="outline" size="sm" className="gap-1.5 font-mono text-[11px]" onClick={handleResetDemo} disabled={resettingDemo}>
+                <RotateCcw className={cn("size-3.5", resettingDemo && "animate-spin")} />
+                reset
+              </Button>
+            )}
+          </div>
+        </TermWindow>
+        {!isDemoActive && (
+          <div className="rounded-lg border border-warn/30 bg-warn/[0.04] px-3.5 py-2.5 text-[11px] text-dim">
+            <AlertTriangle className="mr-1 inline size-3 text-warn" />
+            Activez le mode démo pour tester vos stratégies sans risque avant de passer en live.
+          </div>
+        )}
       </div>
 
       {/* Risk Config */}

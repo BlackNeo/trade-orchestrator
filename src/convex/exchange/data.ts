@@ -381,6 +381,19 @@ export const addExchangeKey = mutation({
     permissions: v.array(v.string()),
   },
   handler: async (ctx, args) => {
+    // Contrainte : un seul provider actif à la fois
+    const existingKeys = await ctx.db
+      .query("exchangeKeys")
+      .withIndex("by_user", (q) => q.eq("userId", args.userId))
+      .collect();
+
+    const activeKey = existingKeys.find((k) => k.isActive);
+    if (activeKey) {
+      throw new Error(
+        `Un seul provider peut être connecté à la fois. Supprimez la clé ${activeKey.provider.toUpperCase()} (« ${activeKey.label} ») avant d'en ajouter une nouvelle.`,
+      );
+    }
+
     return await ctx.db.insert("exchangeKeys", {
       ...args,
       isActive: true,
