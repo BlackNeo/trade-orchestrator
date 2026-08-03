@@ -4,11 +4,16 @@
  * Survit aux refreshes de page : mode d'exécution (demo/paper/live),
  * module actif, source de données, dernière visite.
  *
+ * Génère automatiquement un sessionId unique qui survit pendant toute
+ * la durée de vie du navigateur. Ce sessionId est utilisé pour grouper
+ * les logs par « session de trading ». Un nouveau sessionId est généré
+ * uniquement si l'ancien est absent (nouveau navigateur ou cache vidé).
+ *
  * Utilisation :
- *   const { session, setActiveModule, setExecutionMode, setDataSource } = useSession();
+ *   const { session, sessionId, setActiveModule, ... } = useSession();
  */
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 export type ExecutionMode = "demo" | "paper" | "live";
 export type DataSource = "demo" | "paper" | "live" | "testnet";
@@ -22,15 +27,31 @@ export interface SessionState {
   dataSource: DataSource;
   /** Timestamp de la dernière visite. */
   lastVisit: number;
+  /** Identifiant unique de session de trading (généré au premier accès). */
+  sessionId: string;
+  /** Timestamp de début de session. */
+  sessionStartedAt: number;
 }
 
 const STORAGE_KEY = "stratos_session";
+
+/** Génère un ID de session unique (16 caractères alphanumériques + timestamp). */
+function generateSessionId(): string {
+  const chars = "abcdefghijklmnopqrstuvwxyz0123456789";
+  let id = "";
+  for (let i = 0; i < 16; i++) {
+    id += chars.charAt(Math.floor(Math.random() * chars.length));
+  }
+  return `${id}-${Date.now().toString(36)}`;
+}
 
 const DEFAULT_SESSION: SessionState = {
   activeModule: "",
   executionMode: "demo",
   dataSource: "demo",
   lastVisit: Date.now(),
+  sessionId: generateSessionId(),
+  sessionStartedAt: Date.now(),
 };
 
 function readSession(): SessionState {
@@ -39,11 +60,15 @@ function readSession(): SessionState {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return { ...DEFAULT_SESSION };
     const parsed = JSON.parse(raw) as Partial<SessionState>;
+    // Ne régénère le sessionId QUE s'il est absent (nouveau navigateur / cache vidé)
+    const existingSessionId = parsed.sessionId ?? generateSessionId();
     return {
       activeModule: parsed.activeModule ?? DEFAULT_SESSION.activeModule,
       executionMode: parsed.executionMode ?? DEFAULT_SESSION.executionMode,
       dataSource: parsed.dataSource ?? DEFAULT_SESSION.dataSource,
       lastVisit: parsed.lastVisit ?? Date.now(),
+      sessionId: existingSessionId,
+      sessionStartedAt: parsed.sessionStartedAt ?? Date.now(),
     };
   } catch {
     return { ...DEFAULT_SESSION };
@@ -110,10 +135,29 @@ export function useSession() {
     });
   }, []);
 
+  /** Génère une nouvelle session (ex: reset manuel des logs). */
+  const regenerateSessionId = useCallback(() => {
+    setSession((prev) => {
+      const next = {
+        ...prev,
+        sessionId: generateSessionId(),
+        sessionStartedAt: Date.now(),
+        lastVisit: Date.now(),
+      };
+      writeSession(next);
+      return next;
+    });
+  }, []);
+
+  // Extraire le sessionId pour usage direct dans les appels log
+  const sessionId = useMemo(() => session.sessionId, [session.sessionId]);
+
   return {
     session,
+    sessionId,
     setActiveModule,
     setExecutionMode,
     setDataSource,
+    regenerateSessionId,
   };
 }

@@ -4,7 +4,8 @@ import { Stat } from "@/components/terminal/Stat";
 import { TermWindow } from "@/components/terminal/TermWindow";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { useLogs, useDeleteLogsBySession } from "@/hooks/use-business";
+import { useLogs, useDeleteLogsBySession, useSignals } from "@/hooks/use-business";
+import { useSession } from "@/hooks/use-session";
 import { SEED_LOGS, type LogLevel } from "@/lib/trading-data";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
@@ -12,6 +13,8 @@ import {
   AlertTriangle,
   Clock,
   ExternalLink,
+  History,
+  Layers,
   Pause,
   Play,
   RefreshCw,
@@ -47,8 +50,10 @@ const EVENT_CATEGORY_LABEL: Record<string, string> = {
 };
 
 export function Logs() {
+  const { sessionId, regenerateSessionId } = useSession();
   const [sessionFilter, setSessionFilter] = useState("");
   const { logs: dbLogs, isLoading } = useLogs(undefined, 300, sessionFilter || undefined);
+  const { signals } = useSignals(100);
   const deleteLogsBySession = useDeleteLogsBySession();
   const [deleting, setDeleting] = useState(false);
   const [paused, setPaused] = useState(false);
@@ -108,6 +113,44 @@ export function Logs() {
   }, [filtered, paused]);
 
   // Stats
+  // Session trading history — grouper les logs par sessionId pour avoir un résumé
+  const sessionSummary = useMemo(() => {
+    const sessions = new Map<string, {
+      firstSeen: number;
+      lastSeen: number;
+      total: number;
+      errors: number;
+      signals: number;
+      orders: number;
+      riskEvents: number;
+    }>();
+
+    for (const e of entries) {
+      const sid = (e as any).sessionId ?? "unknown";
+      const existing = sessions.get(sid) ?? {
+        firstSeen: e.timestamp,
+        lastSeen: e.timestamp,
+        total: 0, errors: 0, signals: 0, orders: 0, riskEvents: 0,
+      };
+      existing.total++;
+      if (e.level === "ERROR") existing.errors++;
+      else if (e.level === "SIGNAL") existing.signals++;
+      else if (e.level === "ORDER") existing.orders++;
+      else if (e.level === "RISK") existing.riskEvents++;
+      existing.lastSeen = Math.max(existing.lastSeen, e.timestamp);
+      existing.firstSeen = Math.min(existing.firstSeen, e.timestamp);
+      sessions.set(sid, existing);
+    }
+
+    return Array.from(sessions.entries())
+      .map(([sid, s]) => ({
+        sessionId: sid,
+        ...s,
+        durationMin: Math.round((s.lastSeen - s.firstSeen) / 60000),
+      }))
+      .sort((a, b) => b.lastSeen - a.lastSeen);
+  }, [entries]);
+
   const stats = useMemo(() => ({
     total: entries.length,
     errors: entries.filter((e) => e.level === "ERROR").length,
@@ -174,6 +217,74 @@ export function Logs() {
         <Stat label="Latence moy." value={`${stats.avgLatency.toFixed(0)} ms`} hint="API gateway" />
         <Stat label="Retries" value={String(stats.retries)} delta={stats.retries > 0 ? "↻" : undefined} />
       </div>
+
+      {/* Session active + historique */}
+      {sessionSummary.length > 0 && (
+        <div className="rounded-lg border border-border bg-card p-4">
+          <div className="flex items-center justify-between mb-3">
+            <div className="flex items-center gap-2">
+              <History className="size-4 text-dim" />
+              <span className="text-[12px] font-semibold text-ink">Historique des sessions de trading</span>
+              <Pill tone="muted">{sessionSummary.length} session{sessionSummary.length > 1 ? "s" : ""}</Pill>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="text-[10px] text-dim font-mono">actuelle : {sessionId.slice(0, 12)}...</span>
+              <Button 
+                variant="outline" 
+                size="sm" 
+                className="font-mono text-[10px]"
+                onClick={() => {
+                  regenerateSessionId();
+                  toast.success("Nouvelle session de trading créée");
+                }}
+              >
+                <RefreshCw className="size-3" />
+                nouvelle session
+              </Button>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-2 lg:grid-cols-6">
+            {sessionSummary.slice(0, 6).map((s) => (
+              <button
+                key={s.sessionId}
+                type="button"
+                onClick={() => setSessionFilter(sessionFilter === s.sessionId ? "" : s.sessionId)}
+                className={cn(
+                  "rounded-md border px-3 py-2 text-left transition-colors",
+                  sessionFilter === s.sessionId
+                    ? "border-ok/40 bg-accent"
+                    : "border-border hover:border-ok/30 hover:bg-accent/50"
+                )}
+              >
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-[10px] font-mono text-dim truncate max-w-[120px]">
+                    {s.sessionId === "unknown" ? "(sans session)" : s.sessionId.slice(0, 8)}
+                  </span>
+                  {s.sessionId === sessionId && (
+                    <span className="shrink-0 rounded-full size-1.5 bg-ok" />
+                  )}
+                </div>
+                <div className="mt-1 flex items-center gap-2 text-[11px] text-ink">
+                  <span className="font-semibold tabular-nums">{s.total}</span>
+                  <span className="text-dim">évts</span>
+                  {s.errors > 0 && (
+                    <span className="text-danger font-semibold tabular-nums ml-auto">{s.errors} ✕</span>
+                  )}
+                </div>
+                <div className="mt-0.5 flex items-center gap-1.5 text-[9.5px] text-dim">
+                  <Layers className="size-2.5" />
+                  <span>{s.orders} ordres</span>
+                  <span>·</span>
+                  <span>{s.signals} signaux</span>
+                </div>
+                <div className="mt-0.5 text-[9px] text-dim">
+                  {s.durationMin > 0 ? `${s.durationMin} min` : "< 1 min"}
+                </div>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Filters */}
       <div className="flex flex-wrap items-center justify-between gap-3">
