@@ -1,0 +1,26 @@
+{
+  "name": "STRATOS — Console de pilotage de trading automatisé",
+  "short_name": "STRATOS",
+  "description": "Pilotez, supervisez et améliorez vos stratégies de trading automatisé sur OKX et Binance.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#f7f6f1",
+  "theme_color": "#f7f6f1",
+  "categories": ["finance", "productivity", "business"],
+  "icons": [
+    {
+      "src": "/logo.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/logo.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

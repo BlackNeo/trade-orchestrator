@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="fr" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>STRATOS — QA Test Plan v1.0</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🧪</text></svg>">
+<style>
+  :root {
+    --ink: #1c1b18;
+    --dim: #6b6b5e;
+    --muted: #f5f4f0;
+    --card: #fafaf8;
+    --border: #e0ded8;
+    --ok: #2d7d46;
+    --warn: #c47d1a;
+    --danger: #c44a3a;
+    --accent: #f0ede6;
+  }
+  [data-theme="dark"] {
+    --ink: #e8e6dd;
+    --dim: #9e9d90;
+    --muted: #1a1a16;
+    --card: #1f1f1a;
+    --border: #363630;
+    --ok: #5cba6e;
+    --warn: #e0a64a;
+    --danger: #e06a5a;
+    --accent: #2a2a24;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "JetBrains Mono", "Fira Code", monospace;
+    background: var(--muted);
+    color: var(--ink);
+    line-height: 1.6;
+    font-size: 13px;
+    padding: 24px;
+    max-width: 1100px;
+    margin: 0 auto;
+  }
+  h1 { font-size: 18px; font-weight: 700; margin: 16px 0 8px; letter-spacing: -0.02em; }
+  h2 { font-size: 14px; font-weight: 700; margin: 24px 0 8px; text-transform: uppercase; letter-spacing: 0.12em; border-bottom: 1px solid var(--border); padding-bottom: 4px; }
+  h3 { font-size: 12px; font-weight: 700; margin: 16px 0 4px; color: var(--ok); }
+  h4 { font-size: 11px; font-weight: 700; margin: 12px 0 4px; }
+  .tag { display: inline-block; font-size: 10px; padding: 1px 6px; border-radius: 3px; font-weight: 700; text-transform: uppercase; }
+  .tag-critical { background: var(--danger); color: #fff; }
+  .tag-high { background: var(--warn); color: #fff; }
+  .tag-medium { background: var(--ok); color: #fff; }
+  .tag-low { background: var(--border); color: var(--ink); }
+  table { width: 100%; border-collapse: collapse; margin: 8px 0 16px; font-size: 11px; }
+  th { text-align: left; padding: 6px 8px; background: var(--accent); font-weight: 700; font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em; border-bottom: 2px solid var(--border); }
+  td { padding: 5px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  tr:hover { background: var(--accent); }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 6px; padding: 16px; margin: 12px 0; }
+  .checklist { list-style: none; padding: 0; }
+  .checklist li { padding: 4px 0; padding-left: 20px; position: relative; font-size: 11px; }
+  .checklist li::before { content: "☐"; position: absolute; left: 0; color: var(--dim); }
+  .checklist li.pass::before { content: "✔"; color: var(--ok); }
+  .checklist li.fail::before { content: "✘"; color: var(--danger); }
+  .checklist li.skip::before { content: "—"; color: var(--warn); }
+  .scenario { border-left: 3px solid var(--ok); padding-left: 12px; margin: 8px 0; }
+  .scenario.critical { border-left-color: var(--danger); }
+  .stats { display: flex; gap: 12px; flex-wrap: wrap; margin: 12px 0; }
+  .stat { background: var(--card); border: 1px solid var(--border); border-radius: 4px; padding: 8px 14px; text-align: center; min-width: 80px; }
+  .stat .num { font-size: 20px; font-weight: 700; }
+  .stat .lbl { font-size: 9px; text-transform: uppercase; color: var(--dim); }
+  @media (prefers-color-scheme: dark) { body { background: #121210; } }
+  @media print { body { font-size: 10px; padding: 0; } .card { break-inside: avoid; } }
+</style>
+</head>
+<body>
+
+<h1>🧪 STRATOS — QA Test Plan v1.0</h1>
+<p style="color:var(--dim);font-size:11px">
+  Date : <span id="date"></span> · Projet : dirty-melons-eat · Build : <code>tsc + convex dev --once</code> ✅
+  · 573 lignes de tests unitaires (executor, risk, RBAC) · 3 nouveaux fichiers à tester (exit, copilot, maintenance)
+</p>
+
+<div class="stats">
+  <div class="stat"><div class="num">15</div><div class="lbl">Modules</div></div>
+  <div class="stat"><div class="num">4</div><div class="lbl">Rôles</div></div>
+  <div class="stat"><div class="num">3</div><div class="lbl">Modes</div></div>
+  <div class="stat"><div class="num">38</div><div class="lbl">Fichiers Convex</div></div>
+  <div class="stat"><div class="num">77</div><div class="lbl">Tests existants</div></div>
+  <div class="stat"><div class="num">~120</div><div class="lbl">Cas à couvrir</div></div>
+</div>
+
+<!-- ============================================================ -->
+<!-- PARTIE 1 — TESTS FONCTIONNELS -->
+<!-- ============================================================ -->
+<h2>📋 PARTIE 1 — Tests fonctionnels, sécurité et bugs</h2>
+
+<!-- MODULE 1: AUTH -->
+<h3>M1 — Authentification & Sessions</h3>
+<table>
+<tr><th style="width:10%">ID</th><th>Test</th><th style="width:10%">Priorité</th><th style="width:12%">Critère succès</th><th style="width:12%">État</th></tr>
+<tr><td>F-A1</td><td>Connexion username+PIN valide → redirection dashboard</td><td><span class="tag tag-critical">P0</span></td><td>200, token session créé</td><td>☐</td></tr>
+<tr><td>F-A2</td><td>Connexion username+PIN invalide → erreur claire sans fuite d'info</td><td><span class="tag tag-critical">P0</span></td><td>Message "Identifiants invalides"</td><td>☐</td></tr>
+<tr><td>F-A3</td><td>Session unique : nouvelle connexion invalide l'ancienne</td><td><span class="tag tag-high">P1</span></td><td>Ancienne session = revoked</td><td>☐</td></tr>
+<tr><td>F-A4</td><td>Expiration session 24h → redirection /auth après expiration</td><td><span class="tag tag-high">P1</span></td><td>Redirect avec returnTo</td><td>☐</td></tr>
+<tr><td>F-A5</td><td>Inscription nouveau compte → rôle viewer, mode démo uniquement</td><td><span class="tag tag-high">P1</span></td><td>Rôle = viewer, canAccessLive = false</td><td>☐</td></tr>
+<tr><td>F-A6</td><td>PIN minimum 6 caractères</td><td><span class="tag tag-medium">P2</span></td><td>Validation rejet si len < 6</td><td>☐</td></tr>
+</table>
+
+<!-- MODULE 2: RBAC -->
+<h3>M2 — Permissions par Rôle (RBAC)</h3>
+<table>
+<tr><th>ID</th><th>Test</th><th>Priorité</th><th>Critère</th><th>État</th></tr>
+<tr><td>F-P1</td><td><b>viewer</b> : ne peut PAS accéder au mode live, Admin, ou changer un rôle</td><td><span class="tag tag-critical">P0</span></td><td>403 / "Accès refusé"</td><td>☐</td></tr>
+<tr><td>F-P2</td><td><b>viewer</b> : ne peut PAS supprimer de compte</td><td><span class="tag tag-critical">P0</span></td><td>Bouton désactivé</td><td>☐</td></tr>
+<tr><td>F-P3</td><td><b>moderator</b> : lecture + modération, pas de gestion de rôles</td><td><span class="tag tag-high">P1</span></td><td>Sélecteur rôle masqué</td><td>☐</td></tr>
+<tr><td>F-P4</td><td><b>admin</b> : peut gérer tous les utilisateurs SAUF super_admin</td><td><span class="tag tag-critical">P0</span></td><td>Boutons PIN/désactiver masqués sur super_admin</td><td>☐</td></tr>
+<tr><td>F-P5</td><td><b>admin</b> : peut créer des groupes, ajouter des membres existants</td><td><span class="tag tag-high">P1</span></td><td>Groupe créé, membres visibles</td><td>☐</td></tr>
+<tr><td>F-P6</td><td><b>admin</b> : max 1 groupe par membre → erreur si déjà dans un groupe</td><td><span class="tag tag-medium">P2</span></td><td>Erreur "déjà dans un groupe"</td><td>☐</td></tr>
+<tr><td>F-P7</td><td><b>super_admin</b> : peut tout faire, ne peut JAMAIS être supprimé</td><td><span class="tag tag-critical">P0</span></td><td>Bouton supprimer absent</td><td>☐</td></tr>
+<tr><td>F-P8</td><td><b>super_admin</b> : reset factory accessible</td><td><span class="tag tag-high">P1</span></td><td>Section Zone Réinitialisation visible</td><td>☐</td></tr>
+<tr><td>F-P9</td><td>UI : masquage des éléments selon rôle (live toggle, admin nav, ...)</td><td><span class="tag tag-high">P1</span></td><td>Pas d'éléments cachés visibles en inspectant</td><td>☐</td></tr>
+</table>
+
+<!-- MODULE 3: EXCHANGE -->
+<h3>M3 — Providers & Exchange Connections</h3>
+<table>
+<tr><th>ID</th><th>Test</th><th>Priorité</th><th>Critère</th><th>État</th></tr>
+<tr><td>F-E1</td><td>Ajout clé API Binance testnet → stockage chiffré</td><td><span class="tag tag-critical">P0</span></td><td>Clé visible dans Settings, masked</td><td>☐</td></tr>
+<tr><td>F-E2</td><td>Ajout clé API OKX testnet → stockage chiffré</td><td><span class="tag tag-high">P1</span></td><td>Passphrase stockée</td><td>☐</td></tr>
+<tr><td>F-E3</td><td>Contrainte 1 provider actif → erreur si tentative d'ajout d'un 2e</td><td><span class="tag tag-high">P1</span></td><td>Message "Un seul provider..."</td><td>☐</td></tr>
+<tr><td>F-E4</td><td>Test connexion → ping / auth → latence affichée</td><td><span class="tag tag-high">P1</span></td><td>Status "connected" + latence</td><td>☐</td></tr>
+<tr><td>F-E5</td><td>Synchro données → balances, positions, ordres récupérés</td><td><span class="tag tag-high">P1</span></td><td>N données affichées</td><td>☐</td></tr>
+<tr><td>F-E6</td><td>Erreur API (clé invalide) → status error + log</td><td><span class="tag tag-high">P1</span></td><td>Badge "error", log ERROR</td><td>☐</td></tr>
+<tr><td>F-E7</td><td>Suppression clé → plus visible, positions/ordres conservés</td><td><span class="tag tag-medium">P2</span></td><td>Clé absente de la liste</td><td>☐</td></tr>
+<tr><td>F-E8</td><td>Rate limiting / 429 → retry automatique avec backoff</td><td><span class="tag tag-medium">P2</span></td><td>Log retry ×N, ordre OK après</td><td>☐</td></tr>
+</table>
+
+<!-- MODULE 4-9: STRATEGIES & PIPELINE -->
+<h3>M4 — Stratégies (CRUD + Cycle de vie)</h3>
+<table>
+<tr><th>ID</th><th>Test</th><th>Priorité</th><th>Critère</th><th>État</th></tr>
+<tr><td>F-S1</td><td>Création stratégie momentum BTC/USDT 15m paper</td><td><span class="tag tag-critical">P0</span></td><td>Stratégie visible, statut paper</td><td>☐</td></tr>
+<tr><td>F-S2</td><td>Création avec paramètres invalides → validation rejette</td><td><span class="tag tag-high">P1</span></td><td>Message erreur de validation</td><td>☐</td></tr>
+<tr><td>F-S3</td><td>Activation/pause/stop → status mis à jour + log</td><td><span class="tag tag-high">P1</span></td><td>Statut changed, log INFO</td><td>☐</td></tr>
+<tr><td>F-S4</td><td>Duplication → nouvelle stratégie en paper, v1</td><td><span class="tag tag-medium">P2</span></td><td>Stratégie dupliquée visible</td><td>☐</td></tr>
+<tr><td>F-S5</td><td>Versioning : modification params → v2, snapshot v1 sauvegardé</td><td><span class="tag tag-medium">P2</span></td><td>Version incrémentée, ancien snapshot</td><td>☐</td></tr>
+<tr><td>F-S6</td><td>Auto-désactivation si anomalie → status stopped + reason</td><td><span class="tag tag-medium">P2</span></td><td>autoDisableReason renseigné</td><td>☐</td></tr>
+<tr><td>F-S7</td><td>Validation anti sur-optimizing (copilot warnings)</td><td><span class="tag tag-medium">P2</span></td><td>Warnings affichés si params extrêmes</td><td>☐</td></tr>
+</table>
+
+<h3>M5 — Pipeline Signal → Risk → Ordre → Position → Log</h3>
+<table>
+<tr><th>ID</th><th>Test</th><th>Priorité</th><th>Critère</th><th>État</th></tr>
+<tr><td>F-PIP1</td><td>Run pipeline demo : signal généré → risk gate → ordre paper → position → trace</td><td><span class="tag tag-critical">P0</span></td><td>Trace complète, 7+ steps</td><td>☐</td></tr>
+<tr><td>F-PIP2</td><td>Signal NONE → pas d'ordre, trace "no-signal"</td><td><span class="tag tag-high">P1</span></td><td>Outcome = no-signal</td><td>☐</td></tr>
+<tr><td>F-PIP3</td><td>Risk gate BLOCK → pas d'ordre, trace "blocked"</td><td><span class="tag tag-high">P1</span></td><td>Outcome = blocked, violation loggée</td><td>☐</td></tr>
+<tr><td>F-PIP4</td><td>Signal → ordre → position : linked IDs cohérents</td><td><span class="tag tag-high">P1</span></td><td>linkedStrategyId, linkedOrderId OK</td><td>☐</td></tr>
+<tr><td>F-PIP5</td><td>Notification après ordre exécuté</td><td><span class="tag tag-medium">P2</span></td><td>Notif "Position ouverte"</td><td>☐</td></tr>
+<tr><td>F-PIP6</td><td>Exit engine : SL adaptatif, TP adaptatif, trailing, break-even</td><td><span class="tag tag-high">P1</span></td><td>Exit events dans la trace</td><td>☐</td></tr>
+</table>
+
+<h3>M6 — Demo Mode</h3>
+<table>
+<tr><th>ID</th><th>Test</th><th>Priorité</th><th>Critère</th><th>État</th></tr>
+<tr><td>F-D1</td><td>Activation démo → capital virtuel défini par l'utilisateur</td><td><span class="tag tag-critical">P0</span></td><td>Compte démo créé, capital = valeur saisie</td><td>☐</td></tr>
+<tr><td>F-D2</td><td>Séparation démo / wallet réel : aucun ordre réel envoyé</td><td><span class="tag tag-critical">P0</span></td><td>Tous les ordres = paper/demo</td><td>☐</td></tr>
+<tr><td>F-D3</td><td>Kill switch démo : drawdown ≥ limite → auto-stop</td><td><span class="tag tag-critical">P0</span></td><td>autoStopTriggered = true</td><td>☐</td></tr>
+<tr><td>F-D4</td><td>Reset démo → capital réinitialisé, positions fermées</td><td><span class="tag tag-high">P1</span></td><td>Capital = initial, 0 positions ouvertes</td><td>☐</td></tr>
+<tr><td>F-D5</td><td>Freeze : max 5 positions simultanées → pas de nouveau signal</td><td><span class="tag tag-high">P1</span></td><td>Reason = "freeze-max-positions"</td><td>☐</td></tr>
+<tr><td>F-D6</td><td>Sizing fractionnel : 3-8% stack dispo, max 80% capital</td><td><span class="tag tag-medium">P2</span></td><td>Taille position = bet / price</td><td>☐</td></tr>
+</table>
+
+<h3>M7 — Positions, Ordres, Portfolio</h3>
+<table>
+<tr><th>ID</th><th>Test</th><th>Priorité</th><th>Critère</th><th>État</th></tr>
+<tr><td>F-PO1</td><td>Liste positions ouvertes → PnL latent, stop loss, TP affichés</td><td><span class="tag tag-high">P1</span></td><td>Toutes les colonnes remplies</td><td>☐</td></tr>
+<tr><td>F-PO2</td><td>Clôture position → PnL réalisé, log</td><td><span class="tag tag-high">P1</span></td><td>Status closed, log ORDER</td><td>☐</td></tr>
+<tr><td>F-PO3</td><td>Mise à jour protection (SL/TP/trailing) → sauvegardé</td><td><span class="tag tag-medium">P2</span></td><td>Nouvelles valeurs visibles</td><td>☐</td></tr>
+<tr><td>F-PO4</td><td>Portfolio : allocation par stratégie/asset/provider cohérente</td><td><span class="tag tag-medium">P2</span></td><td>Sommes cohérentes avec positions</td><td>☐</td></tr>
+<tr><td>F-PO5</td><td>Concentration warning si HHI > 0.25</td><td><span class="tag tag-medium">P2</span></td><td>WarningLevel ≠ "safe"</td><td>☐</td></tr>
+</table>
+
+<h3>M8 — Risk Management</h3>
+<table>
+<tr><th>ID</th><th>Test</th><th>Priorité</th><th>Critère</th><th>État</th></tr>
+<tr><td>F-R1</td><td>Daily loss limit : si atteinte → kill switch, plus d'ordres</td><td><span class="tag tag-critical">P0</span></td><td>evaluateKillSwitch = triggered</td><td>☐</td></tr>
+<tr><td>F-R2</td><td>Max drawdown : si atteint → kill switch</td><td><span class="tag tag-critical">P0</span></td><td>evaluateKillSwitch = triggered</td><td>☐</td></tr>
+<tr><td>F-R3</td><td>Max exposure : si dépassé → ordre bloqué</td><td><span class="tag tag-high">P1</span></td><td>validateOrder → allowed: false</td><td>☐</td></tr>
+<tr><td>F-R4</td><td>Max position size : ajustement automatique si dépassé</td><td><span class="tag tag-high">P1</span></td><td>adjustedSize < order.size</td><td>☐</td></tr>
+<tr><td>F-R5</td><td>Arrêt d'urgence : toutes les stratégies stoppées</td><td><span class="tag tag-critical">P0</span></td><td>emergencyStop = true, scheduler skip</td><td>☐</td></tr>
+<tr><td>F-R6</td><td>Levée arrêt d'urgence : reprise des stratégies</td><td><span class="tag tag-high">P1</span></td><td>emergencyStop = false</td><td>☐</td></tr>
+<tr><td>F-R7</td><td>Ratio R:R validation : avertissement si < 1.2</td><td><span class="tag tag-medium">P2</span></td><td>Warning affiché</td><td>☐</td></tr>
+</table>
+
+<h3>M9 — Logs, Signals, Analytics, Notifications</h3>
+<table>
+<tr><th>ID</th><th>Test</th><th>Priorité</th><th>Critère</th><th>État</th></tr>
+<tr><td>F-L1</td><td>Logs : filtrage par level (INFO/SIGNAL/ORDER/RISK/ERROR)</td><td><span class="tag tag-high">P1</span></td><td>Filtre OK</td><td>☐</td></tr>
+<tr><td>F-L2</td><td>Logs : filtrage par sessionId</td><td><span class="tag tag-medium">P2</span></td><td>Filtre OK</td><td>☐</td></tr>
+<tr><td>F-L3</td><td>Logs : suppression par session → logs effacés</td><td><span class="tag tag-medium">P2</span></td><td>0 logs restants pour la session</td><td>☐</td></tr>
+<tr><td>F-L4</td><td>Signals : lien vers ordre et position après exécution</td><td><span class="tag tag-medium">P2</span></td><td>linkedOrderId, linkedPositionId</td><td>☐</td></tr>
+<tr><td>F-L5</td><td>Notifications : mark as read, filtre par sévérité</td><td><span class="tag tag-medium">P2</span></td><td>Badge unread décrémenté</td><td>☐</td></tr>
+<tr><td>F-L6</td><td>Analytics : equity curve, PnL par stratégie/provider</td><td><span class="tag tag-medium">P2</span></td><td>Graphiques affichés, données cohérentes</td><td>☐</td></tr>
+<tr><td>F-L7</td><td>Backtest : lancement, résultats sauvegardés, métriques calculées</td><td><span class="tag tag-high">P1</span></td><td>Sharpe, maxDD, winRate OK</td><td>☐</td></tr>
+</table>
+
+<!-- ============================================================ -->
+<!-- SÉCURITÉ -->
+<!-- ============================================================ -->
+<h2>🔒 Checklist Sécurité</h2>
+<div class="card">
+<ul class="checklist">
+<li>F-SEC1 — Aucune clé API exposée en clair dans le frontend (masked ****)</li>
+<li>F-SEC2 — Aucune fuite de données entre utilisateurs (userId strict)</li>
+<li>F-SEC3 — Sessions uniques : pas de partage de session entre comptes</li>
+<li>F-SEC4 — CSRF : tokens Convex Auth valides</li>
+<li>F-SEC5 — PIN hashé (Scrypt), jamais en clair</li>
+<li>F-SEC6 — Rate limiting sur les endpoints d'auth (pas de brute-force)</li>
+<li>F-SEC7 — super_admin non supprimable, non modifiable par autrui</li>
+<li>F-SEC8 — Inputs sanitizés (XSS) — pas d'injection dans les noms de stratégie</li>
+<li>F-SEC9 — CORS configuré — pas d'accès cross-origin non autorisé</li>
+<li>F-SEC10 — Pas de secrets dans le code source (vérifier .env, convex config)</li>
+</ul>
+</div>
+
+<!-- ============================================================ -->
+<!-- BUGS / RÉGRESSIONS -->
+<!-- ============================================================ -->
+<h2>🐛 Checklist Bugs & Régressions</h2>
+<div class="card">
+<ul class="checklist">
+<li>F-B1 — Rafraîchissement page (F5) : restaure le dernier module visité (useSession)</li>
+<li>F-B2 — Navigation mobile : tous les liens fonctionnent, pas de scroll horizontal parasite</li>
+<li>F-B3 — Dark mode / light mode : contraste suffisant, pas de texte illisible (✓ corrigé 03/08)</li>
+<li>F-B4 — États vides : chaque module affiche un message "Aucune donnée" cohérent</li>
+<li>F-B5 — États loading : spinners ou skeleton, pas de flash "undefined"</li>
+<li>F-B6 — États erreur : messages d'erreur explicites, pas de crash blanc</li>
+<li>F-B7 — Désactivation démo : positions fermées, plus de pipeline actif</li>
+<li>F-B8 — Changement de rôle : UI mise à jour immédiatement (pas de refresh nécessaire)</li>
+<li>F-B9 — Création stratégie avec paire inexistante → erreur claire</li>
+<li>F-B10 — Timeframes exotiques (ex: 3m, 12h) ne cassent pas l'UI</li>
+<li>F-B11 — Monnaie USD par défaut : tous les montants formatés en $ (✓ implémenté)</li>
+<li>F-B12 — Navigation entre modules : pas de perte d'état, pas de re-render inutile</li>
+</ul>
+</div>
+
+<!-- ============================================================ -->
+<!-- SCÉNARIOS PAR RÔLE -->
+<!-- ============================================================ -->
+<h2>👤 Scénarios de test par rôle</h2>
+
+<div class="scenario">
+<h4>Viewer (nouveau compte)</h4>
+<ol>
+<li>S'inscrire → vérifier rôle = viewer</li>
+<li>Tenter d'accéder à /dashboard/admin → redirigé ou message "Accès refusé"</li>
+<li>Tenter d'activer le mode live → bouton masqué ou erreur</li>
+<li>Activer le mode démo → OK, capital virtuel configurable</li>
+<li>Créer une stratégie paper → OK</li>
+<li>Lancer un backtest → OK</li>
+<li>Consulter les logs → OK (lecture seule)</li>
+<li>Vérifier que le formulaire de contact admin est masqué</li>
+</ol>
+</div>
+
+<div class="scenario">
+<h4>Moderator</h4>
+<ol>
+<li>Mêmes tests que viewer +</li>
+<li>Accéder aux logs/analytics de tous les utilisateurs → OK</li>
+<li>Tenter de changer le rôle d'un utilisateur → impossible</li>
+<li>Tenter de supprimer un compte → impossible</li>
+<li>Mode live utilisable → OK</li>
+</ol>
+</div>
+
+<div class="scenario">
+<h4>Admin</h4>
+<ol>
+<li>Mêmes tests que moderator +</li>
+<li>Accéder à /dashboard/admin → OK</li>
+<li>Changer le rôle d'un viewer → moderator → OK</li>
+<li>Tenter de changer le rôle du super_admin → impossible</li>
+<li>Réinitialiser le PIN d'un utilisateur → OK</li>
+<li>Désactiver/réactiver un compte → OK</li>
+<li>Créer un groupe avec 2 membres existants → OK</li>
+<li>Tenter d'ajouter un membre déjà dans un autre groupe → erreur</li>
+<li>Reset son groupe → logs des membres supprimés</li>
+<li>Vérifier que le bouton reset factory n'apparaît PAS</li>
+</ol>
+</div>
+
+<div class="scenario critical">
+<h4>Super Admin</h4>
+<ol>
+<li>Mêmes tests que admin +</li>
+<li>Reset factory accessible → OK, logs/signaux/notifs effacés</li>
+<li>Reset session (avec sessionId) → OK, seulement cette session</li>
+<li>Changer le rôle d'un admin → super_admin → OK (promotion)</li>
+<li>Vérifier que son propre compte n'a PAS de bouton supprimer</li>
+<li>Vérifier que personne ne peut modifier son compte</li>
+</ol>
+</div>
+
+<!-- ============================================================ -->
+<!-- SCÉNARIOS PAR MODE -->
+<!-- ============================================================ -->
+<h2>🔀 Scénarios de test par mode</h2>
+
+<div class="scenario">
+<h4>Mode Demo</h4>
+<ol>
+<li>Activer démo avec 50 000 USDT, drawdown 20%, daily loss 5%</li>
+<li>Créer stratégie momentum BTC/USDT 15m</li>
+<li>Lancer 1 cycle → vérifier signal, ordre paper, position démo</li>
+<li>Vérifier que le capital démo est décrémenté des frais</li>
+<li>Lancer 5 cycles → vérifier freeze à 5 positions</li>
+<li>Provoquer un drawdown > 20% → vérifier kill switch démo</li>
+<li>Reset démo → vérifier capital = 50 000, 0 positions</li>
+</ol>
+</div>
+
+<div class="scenario">
+<h4>Mode Paper Trading</h4>
+<ol>
+<li>Connecter une clé API testnet</li>
+<li>Basculer en mode paper (Settings → Mode paper trading ON)</li>
+<li>Créer stratégie trend-following ETH/USDT 1h</li>
+<li>Lancer pipeline → ordres simulés, pas d'ordre réel</li>
+<li>Vérifier que les prix utilisés sont les vrais prix marché</li>
+<li>Vérifier les logs : origin = "paper"</li>
+</ol>
+</div>
+
+<div class="scenario critical">
+<h4>Mode Live (si activé)</h4>
+<ol>
+<li>Connecter une clé API production (read + trade)</li>
+<li>Basculer en mode live</li>
+<li>Vérifier le warning "Vous allez trader avec des fonds réels"</li>
+<li>Créer stratégie avec capital minimal (ex: 50 USDT)</li>
+<li>Lancer 1 cycle → ordre réel envoyé</li>
+<li>Vérifier la signature HMAC</li>
+<li>Vérifier l'idempotence (pas de double ordre)</li>
+<li>Arrêt d'urgence → vérifier que plus aucun ordre n'est envoyé</li>
+</ol>
+</div>
+
+<!-- ============================================================ -->
+<!-- PARTIE 2 — TESTS D'OPTIMISATION -->
+<!-- ============================================================ -->
+<h2>👁️ PARTIE 2 — Tests d'optimisation UX/produit (personne dédiée)</h2>
+
+<p style="color:var(--dim);font-size:11px;margin-bottom:16px">
+  Ces tests doivent être réalisés par une personne qui n'a PAS participé au développement —
+  idéalement un product designer, un QA UX ou un utilisateur cible.
+  Objectif : identifier les frictions produit, pas les bugs techniques.
+</p>
+
+<h3>Session 1 — Première impression & onboarding (15 min)</h3>
+<table>
+<tr><th style="width:8%">#</th><th>Tâche</th><th style="width:20%">Critère de succès</th><th>Note</th></tr>
+<tr><td>1</td><td>Ouvrir l'app pour la première fois. Décrire ce que vous comprenez en 30 secondes.</td><td>L'utilisateur identifie : "dashboard de trading", "crypto", "terminal"</td><td>/5</td></tr>
+<tr><td>2</td><td>Trouver la page d'authentification et créer un compte.</td><td>Inscription réussie en < 2 min, sans confusion</td><td>/5</td></tr>
+<tr><td>3</td><td>Identifier les 3 modes (démo, paper, live) et expliquer la différence.</td><td>Compréhension correcte sans lire la doc</td><td>/5</td></tr>
+<tr><td>4</td><td>Activer le mode démo avec un capital de 10 000 USDT.</td><td>Activé en < 1 min, feedback clair</td><td>/5</td></tr>
+</table>
+
+<h3>Session 2 — Création de stratégie (20 min)</h3>
+<table>
+<tr><th>#</th><th>Tâche</th><th>Critère de succès</th><th>Note</th></tr>
+<tr><td>1</td><td>Créer une stratégie momentum sur BTC/USDT en 15m.</td><td>Stratégie créée en < 3 min, tous les champs compris</td><td>/5</td></tr>
+<tr><td>2</td><td>Expliquer ce que font les paramètres EMA fast, EMA slow, ATR period.</td><td>Compréhension basique (même approximative)</td><td>/5</td></tr>
+<tr><td>3</td><td>Modifier les paramètres et voir la nouvelle version.</td><td>Version incrémentée, historique visible</td><td>/5</td></tr>
+<tr><td>4</td><td>Lancer un backtest sur 30 jours et lire les résultats.</td><td>Métriques comprises (win rate, max DD, Sharpe)</td><td>/5</td></tr>
+</table>
+
+<h3>Session 3 — Pipeline & monitoring (20 min)</h3>
+<table>
+<tr><th>#</th><th>Tâche</th><th>Critère de succès</th><th>Note</th></tr>
+<tr><td>1</td><td>Lancer un cycle de stratégie en démo et suivre le résultat dans les logs.</td><td>Trace lisible, étapes comprises</td><td>/5</td></tr>
+<tr><td>2</td><td>Ouvrir une position et identifier son SL et TP.</td><td>SL/TP visibles et compris</td><td>/5</td></tr>
+<tr><td>3</td><td>Expliquer ce que signifie "trailing stop activé" et "break-even".</td><td>Compréhension du mécanisme adaptatif</td><td>/5</td></tr>
+<tr><td>4</td><td>Simuler une perte et déclencher un kill switch. Comprendre pourquoi.</td><td>Message d'erreur clair, action corrective proposée</td><td>/5</td></tr>
+</table>
+
+<h3>Session 4 — Lisibilité & clarté (15 min)</h3>
+<table>
+<tr><th>#</th><th>Tâche</th><th>Critère de succès</th><th>Note</th></tr>
+<tr><td>1</td><td>Lire le tableau de bord Overview et citer 3 KPIs.</td><td>KPIs identifiés en < 10 secondes</td><td>/5</td></tr>
+<tr><td>2</td><td>Trouver la page Portfolio et identifier l'actif le plus exposé.</td><td>Trouvé en < 30 secondes</td><td>/5</td></tr>
+<tr><td>3</td><td>Lire les logs et trouver une erreur API.</td><td>Filtre niveau ERROR utilisé naturellement</td><td>/5</td></tr>
+<tr><td>4</td><td>Basculer en dark mode. Vérifier la lisibilité.</td><td>Pas de problème de contraste signalé</td><td>/5</td></tr>
+<tr><td>5</td><td>Utiliser l'app sur mobile (responsive).</td><td>Navigation fonctionnelle, pas de scroll horizontal</td><td>/5</td></tr>
+</table>
+
+<h3>Critères globaux de succès UX</h3>
+<div class="card">
+<table>
+<tr><th>Critère</th><th>Seuil</th></tr>
+<tr><td>Temps de création d'une première stratégie</td><td>< 3 minutes</td></tr>
+<tr><td>Taux de succès d'activation du mode démo</td><td>100% (doit toujours marcher)</td></tr>
+<tr><td>Compréhension des SL/TP adaptatifs</td><td>> 3/5 au questionnaire</td></tr>
+<tr><td>Nombre de clics pour lancer un backtest</td><td>< 5 clics</td></tr>
+<tr><td>Score global de satisfaction (1-10)</td><td>> 7/10</td></tr>
+<tr><td>Points de friction identifiés</td><td>< 5 bloquants</td></tr>
+</table>
+</div>
+
+<!-- ============================================================ -->
+<!-- SCRIPT EXÉCUTABLE -->
+<!-- ============================================================ -->
+<h2>🤖 Script de test semi-automatisé (CLI)</h2>
+<div class="card">
+<pre style="overflow-x:auto;font-size:10px;line-height:1.5;color:var(--ink)"><code>#!/bin/bash
+# STRATOS QA Script v1.0 — à exécuter depuis la racine du projet
+# Usage: bash qa-script.sh
+
+echo "=== STRATOS QA v1.0 ==="
+
+# 1. TypeScript + Convex
+echo "[1/6] TypeScript typecheck..."
+bun tsc -b --noEmit && echo "  ✅ tsc OK" || echo "  ❌ tsc FAIL"
+
+echo "[2/6] Convex codegen..."
+bun convex dev --once 2>&1 | tail -1 && echo "  ✅ convex OK" || echo "  ❌ convex FAIL"
+
+# 2. Tests unitaires
+echo "[3/6] Unit tests..."
+bun test src/convex/strategy/executor.test.ts --reporter=verbose 2>&1 | tail -3
+bun test src/convex/strategy/risk.test.ts --reporter=verbose 2>&1 | tail -3
+bun test src/convex/auth/permissions.test.ts --reporter=verbose 2>&1 | tail -3
+
+# 3. Tests exit engine (nouveau)
+echo "[4/6] Exit engine quick smoke test..."
+bun run - << 'JSEOF'
+import { computeExitState, getRecommendedExitParams } from "./src/convex/strategy/exit.ts";
+const state = computeExitState({
+  entryPrice: 50000, currentPrice: 50500, side: "LONG", atr: 500,
+  regime: "bull", strategyFamily: "momentum", timeframeMinutes: 15, profitPct: 1.0,
+});
+console.log("SL:", state.stopLoss.toFixed(2), "TP:", state.takeProfit.toFixed(2));
+console.log("Trailing:", state.trailingStop?.toFixed(2) ?? "none");
+console.log("BE:", state.breakEvenActivated, "Partial:", state.partialTpHit);
+console.log("RR:", state.currentRR.toFixed(2));
+console.log("Events:", state.events.length);
+const ok = state.stopLoss < 50000 && state.takeProfit > 50000 && state.currentRR > 1;
+console.log(ok ? "✅ exit engine OK" : "❌ exit engine FAIL");
+JSEOF
+
+# 4. Vérification fichiers clés
+echo "[5/6] Key files present..."
+for f in \
+  src/convex/strategy/exit.ts \
+  src/convex/strategy/copilot.ts \
+  src/convex/strategy/constants.ts \
+  src/convex/strategy/regime.ts \
+  src/convex/strategy/maintenance.ts \
+  src/convex/demo/engine.ts \
+  src/convex/exchange/data.ts \
+  src/pages/dashboard/Admin.tsx \
+  src/pages/dashboard/Logs.tsx; do
+  [ -f "$f" ] && echo "  ✅ $f" || echo "  ❌ MISSING $f"
+done
+
+# 5. Vérification pas de secrets
+echo "[6/6] No secrets in source..."
+grep -rn 'apiKey\|apiSecret\|passphrase\s*=' src/ --include='*.ts' --include='*.tsx' \
+  | grep -v 'v.optional\|v.string\|v.union\|maskedKey\|\.env\|process.env' \
+  && echo "  ⚠️  Potential secrets found!" || echo "  ✅ No hardcoded secrets"
+
+echo "=== QA script complete ==="
+</code></pre>
+</div>
+
+<!-- ============================================================ -->
+<!-- RÉSUMÉ -->
+<!-- ============================================================ -->
+<h2>📊 Résumé — Priorités</h2>
+<table>
+<tr><th style="width:5%">Prio</th><th>Tests</th><th style="width:10%">Statut</th></tr>
+<tr><td><span class="tag tag-critical">P0</span></td><td>Auth, RBAC super_admin, kill switch, pipeline demo E2E, arrêt urgence, clé API, freeze</td><td>14 tests</td></tr>
+<tr><td><span class="tag tag-high">P1</span></td><td>Sessions, groups, exit engine, paper trading, backtests, positions, logs filtering</td><td>28 tests</td></tr>
+<tr><td><span class="tag tag-medium">P2</span></td><td>Sizing, analytics, notifications, versioning, duplicate, UX mobile, dark mode</td><td>22 tests</td></tr>
+</table>
+
+<div class="card" style="margin-top:16px;border-color:var(--ok)">
+  <p style="font-size:12px;font-weight:700;color:var(--ok)">✅ Tests unitaires existants : 77 (executor 24, risk 35, permissions 18) — 0 échec</p>
+  <p style="font-size:12px;margin-top:4px"><span style="color:var(--warn)">⚠️ Manque :</span> exit.test.ts, copilot.test.ts, constants.test.ts, regime.test.ts, maintenance.test.ts</p>
+</div>
+
+<p style="color:var(--dim);font-size:10px;margin-top:32px">
+  STRATOS QA Plan v1.0 · Généré le <span id="gen-date"></span> · 
+  <a href="/" style="color:var(--ok)">Retour à l'app</a> ·
+  <a href="/audit-stratos.html" style="color:var(--ok)">Audit technique</a>
+</p>
+
+<script>
+document.getElementById('date').textContent = new Date().toLocaleDateString('fr-FR', {year:'numeric',month:'long',day:'numeric'});
+document.getElementById('gen-date').textContent = new Date().toISOString().slice(0,10);
+</script>
+</body>
+</html>
