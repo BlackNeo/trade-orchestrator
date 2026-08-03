@@ -594,7 +594,7 @@ export const upsertStrategy = mutation({
   args: {
     userId: v.id("users"),
     name: v.string(),
-    type: v.union(v.literal("momentum"), v.literal("trend-following"), v.literal("breakout"), v.literal("ema-atr"), v.literal("swift-custom")),
+    type: v.union(v.literal("momentum"), v.literal("trend-following"), v.literal("breakout"), v.literal("ema-atr"), v.literal("swift-custom"), v.literal("swift-custom-enhanced")),
     provider: v.union(v.literal("binance"), v.literal("okx")),
     pair: v.string(),
     timeframe: v.string(),
@@ -613,7 +613,7 @@ export const upsertStrategy = mutation({
       .first();
 
     if (existing) {
-      await ctx.db.patch(existing._id, { ...args, updatedAt: now });
+      await ctx.db.patch(existing._id, { ...args, updatedAt: now } as any);
       return existing._id;
     }
     return await ctx.db.insert("strategies", {
@@ -626,7 +626,7 @@ export const upsertStrategy = mutation({
       trades30d: 0,
       createdAt: now,
       updatedAt: now,
-    });
+    } as any);
   },
 });
 
@@ -1642,7 +1642,7 @@ export const upsertUserSettings = mutation({
       .first();
     const now = Date.now();
     if (existing) {
-      await ctx.db.patch(existing._id, { ...args, updatedAt: now });
+      await ctx.db.patch(existing._id, { ...args, updatedAt: now } as any);
     } else {
       await ctx.db.insert("userSettings", { ...args, userId: args.userId, updatedAt: now });
     }

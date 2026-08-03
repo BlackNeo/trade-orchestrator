@@ -10,7 +10,8 @@ export type StrategyType =
   | "trend-following"
   | "breakout"
   | "ema-atr"
-  | "swift-custom";
+  | "swift-custom"
+  | "swift-custom-enhanced";
 export type StrategyStatus = "running" | "paused" | "stopped" | "paper";
 export type Side = "LONG" | "SHORT";
 export type OrderStatus = "filled" | "open" | "canceled" | "rejected";
@@ -150,6 +151,7 @@ export const STRATEGY_TYPE_LABEL: Record<StrategyType, string> = {
   breakout: "Breakout",
   "ema-atr": "EMA / ATR",
   "swift-custom": "Swift Custom",
+  "swift-custom-enhanced": "Swift Custom Améliorée",
 };
 
 export const PROVIDER_LABEL: Record<Provider, string> = {
@@ -238,6 +240,41 @@ export const STRATEGY_PARAM_FIELDS: Record<StrategyType, StrategyParamField[]> =
     { key: "risk_per_trade_pct", label: "risk_per_trade_pct", default: "0.75", hint: "% capital par trade", type: "number" },
     { key: "max_trades_day", label: "max_trades_day", default: "12", type: "number" },
     { key: "max_leverage", label: "max_leverage", default: "3", type: "number" },
+  ],
+  "swift-custom-enhanced": [
+    { key: "variant", label: "variant", default: "mid", type: "select", options: ["auto", "fast", "mid", "prudent"], hint: "auto = sélecteur de régime" },
+    { key: "ema_fast", label: "ema_fast", default: "7", hint: "rapide", type: "number" },
+    { key: "ema_slow", label: "ema_slow", default: "20", hint: "lente", type: "number" },
+    { key: "min_gap_atr", label: "min_gap_atr", default: "0.4", hint: "écart EMA min (×ATR)", type: "number" },
+    { key: "min_momentum_atr", label: "min_momentum_atr", default: "0.7", hint: "prix vs EMA rapide (×ATR)", type: "number" },
+    { key: "vol_floor_pct", label: "vol_floor_pct", default: "0.5", hint: "ATR % min", type: "number" },
+    { key: "vol_ceiling_pct", label: "vol_ceiling_pct", default: "4.5", hint: "ATR % max", type: "number" },
+    { key: "stop_atr", label: "stop_atr", default: "1.0", hint: "× ATR(14)", type: "number" },
+    { key: "take_profit_atr", label: "take_profit_atr", default: "2.0", hint: "× ATR(14)", type: "number" },
+    { key: "trail_activation_atr", label: "trail_activation_atr", default: "2.0", hint: "× ATR(14)", type: "number" },
+    { key: "trail_distance_atr", label: "trail_distance_atr", default: "1.2", hint: "× ATR(14)", type: "number" },
+    { key: "cooldown_bars", label: "cooldown_bars", default: "5", hint: "barres sans ré-entrée", type: "number" },
+    { key: "adx_min", label: "adx_min", default: "18", hint: "0 = désactivé", type: "number" },
+    { key: "volume_mult", label: "volume_mult", default: "1.2", hint: "0 = désactivé", type: "number" },
+    { key: "risk_per_trade_pct", label: "risk_per_trade_pct", default: "0.75", hint: "% capital par trade", type: "number" },
+    { key: "max_trades_day", label: "max_trades_day", default: "12", type: "number" },
+    { key: "max_leverage", label: "max_leverage", default: "3", type: "number" },
+    // Filtres de confirmation (spécifiques à l'enhanced)
+    { key: "rsi_enabled", label: "RSI filtre", default: "on", type: "select", options: ["on", "off"], hint: "filtre zone pullback" },
+    { key: "rsi_period", label: "rsi_period", default: "14", type: "number" },
+    { key: "rsi_buy_min", label: "RSI buy min", default: "30", hint: "zone pullback LONG", type: "number" },
+    { key: "rsi_buy_max", label: "RSI buy max", default: "55", hint: "zone pullback LONG", type: "number" },
+    { key: "rsi_sell_min", label: "RSI sell min", default: "45", hint: "zone SHORT", type: "number" },
+    { key: "rsi_sell_max", label: "RSI sell max", default: "70", hint: "zone SHORT", type: "number" },
+    { key: "macd_enabled", label: "MACD filtre", default: "on", type: "select", options: ["on", "off"], hint: "confirmation histogramme" },
+    { key: "macd_fast", label: "MACD fast", default: "12", type: "number" },
+    { key: "macd_slow", label: "MACD slow", default: "26", type: "number" },
+    { key: "macd_signal", label: "MACD signal", default: "9", type: "number" },
+    { key: "bollinger_enabled", label: "Bollinger filtre", default: "on", type: "select", options: ["on", "off"], hint: "%B zone pullback" },
+    { key: "bb_period", label: "BB period", default: "20", type: "number" },
+    { key: "bb_mult", label: "BB multiplier", default: "2.0", type: "number" },
+    { key: "vol_confirm_enabled", label: "Volume filtre", default: "on", type: "select", options: ["on", "off"], hint: "confirmation volume" },
+    { key: "vol_confirm_mult", label: "Vol confirm mult", default: "1.2", hint: "× moy. volume(20)", type: "number" },
   ],
 };
 

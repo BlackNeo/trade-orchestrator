@@ -17,7 +17,7 @@
 /* ─── Types ─── */
 
 export type RegimeKind = "bull" | "bear" | "neutral";
-export type StrategyFamily = "momentum" | "breakout" | "trend-following" | "ema-atr" | "swift-custom";
+export type StrategyFamily = "momentum" | "breakout" | "trend-following" | "ema-atr" | "swift-custom" | "swift-custom-enhanced";
 
 export interface ExitParams {
   /** Prix d'entrée de la position. */
@@ -96,6 +96,7 @@ const STRATEGY_MULTIPLIERS: Record<StrategyFamily, {
   "trend-following": { slBase: 2.0, tpBase: 3.5, trailActivation: 1.5, beActivation: 0.7, partialTpPct: 2.5, profitLockStep: 1.0 },
   "ema-atr":       { slBase: 1.5, tpBase: 2.5, trailActivation: 1.0, beActivation: 0.5, partialTpPct: 1.8, profitLockStep: 0.6 },
   "swift-custom":  { slBase: 1.5, tpBase: 2.5, trailActivation: 1.0, beActivation: 0.5, partialTpPct: 1.8, profitLockStep: 0.6 },
+  "swift-custom-enhanced": { slBase: 1.5, tpBase: 2.5, trailActivation: 1.0, beActivation: 0.5, partialTpPct: 1.8, profitLockStep: 0.6 },
 };
 
 /** Pondération du régime sur les multiplicateurs. */

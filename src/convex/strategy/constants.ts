@@ -192,7 +192,7 @@ function merge(base: PairConstants, ...overrides: Partial<PairConstants>[]): Pai
 export function toStrategyFamily(type: string): StrategyFamily {
   if (type === "momentum" || type === "breakout") return "momentum-breakout";
   if (type === "trend-following") return "trend-following";
-  if (type === "ema-atr" || type === "swift-custom") return "ema-atr";
+  if (type === "ema-atr" || type === "swift-custom" || type === "swift-custom-enhanced") return "ema-atr";
   return "ema-atr";
 }
 

@@ -20,6 +20,17 @@ export interface ParamValidation {
 
 /** Bornes numériques acceptées par clé de paramètre. */
 const PARAM_RULES: Record<string, { min: number; max: number; integer?: boolean }> = {
+  // --- Swift Custom Enhanced — filtres de confirmation ---
+  rsi_buy_min: { min: 10, max: 60 },
+  rsi_buy_max: { min: 40, max: 80 },
+  rsi_sell_min: { min: 30, max: 70 },
+  rsi_sell_max: { min: 50, max: 90 },
+  macd_fast: { min: 5, max: 50, integer: true },
+  macd_slow: { min: 15, max: 100, integer: true },
+  macd_signal: { min: 3, max: 20, integer: true },
+  bb_period: { min: 5, max: 50, integer: true },
+  bb_mult: { min: 1, max: 4 },
+  vol_confirm_mult: { min: 0.5, max: 5 },
   lookback: { min: 5, max: 200, integer: true },
   seuil_momentum: { min: 0.1, max: 5 },
   seuil_sortie: { min: 0.05, max: 2 },
@@ -60,6 +71,10 @@ const ENUM_KEYS: Record<string, string[]> = {
   trend_filter: ["ema50", "adx", "aucun"],
   regime_filter: ["adx14>22", "adx14>25", "aucun"],
   variant: ["auto", "fast", "mid", "prudent"],
+  rsi_enabled: ["on", "off"],
+  macd_enabled: ["on", "off"],
+  bollinger_enabled: ["on", "off"],
+  vol_confirm_enabled: ["on", "off"],
 };
 
 const REQUIRED_KEYS: Record<StrategyType, string[]> = {
@@ -68,6 +83,7 @@ const REQUIRED_KEYS: Record<StrategyType, string[]> = {
   breakout: ["range_lookback", "breakout_pct", "stop"],
   "ema-atr": ["ema_fast", "ema_slow", "atr_channel", "stop"],
   "swift-custom": ["variant", "ema_fast", "ema_slow", "min_gap_atr", "min_momentum_atr", "stop_atr", "cooldown_bars"],
+  "swift-custom-enhanced": ["variant", "ema_fast", "ema_slow", "min_gap_atr", "min_momentum_atr", "stop_atr", "cooldown_bars"],
 };
 
 const MAX_PARAMS = 12; // pénalité de complexité
