@@ -613,6 +613,17 @@ const schema = defineSchema(
       drawdownSeries: v.optional(v.array(v.number())),
     }).index("by_user", ["userId"])
       .index("by_strategy", ["strategyId"]),
+
+    // P0 — Récupération PIN : codes OTP émis pour le compte god
+    pinRecoveryCodes: defineTable({
+      requestId: v.string(),
+      username: v.string(),
+      codeHash: v.string(),
+      expiresAt: v.number(),
+      used: v.boolean(),
+      createdAt: v.number(),
+    }).index("by_request", ["requestId"])
+      .index("by_username", ["username"]),
   },
   {
     schemaValidation: false,
