@@ -82,6 +82,7 @@ async function logEvent(
     linkedOrderId: args.orderId,
     latencyMs: args.latencyMs,
     eventCategory: args.category,
+    origin: "demo",
   });
 }
 
@@ -404,7 +405,7 @@ export const runDemoPipeline = action({
       strategyName: args.strategyName,
       provider: "paper",
       pair: args.pair,
-      mode: "paper",
+      mode: "demo",
       outcome: result.status === "filled" ? "executed" : "error",
       direction: signal.direction,
       totalLatencyMs: now() - startTime,

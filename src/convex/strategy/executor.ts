@@ -1,9 +1,16 @@
+"use node";
+
 /* ============================================================
    STRATOS — Order Executor
    Exécution d'ordres : paper trading (simulation) + live
    (OKX / Binance). Gestion du slippage simulé, latence,
    rejets, et journalisation.
+
+   Mode live : signature HMAC-SHA256, appel HTTP réel,
+   gestion 429/5xx avec retry + backoff exponentiel.
    ============================================================ */
+
+import crypto from "node:crypto";
 
 export type OrderMode = "paper" | "live";
 export type OrderType = "MARKET" | "LIMIT" | "STOP" | "STOP_LIMIT";
@@ -52,10 +59,16 @@ export interface ExecutionLog {
   error?: string;
 }
 
+export interface LiveCredentials {
+  apiKey: string;
+  apiSecret: string;
+  passphrase?: string; // OKX only
+}
+
 // ---- Paper Trading Simulation ----
 
-const PAPER_SLIPPAGE_BPS = 5; // 0.05% slippage simulé
-const PAPER_LATENCY_MS = 80; // 80ms latency simulée
+const PAPER_SLIPPAGE_BPS = 5;
+const PAPER_LATENCY_MS = 80;
 
 export function executePaper(order: ExecOrder): OrderResult {
   const slippageBps = PAPER_SLIPPAGE_BPS + Math.random() * 10;
@@ -86,7 +99,56 @@ export function executePaper(order: ExecOrder): OrderResult {
   };
 }
 
-// ---- Live Order Placement (via Convex action context) ----
+// ---- HMAC signing helpers ----
+
+function signBinance(queryString: string, apiSecret: string): string {
+  return crypto.createHmac("sha256", apiSecret).update(queryString).digest("hex");
+}
+
+function signOkx(
+  timestamp: string,
+  method: string,
+  path: string,
+  body: string,
+  apiSecret: string,
+): string {
+  const prehash = timestamp + method + path + body;
+  return crypto.createHmac("sha256", apiSecret).update(prehash).digest("base64");
+}
+
+// ---- Retry with backoff ----
+
+const MAX_RETRIES = 3;
+const BASE_DELAY_MS = 500;
+
+async function fetchWithRetry(
+  url: string,
+  options: RequestInit,
+  retries = MAX_RETRIES,
+): Promise<Response> {
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    try {
+      const response = await fetch(url, options);
+      if (response.status === 429) {
+        const retryAfter = parseInt(response.headers.get("Retry-After") ?? "2", 10);
+        const delay = retryAfter * 1000 || BASE_DELAY_MS * Math.pow(2, attempt);
+        await new Promise((r) => setTimeout(r, delay));
+        continue;
+      }
+      if (response.status >= 500 && attempt < retries) {
+        await new Promise((r) => setTimeout(r, BASE_DELAY_MS * Math.pow(2, attempt)));
+        continue;
+      }
+      return response;
+    } catch (err: any) {
+      if (attempt >= retries) throw err;
+      await new Promise((r) => setTimeout(r, BASE_DELAY_MS * Math.pow(2, attempt)));
+    }
+  }
+  throw new Error(`Échec après ${retries} tentatives`);
+}
+
+// ---- Live Order Placement ----
 
 export function buildBinanceOrder(order: ExecOrder): {
   url: string;
@@ -126,7 +188,7 @@ export function buildOkxOrder(order: ExecOrder): {
   method: string;
 } {
   const baseUrl = "https://www.okx.com";
-  const bodyObj = {
+  const bodyObj: Record<string, string> = {
     instId: order.symbol.replace("/", "-"),
     tdMode: "isolated",
     side: order.side.toLowerCase(),
@@ -135,11 +197,11 @@ export function buildOkxOrder(order: ExecOrder): {
   };
 
   if (order.type === "LIMIT") {
-    (bodyObj as any).px = order.price.toString();
+    bodyObj.px = order.price.toString();
   }
   if (order.type === "STOP" || order.type === "STOP_LIMIT") {
-    (bodyObj as any).slTriggerPx = (order.stopPrice ?? order.price).toString();
-    (bodyObj as any).slOrdPx = "-1";
+    bodyObj.slTriggerPx = (order.stopPrice ?? order.price).toString();
+    bodyObj.slOrdPx = "-1";
   }
 
   return {
@@ -147,6 +209,118 @@ export function buildOkxOrder(order: ExecOrder): {
     body: JSON.stringify(bodyObj),
     method: "POST",
   };
+}
+
+// ---- Live Execution ----
+
+export async function executeLive(
+  order: ExecOrder,
+  provider: "binance" | "okx",
+  credentials: LiveCredentials,
+): Promise<OrderResult> {
+  const startTime = Date.now();
+
+  try {
+    let response: Response;
+
+    if (provider === "binance") {
+      const req = buildBinanceOrder(order);
+      const signature = signBinance(req.body, credentials.apiSecret);
+      const url = `${req.url}?${req.body}&signature=${signature}`;
+
+      response = await fetchWithRetry(url, {
+        method: "POST",
+        headers: { "X-MBX-APIKEY": credentials.apiKey },
+      });
+    } else {
+      const req = buildOkxOrder(order);
+      const timestamp = new Date().toISOString();
+      const path = "/api/v5/trade/order";
+      const signature = signOkx(
+        timestamp,
+        "POST",
+        path,
+        req.body,
+        credentials.apiSecret,
+      );
+
+      response = await fetchWithRetry(req.url, {
+        method: "POST",
+        headers: {
+          "OK-ACCESS-KEY": credentials.apiKey,
+          "OK-ACCESS-SIGN": signature,
+          "OK-ACCESS-TIMESTAMP": timestamp,
+          "OK-ACCESS-PASSPHRASE": credentials.passphrase ?? "",
+          "Content-Type": "application/json",
+        },
+        body: req.body,
+      });
+    }
+
+    const latencyMs = Date.now() - startTime;
+    const data: any = await response.json();
+
+    if (!response.ok) {
+      return {
+        orderId: `err-${Date.now().toString(36)}`,
+        provider,
+        status: "rejected",
+        fillPrice: order.price,
+        fillQty: 0,
+        slippage: 0,
+        latencyMs,
+        timestamp: Date.now(),
+        error: data?.msg ?? `HTTP ${response.status}`,
+      };
+    }
+
+    const fillPrice =
+      data?.fills?.[0]?.price ??
+      data?.avgPrice ??
+      data?.data?.[0]?.fillPx ??
+      data?.data?.[0]?.avgPx ??
+      order.price;
+
+    const fillQty =
+      data?.executedQty ??
+      data?.data?.[0]?.fillSz ??
+      data?.data?.[0]?.sz ??
+      order.size;
+
+    const status: OrderResult["status"] =
+      data?.status === "FILLED" || data?.data?.[0]?.state === "filled"
+        ? "filled"
+        : data?.status === "NEW" || data?.data?.[0]?.state === "live"
+          ? "open"
+          : "filled";
+
+    return {
+      orderId:
+        data?.orderId?.toString() ??
+        data?.data?.[0]?.ordId ??
+        `live-${Date.now().toString(36)}`,
+      provider,
+      status,
+      fillPrice: Number(fillPrice),
+      fillQty: Number(fillQty),
+      slippage: Math.abs(Number(fillPrice) - order.price),
+      latencyMs,
+      timestamp: Date.now(),
+    };
+  } catch (err: any) {
+    const latencyMs = Date.now() - startTime;
+    return {
+      orderId: `err-${Date.now().toString(36)}`,
+      provider,
+      status: "rejected",
+      fillPrice: order.price,
+      fillQty: 0,
+      slippage: 0,
+      latencyMs,
+      timestamp: Date.now(),
+      error: err.message ?? "Erreur réseau",
+    };
+  }
 }
 
 // ---- Validation before execution ----

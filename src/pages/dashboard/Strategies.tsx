@@ -24,6 +24,7 @@ import {
 import { validateStrategyParams } from "@/convex/strategy/params";
 import { SWIFT_PRESETS } from "@/convex/strategy/schema";
 import { useMarketTickers, useSyncExchangeData } from "@/hooks/use-exchange";
+import { useAuth } from "@/hooks/use-auth";
 import { useStrategies, useStrategyExecution, useStrategyVersions } from "@/hooks/use-business";
 import { useDemoExecution, useDemoAccount } from "@/hooks/use-demo";
 import {
@@ -71,7 +72,7 @@ type CreateOpts = {
   params: StrategyParam[];
 };
 
-function NewStrategyDialog({ onAdd }: { onAdd: (o: CreateOpts) => Promise<unknown> }) {
+function NewStrategyDialog({ onAdd, disabled }: { onAdd: (o: CreateOpts) => Promise<unknown>; disabled?: boolean }) {
   const [open, setOpen] = useState(false);
   const [type, setType] = useState<StrategyType>("momentum");
   const [provider, setProvider] = useState<Provider>("okx");
@@ -137,7 +138,7 @@ function NewStrategyDialog({ onAdd }: { onAdd: (o: CreateOpts) => Promise<unknow
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button size="sm" className="gap-1.5">
+        <Button size="sm" className="gap-1.5" disabled={disabled} title={disabled ? "Réservé aux rôles admin/moderator" : undefined}>
           <Plus className="size-3.5" />
           Nouvelle stratégie
         </Button>
@@ -529,6 +530,7 @@ export function Strategies() {
   const { strategies, isLoading, add, toggleStatus, updateParams, duplicate, autoDisable, remove } = useStrategies();
   const { tickers, isLoading: tickersLoading } = useMarketTickers();
   const { syncMarketData, isSyncing } = useSyncExchangeData();
+  const { isViewer } = useAuth();
   const { execute } = useStrategyExecution();
   const { execute: executeDemo, runAll: runDemoAll } = useDemoExecution();
   const { isActive: isDemoActive } = useDemoAccount();
@@ -686,6 +688,7 @@ export function Strategies() {
             {isSyncing ? "sync..." : "prix live"}
           </Button>
           <NewStrategyDialog
+            disabled={isViewer}
             onAdd={async (o) => {
               const id = await add(o);
               setSelectedId(id as unknown as string);
@@ -848,7 +851,8 @@ export function Strategies() {
                 size="sm"
                 className="gap-1.5 font-mono"
                 onClick={() => handleRunCycle(selected)}
-                disabled={runningId === selected._id || selected.status === "stopped"}
+                disabled={runningId === selected._id || selected.status === "stopped" || isViewer}
+                title={isViewer ? "Réservé aux rôles admin/moderator" : undefined}
               >
                 {runningId === selected._id ? (
                   <Loader2 className="size-3.5 animate-spin" />
@@ -889,13 +893,13 @@ export function Strategies() {
               )}
               <div className="grid grid-cols-2 gap-2">
                 <EditParamsDialog strategy={selected} onSave={(params, note) => updateParams({ strategyId: selected._id, params, note })} />
-                <Button size="sm" variant="outline" className="gap-1.5 font-mono" onClick={() => handleDuplicate(selected)}>
+                <Button size="sm" variant="outline" className="gap-1.5 font-mono" onClick={() => handleDuplicate(selected)} disabled={isViewer} title={isViewer ? "Réservé aux rôles admin/moderator" : undefined}>
                   <Copy className="size-3.5" /> dupliquer
                 </Button>
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <AutoDisableDialog strategy={selected} onDisable={(reason) => autoDisable(selected._id, reason)} />
-                <Button size="sm" variant="outline" className="gap-1.5 font-mono" onClick={() => handleRemove(selected)}>
+                <Button size="sm" variant="outline" className="gap-1.5 font-mono" onClick={() => handleRemove(selected)} disabled={isViewer} title={isViewer ? "Réservé aux rôles admin/moderator" : undefined}>
                   <GitBranch className="size-3.5 rotate-180" /> supprimer
                 </Button>
               </div>

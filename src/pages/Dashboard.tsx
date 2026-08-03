@@ -265,10 +265,19 @@ export default function Dashboard() {
               <p
                 className={cn(
                   "truncate text-[10px]",
-                  user?.role === "super_admin" ? "text-ok" : "text-dim",
+                  user?.role === "super_admin" ? "text-ok font-semibold" : "text-dim",
                 )}
               >
-                rôle: {user?.role ?? "user"}
+                <span className={cn(
+                  "mr-1 inline-block rounded px-1 py-[1px] text-[9px] font-mono uppercase tracking-[0.08em]",
+                  user?.role === "super_admin" && "border border-ok/30 bg-ok/10 text-ok",
+                  user?.role === "admin" && "border border-ok/20 bg-ok/5 text-ok",
+                  user?.role === "moderator" && "border border-warn/30 bg-warn/5 text-warn",
+                  user?.role === "viewer" && "border border-dim/30 bg-muted text-dim",
+                )}>
+                  {user?.role === "super_admin" ? "SA" : user?.role === "admin" ? "ADM" : user?.role === "moderator" ? "MOD" : "VIEW"}
+                </span>
+                {user?.role ?? "viewer"}
               </p>
             </div>
             <button

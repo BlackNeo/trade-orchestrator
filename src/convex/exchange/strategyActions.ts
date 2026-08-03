@@ -140,6 +140,7 @@ async function logEvent(
     latencyMs?: number;
     retryCount?: number;
     errorCode?: string;
+    origin?: string; // demo | paper | live
   },
 ) {
   await ctx.runMutation("exchange/data:insertLogEntry" as any, {
@@ -154,6 +155,7 @@ async function logEvent(
     retryCount: args.retryCount,
     errorCode: args.errorCode,
     eventCategory: args.category,
+    origin: args.origin,
   });
 }
 
@@ -268,6 +270,7 @@ export const runStrategyPipeline = action({
         message: `Erreur fetch klines ${args.pair}: ${e.message}`,
         strategyId: args.strategyId,
         provider: args.provider as any,
+        origin: isPaper ? "paper" : "live",
       });
       await ctx.runMutation("exchange/data:insertExecutionTrace" as any, {
         userId: args.userId,
@@ -382,6 +385,7 @@ export const runStrategyPipeline = action({
         ? `Signal ${signal.direction} ${args.pair} @ ${signal.price} — ${signal.reason}`
         : `Aucun signal — ${signal.reason}`,
       strategyId: args.strategyId,
+      origin: isPaper ? "paper" : "live",
     });
 
     // 4. Si pas de signal → trace + stop
@@ -456,6 +460,7 @@ export const runStrategyPipeline = action({
         source: `${args.provider}-gw`,
         message: `Ordre invalide: ${basicValidation.error}`,
         strategyId: args.strategyId,
+        origin: isPaper ? "paper" : "live",
       });
       await ctx.runMutation("exchange/data:insertExecutionTrace" as any, {
         userId: args.userId,
@@ -515,6 +520,7 @@ export const runStrategyPipeline = action({
           ? `${riskGate.allViolations.length} violation(s) observée(s) (mode simulation)`
           : `Ordre bloqué — ${riskGate.allViolations.map((vi) => vi.ruleName).join(" · ")}`,
         strategyId: args.strategyId,
+        origin: isPaper ? "paper" : "live",
       });
     }
 
@@ -584,6 +590,7 @@ export const runStrategyPipeline = action({
       orderId: result.orderId,
       provider: args.provider as any,
       latencyMs: result.latencyMs,
+      origin: isPaper ? "paper" : "live",
     });
 
     // 11. Persist order (lié à la stratégie)
@@ -641,6 +648,7 @@ export const runStrategyPipeline = action({
         orderId: result.orderId,
         provider: args.provider as any,
         latencyMs: result.latencyMs,
+        origin: isPaper ? "paper" : "live",
       });
     }
 

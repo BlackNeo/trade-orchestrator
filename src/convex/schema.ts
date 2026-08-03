@@ -263,6 +263,10 @@ const schema = defineSchema(
         v.literal("risk_check"), v.literal("risk_violation"), v.literal("signal_generated"),
         v.literal("provider_disconnect"), v.literal("system_event"),
       )),
+      // --- Quelle source (démo / paper / live) ---
+      origin: v.optional(v.union(
+        v.literal("demo"), v.literal("paper"), v.literal("live"),
+      )),
     }).index("by_user", ["userId"])
       .index("by_user_level", ["userId", "level"])
       .index("by_user_time", ["userId", "timestamp"]),
@@ -321,7 +325,7 @@ const schema = defineSchema(
       strategyName: v.optional(v.string()),
       provider: v.union(v.literal("binance"), v.literal("okx"), v.literal("paper")),
       pair: v.string(),
-      mode: v.union(v.literal("paper"), v.literal("live")),
+      mode: v.union(v.literal("demo"), v.literal("paper"), v.literal("live")),
       outcome: v.union(
         v.literal("executed"), v.literal("blocked"),
         v.literal("no-signal"), v.literal("error"),
