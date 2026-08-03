@@ -5,6 +5,8 @@ import { TermCell, TermHead, TermRow, TermTable } from "@/components/terminal/Te
 import { TermWindow } from "@/components/terminal/TermWindow";
 import { useAccountBalances, useAccountPositions } from "@/hooks/use-exchange";
 import { useAllocation } from "@/hooks/use-business";
+import { useAuth } from "@/hooks/use-auth";
+import { DETAILED_ACCESS, SENSITIVE_ACCESS } from "@/lib/access";
 import {
   getPortfolioAllocations,
   STRATEGIES,
@@ -20,6 +22,11 @@ import { AlertTriangle, TrendingDown, TrendingUp } from "lucide-react";
 import { useMemo } from "react";
 
 export function Portfolio() {
+  const { canAccess } = useAuth();
+  // Masquage fin (Phase 5) : expositions/concentration → 55, structure d'allocation → 85
+  const showDetailedPerf = canAccess(DETAILED_ACCESS);
+  const showAllocation = canAccess(SENSITIVE_ACCESS);
+
   const { allocation: liveAllocation, isLoading: allocLoading } = useAllocation();
   const { balances, isLoading: balancesLoading } = useAccountBalances();
   const { positions: livePositions } = useAccountPositions();
@@ -126,26 +133,32 @@ export function Portfolio() {
           value={fmtUsd(reservedCapital, 0)}
           hint="positions ouvertes"
         />
-        <Stat
-          label="Exposition nette"
-          value={fmtUsd(Math.abs(netExposure), 0)}
-          hint={netExposure >= 0 ? "net long" : "net short"}
-        />
-        <Stat
-          label="Exposition brute"
-          value={fmtUsd(grossExposure, 0)}
-          hint={`${fmtPct(totalMargin / equity * 100)} du capital`}
-        />
-        <Stat
-          label="Concentration"
-          value={`${(concentration.hhi * 1000).toFixed(0)}`}
-          hint={`HHI · ${concentration.warningLevel}`}
-          delta={concentration.isConcentrated ? "⚠" : undefined}
-        />
+        {showDetailedPerf && (
+          <Stat
+            label="Exposition nette"
+            value={fmtUsd(Math.abs(netExposure), 0)}
+            hint={netExposure >= 0 ? "net long" : "net short"}
+          />
+        )}
+        {showDetailedPerf && (
+          <Stat
+            label="Exposition brute"
+            value={fmtUsd(grossExposure, 0)}
+            hint={`${fmtPct(totalMargin / equity * 100)} du capital`}
+          />
+        )}
+        {showDetailedPerf && (
+          <Stat
+            label="Concentration"
+            value={`${(concentration.hhi * 1000).toFixed(0)}`}
+            hint={`HHI · ${concentration.warningLevel}`}
+            delta={concentration.isConcentrated ? "⚠" : undefined}
+          />
+        )}
       </div>
 
-      {/* Long / Short Breakdown */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      {/* Long / Short Breakdown (55+) */}
+      {showDetailedPerf && <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <div className="rounded-lg border bg-card p-3.5">
           <div className="flex items-center gap-2">
             <TrendingUp className="size-4 text-ok" />
@@ -176,10 +189,10 @@ export function Portfolio() {
             {real ? `${alloc!.balanceCount} balances` : "mode démo"}
           </p>
         </div>
-      </div>
+      </div>}
 
-      {/* Concentration Alert */}
-      {concentration.isConcentrated && (
+      {/* Concentration Alert (55+) */}
+      {showDetailedPerf && concentration.isConcentrated && (
         <div className="flex items-center gap-3 rounded-lg border border-warn/40 bg-warn/10 px-4 py-3">
           <AlertTriangle className="size-5 shrink-0 text-warn" />
           <div>
@@ -193,8 +206,8 @@ export function Portfolio() {
         </div>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        {/* Allocation par stratégie */}
+      {showAllocation && <div className="grid gap-6 lg:grid-cols-2">
+        {/* Allocation par stratégie (85+) */}
         <TermWindow title="allocation://strategies" className="lg:col-span-1">
           <div className="space-y-3 p-4">
             {stratAlloc.map((a) => {
@@ -258,10 +271,10 @@ export function Portfolio() {
             Répartition de l&apos;exposition brute par actif. Alerte si &gt; 50%.
           </div>
         </TermWindow>
-      </div>
+      </div>}
 
-      {/* Provider Allocation */}
-      <TermWindow title="allocation://providers" accent="amber">
+      {/* Provider Allocation (85+) */}
+      {showAllocation && <TermWindow title="allocation://providers" accent="amber">
         <div className="divide-y divide-border/60">
           {providerAlloc.map((p) => (
             <div key={p.provider} className="flex items-center justify-between px-3.5 py-2.5">
@@ -279,7 +292,7 @@ export function Portfolio() {
             </div>
           ))}
         </div>
-      </TermWindow>
+      </TermWindow>}
 
       {/* Balances (live only) */}
       {real && (
@@ -318,7 +331,8 @@ export function Portfolio() {
         </div>
       )}
 
-      {/* PnL par stratégie */}
+      {/* PnL par stratégie (85+) */}
+      {showAllocation && <>
       <SectionHeading
         marker="##"
         title={real ? "PnL par stratégie — live" : "PnL par stratégie (30 jours) — démo"}
@@ -368,6 +382,7 @@ export function Portfolio() {
           <TermCell className="text-right text-ink text-[11px]">100%</TermCell>
         </TermRow>
       </TermTable>
+      </>}
     </div>
   );
 }

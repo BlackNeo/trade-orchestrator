@@ -6,8 +6,10 @@ import {
   canAccess,
   canViewSensitive,
   canViewGod,
+  canViewDetailed,
   SENSITIVE_ACCESS,
   GOD_ACCESS,
+  DETAILED_ACCESS,
   PAGE_MIN_ACCESS,
 } from "./access";
 
@@ -53,6 +55,26 @@ describe("canViewSensitive — masquage fin (Phase 4)", () => {
   it("un methodAccess stocké >= 85 prime sur un rôle faible", () => {
     expect(canViewSensitive("viewer", 85)).toBe(true);
     expect(canViewSensitive("admin", 40)).toBe(false);
+  });
+});
+
+describe("canViewDetailed — métriques de performance (Phase 5)", () => {
+  it("seuil DETAILED_ACCESS = 55", () => {
+    expect(DETAILED_ACCESS).toBe(55);
+  });
+  it("viewer (20) / moderator (30) / admin (40) n'y ont pas accès", () => {
+    expect(canViewDetailed("viewer", undefined)).toBe(false);
+    expect(canViewDetailed("moderator", undefined)).toBe(false);
+    expect(canViewDetailed("admin", undefined)).toBe(false);
+  });
+  it("master (55) et au-dessus y ont accès", () => {
+    expect(canViewDetailed("master", undefined)).toBe(true);
+    expect(canViewDetailed("super_admin", undefined)).toBe(true);
+    expect(canViewDetailed("god", undefined)).toBe(true);
+  });
+  it("un methodAccess stocké >= 55 prime sur un rôle faible", () => {
+    expect(canViewDetailed("viewer", 55)).toBe(true);
+    expect(canViewDetailed("admin", 40)).toBe(false);
   });
 });
 

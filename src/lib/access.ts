@@ -43,9 +43,25 @@ export function canAccess(
 }
 
 /**
+ * Seuil des métriques de performance détaillées (Phase 5 — masquage fin) :
+ * Sharpe, drawdown, expositions, concentration, win rate. Réservé à
+ * master (55) et au-dessus.
+ */
+export const DETAILED_ACCESS = 55;
+
+/** L'utilisateur peut-il voir les métriques de performance détaillées ? */
+export function canViewDetailed(
+  role: string | null | undefined,
+  stored: number | null | undefined,
+): boolean {
+  return canAccess(DETAILED_ACCESS, role, stored);
+}
+
+/**
  * Seuil des éléments sensibles de la méthode (Phase 4 — masquage fin) :
- * indicateurs de confirmation récents (Swift Custom Améliorée) et logique
- * interne du copilote. Réservé à super_admin (85) et god (100).
+ * indicateurs de confirmation récents (Swift Custom Améliorée), logique
+ * interne du copilote, structure d'allocation du capital. Réservé à
+ * super_admin (85) et god (100).
  */
 export const SENSITIVE_ACCESS = 85;
 

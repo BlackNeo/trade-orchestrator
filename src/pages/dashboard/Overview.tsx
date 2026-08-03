@@ -13,6 +13,8 @@ import { TermWindow } from "@/components/terminal/TermWindow";
 import { useOverview, type OverviewKPIs } from "@/hooks/use-overview";
 import { useSyncExchangeData } from "@/hooks/use-exchange";
 import { useDemoAccount } from "@/hooks/use-demo";
+import { useAuth } from "@/hooks/use-auth";
+import { DETAILED_ACCESS, SENSITIVE_ACCESS } from "@/lib/access";
 import { STRATEGIES, fmtUsd, fmtSigned, type Strategy } from "@/lib/trading-data";
 import { cn } from "@/lib/utils";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -232,6 +234,10 @@ function OverviewEmpty() {
 
 export function Overview() {
   const { kpis, isLoading, hasLiveData, isDemo, dataSource } = useOverview();
+  const { canAccess } = useAuth();
+  // Masquage fin (Phase 5) : métriques détaillées → 55, structure de méthode → 85
+  const showDetailedPerf = canAccess(DETAILED_ACCESS);
+  const showAllocation = canAccess(SENSITIVE_ACCESS);
   const { syncMarketData, syncAccountData, isSyncing } = useSyncExchangeData();
   const { account: demoAccount, isActive: isDemoActive } = useDemoAccount();
   const [lastRefresh, setLastRefresh] = useState(Date.now());
@@ -336,17 +342,21 @@ export function Overview() {
           value={String(kpis.openPositions)}
           hint={`${kpis.longCount} long · ${kpis.shortCount} short`}
         />
-        <Stat
-          label="Exposition"
-          value={kpis.totalExposureFormatted}
-          hint={`${kpis.exposurePct.toFixed(1)} % du capital`}
-        />
-        <Stat
-          label="Drawdown max"
-          value={kpis.maxDrawdownFormatted}
-          deltaGoodWhenPositive={false}
-          hint="60 derniers jours"
-        />
+        {showDetailedPerf && (
+          <Stat
+            label="Exposition"
+            value={kpis.totalExposureFormatted}
+            hint={`${kpis.exposurePct.toFixed(1)} % du capital`}
+          />
+        )}
+        {showDetailedPerf && (
+          <Stat
+            label="Drawdown max"
+            value={kpis.maxDrawdownFormatted}
+            deltaGoodWhenPositive={false}
+            hint="60 derniers jours"
+          />
+        )}
       </div>
 
       {/* ---- Second KPI Row ---- */}
@@ -361,16 +371,20 @@ export function Overview() {
           value={String(kpis.activeStrategies)}
           hint={`${kpis.totalStrategies} total · ${kpis.paperStrategies} paper`}
         />
-        <Stat
-          label="Sharpe moyen"
-          value={kpis.sharpe.toFixed(2)}
-          hint={kpis.sharpe >= 1.5 ? "performance satisfaisante" : "à améliorer"}
-        />
-        <Stat
-          label="Win rate"
-          value={`${kpis.winRate.toFixed(1)} %`}
-          hint={`${kpis.totalTrades} trades`}
-        />
+        {showDetailedPerf && (
+          <Stat
+            label="Sharpe moyen"
+            value={kpis.sharpe.toFixed(2)}
+            hint={kpis.sharpe >= 1.5 ? "performance satisfaisante" : "à améliorer"}
+          />
+        )}
+        {showDetailedPerf && (
+          <Stat
+            label="Win rate"
+            value={`${kpis.winRate.toFixed(1)} %`}
+            hint={`${kpis.totalTrades} trades`}
+          />
+        )}
         <div className="rounded-lg border bg-card p-3.5">
           <div className="flex items-center justify-between">
             <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-dim">
@@ -613,8 +627,8 @@ export function Overview() {
         </div>
       </div>
 
-      {/* ---- Risk Summary ---- */}
-      <div className="space-y-3">
+      {/* ---- Risk Summary (55+) ---- */}
+      {showDetailedPerf && <div className="space-y-3">
         <SectionHeading marker="##" title="Résumé du risque" />
         <div className="grid gap-4 lg:grid-cols-3">
           <TermWindow title="risk://exposition" accent="amber">
@@ -725,10 +739,10 @@ export function Overview() {
             </div>
           </TermWindow>
         </div>
-      </div>
+      </div>}
 
-      {/* ---- Exposure by Strategy ---- */}
-      <div className="space-y-3">
+      {/* ---- Exposure by Strategy (85+) ---- */}
+      {showAllocation && <div className="space-y-3">
         <SectionHeading
           marker="##"
           title="Exposition par stratégie"
@@ -798,7 +812,7 @@ export function Overview() {
             </TermCell>
           </TermRow>
         </TermTable>
-      </div>
+      </div>}
     </div>
   );
 }
