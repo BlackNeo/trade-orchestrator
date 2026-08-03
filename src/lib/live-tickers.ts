@@ -53,7 +53,7 @@ export const DEMO_PRICES: Record<string, number> = {
 
 /** Normalise un symbole brut vers "BASE/QUOTE" (BTCUSDT → BTC/USDT). */
 export function normalizeSymbol(raw: string): string {
-  let sym = raw.trim().toUpperCase();
+  let sym = raw.trim().toUpperCase().replace("-", "/");
   if (!sym.includes("/")) {
     const knownQuotes = ["USDT", "USDC", "USD", "BUSD", "BTC", "ETH"];
     for (const q of knownQuotes) {
@@ -63,7 +63,7 @@ export function normalizeSymbol(raw: string): string {
       }
     }
   }
-  return sym.replace("-", "/");
+  return sym;
 }
 
 /**
@@ -86,9 +86,9 @@ export function mergeTickers(
     const w = ws.get(symbol);
     const d = dbBySymbol.get(symbol);
     if (w) {
-      out.set(symbol, { ...w, symbol, source: "ws" });
+      out.set(symbol, { ...w, symbol, provider: w.provider ?? "unknown", source: "ws" });
     } else if (d) {
-      out.set(symbol, { ...d, symbol, source: "db" });
+      out.set(symbol, { ...d, symbol, provider: d.provider ?? "unknown", source: "db" });
     } else {
       const demo = DEMO_PRICES[symbol];
       if (demo !== undefined) {
