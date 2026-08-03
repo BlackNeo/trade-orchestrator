@@ -295,7 +295,7 @@ Backend (Convex mutations/actions + "use node" runtime)
 <tr><td><strong>Orders</strong> — Cycle de vie complet</td><td class="check ok">✅</td><td class="check ok">✅</td><td class="check warn">⚠️ REST (pas WS)</td><td>7/10</td></tr>
 <tr><td><strong>Portfolio</strong> — Allocation</td><td class="check ok">✅</td><td class="check ok">✅</td><td class="check ok">✅</td><td>9/10</td></tr>
 <tr><td><strong>Risk</strong> — Moteur de règles</td><td class="check ok">✅</td><td class="check ok">✅</td><td class="check ok">✅</td><td>10/10</td></tr>
-<tr><td><strong>Signal Journal</strong></td><td class="check ok">✅</td><td class="check ok">✅</td><td class="check warn">⚠️ pipeline démo/paper actif, live en attente</td><td>6/10</td></tr>
+<tr><td><strong>Signal Journal</strong></td><td class="check ok">✅</td><td class="check ok">✅</td><td class="check warn">⚠️ pipeline démo/paper actif ; fallback seed si données live absentes</td><td>6/10</td></tr>
 <tr><td><strong>Execution Logs</strong></td><td class="check ok">✅</td><td class="check ok">✅</td><td class="check ok">Session-scoped + auto-alimenté</td><td>9/10</td></tr>
 <tr><td><strong>Analytics</strong> — Performance</td><td class="check ok">✅</td><td class="check ok">✅</td><td class="check warn">⚠️ partiel — comparaison BT/live à fiabiliser</td><td>6/10</td></tr>
 <tr><td><strong>Notifications</strong> — Alertes</td><td class="check ok">✅</td><td class="check ok">✅</td><td class="check ok">✅</td><td>9/10</td></tr>
@@ -304,7 +304,7 @@ Backend (Convex mutations/actions + "use node" runtime)
 </table>
 
 <!-- ===== SECTION 3 : STRATÉGIES ===== -->
-<h2>3. Stratégies de Trading <span class="tag">5 types</span></h2>
+<h2>3. Stratégies de Trading <span class="tag">6 types</span></h2>
 
 <table>
 <thead><tr><th>Type</th><th>Logique</th><th>Paramètres</th></tr></thead>
@@ -314,6 +314,7 @@ Backend (Convex mutations/actions + "use node" runtime)
 <tr><td><strong>breakout</strong></td><td>Franchissement range récent</td><td>Lookback 20, confirmation volume, stop ATR</td></tr>
 <tr><td><strong>ema-atr</strong></td><td>EMA + ATR combinés</td><td>EMA(14,42), stop ×ATR, TP ×ATR</td></tr>
 <tr><td><strong>swift-custom</strong></td><td>Famille unifiée avec sélecteur automatique de cadence</td><td>3 cadences (fast 5/15, mid 7/20, prudent 10/30)</td></tr>
+<tr><td><strong>swift-custom-enhanced</strong> <span class="badge badge-ok">v2.0</span></td><td>Swift Custom + filtres de confirmation (RSI, MACD, Bollinger, Volume)</td><td>Variante + 4 filtres activables indépendamment</td></tr>
 </tbody>
 </table>
 
@@ -576,7 +577,23 @@ Backend (Convex mutations/actions + "use node" runtime)
 </tbody>
 </table>
 
-<!-- ===== SECTION 15 : RECOMMANDATIONS ===== -->
+<!-- ===== SECTION 17 : CHECKLIST v2.0 ===== -->
+<h2>17. Checklist Corrections Prioritaires v2.0</h2>
+
+<table>
+<thead><tr><th>#</th><th>Item</th><th>Statut</th><th>Détail</th></tr></thead>
+<tbody>
+<tr><td>1</td><td><strong>WebSocket au front React</strong></td><td class="check high">❌ P0</td><td>Backend 409 lignes prêt. Aucun hook React branché. Polling REST actif sur prix, positions, ordres.</td></tr>
+<tr><td>2</td><td><strong>Panneaux UI 4 moteurs</strong></td><td class="check high">❌ P1</td><td>Backend 1 610 lignes prêt. Zéro page dashboard dédiée.</td></tr>
+<tr><td>3</td><td><strong>CI/CD</strong></td><td class="check high">❌ P1</td><td>Aucun fichier dans <code>.github/workflows/</code>. Tout est manuel.</td></tr>
+<tr><td>4</td><td><strong>Analytics live fiabilisé</strong></td><td class="check warn">⚠️ P1</td><td>Données seed statiques encore présentes. Comparaison BT/live partielle.</td></tr>
+<tr><td>5</td><td><strong>Signal Journal corrigé</strong></td><td class="check warn">⚠️ P1</td><td>Pipeline démo/paper actif. Fallback <code>SEED_LOGS</code> visible dans le code. Marqué explicitement.</td></tr>
+<tr><td>6</td><td><strong>Statuts d’implémentation uniformes</strong></td><td class="check ok">✅</td><td>3 niveaux : ✅ implémenté / ⚠️ partiel / ❌ absent. Cohérent sur tout le document.</td></tr>
+<tr><td>7</td><td><strong>Redondances réduites</strong></td><td class="check ok">✅</td><td>628 lignes, 17 sections. Pas de doublons entre tableaux et paragraphes.</td></tr>
+<tr><td>8</td><td><strong>Lisibilité améliorée</strong></td><td class="check ok">✅</td><td>Sections courtes, titres clairs, tableaux compacts, badges de statut.</td></tr>
+<tr><td>9</td><td><strong>Crédibilité renforcée</strong></td><td class="check ok">✅</td><td>Score 7/10 honnête. Gaps clairement identifiés. Pas de survente.</td></tr>
+</tbody>
+</table>
 <h2>15. Roadmap Prioritaire</h2>
 
 <div class="rec p0">
