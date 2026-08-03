@@ -21,8 +21,9 @@ import {
   TestTube2,
   Workflow,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router";
+import { useSession } from "@/hooks/use-session";
 import { Admin } from "./dashboard/Admin";
 import { Analytics } from "./dashboard/Analytics";
 import { Readme } from "./dashboard/Readme";
@@ -132,6 +133,25 @@ export default function Dashboard() {
   const { user, signOut } = useAuth();
   const navigate = useNavigate();
   const section = useSection();
+  const { session, setActiveModule } = useSession();
+
+  // Persiste le module actif dans la session locale à chaque changement
+  useEffect(() => {
+    if (section) {
+      setActiveModule(section);
+    }
+  }, [section, setActiveModule]);
+
+  // Restaure le dernier module visité après un refresh si aucun module n'est spécifié
+  useLayoutEffect(() => {
+    if (!section && session.activeModule) {
+      const age = Date.now() - session.lastVisit;
+      // Ne restaurer que si la dernière visite date de moins d'1 heure
+      if (age < 60 * 60 * 1000) {
+        navigate(`/dashboard/${session.activeModule}`, { replace: true });
+      }
+    }
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleSignOut = async () => {
     await signOut();
