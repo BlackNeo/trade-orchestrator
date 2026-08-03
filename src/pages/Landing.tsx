@@ -66,46 +66,6 @@ const METHODES = [
   },
 ] as const;
 
-const ROADMAP = [
-  {
-    phase: "MVP",
-    tag: "actuel",
-    tone: "ok" as const,
-    items: [
-      "Connexion OKX + Binance (lecture, testnet)",
-      "4 familles de stratégies (momentum, trend, breakout, EMA/ATR)",
-      "Supervision positions & ordres",
-      "Risk rules de base + kill switch",
-      "Journal d'exécution horodaté",
-      "Backtest simple par stratégie",
-    ],
-  },
-  {
-    phase: "V1",
-    tag: "3 mois",
-    tone: "warn" as const,
-    items: [
-      "Paper trading & déploiement progressif",
-      "Backtest avancé : frais, slippage, latence",
-      "Optimisation de paramètres (grid search)",
-      "Alertes push (signaux, risque)",
-      "Multi-timeframe & multi-pair",
-    ],
-  },
-  {
-    phase: "V2",
-    tag: "6 mois",
-    tone: "muted" as const,
-    items: [
-      "Équipes & rôles multi-utilisateurs",
-      "Allocation dynamique par stratégie",
-      "API publique & webhooks",
-      "Analyse de régime de marché",
-      "Marketplace de stratégies validées",
-    ],
-  },
-] as const;
-
 function BootLines() {
   const lines = [
     "STRATOS v1.0.0 — boot séquence",
@@ -160,8 +120,8 @@ export default function Landing() {
             <a href="#methode" className="transition-colors hover:text-ok">
               Méthode
             </a>
-            <a href="#roadmap" className="transition-colors hover:text-ok">
-              Roadmap
+            <a href="#audit" className="transition-colors hover:text-ok">
+              Rapport d'audit
             </a>
           </nav>
           <Button asChild size="sm" className="gap-1.5">
@@ -523,53 +483,43 @@ export default function Landing() {
         </div>
       </section>
 
-      {/* Roadmap */}
-      <section id="roadmap" className="border-y bg-card/40">
+      {/* Audit Report */}
+      <section id="audit" className="border-y bg-card/40">
         <div className="mx-auto max-w-6xl px-4 py-16 md:px-6">
           <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-ok">
-            feuille de route
+            due diligence
           </p>
           <h2 className="mt-2 text-[22px] font-bold tracking-tight text-ink md:text-[26px]">
-            MVP → V2 : une montée en rigueur
+            Rapport d'audit complet — STRATOS v1.0.0
           </h2>
-          <div className="mt-10 grid gap-6 md:grid-cols-3">
-            {ROADMAP.map((r, i) => (
-              <div key={r.phase} className="relative">
-                {i < ROADMAP.length - 1 && (
-                  <span className="absolute -right-3 top-3 hidden text-dim md:block">
-                    ──
-                  </span>
-                )}
-                <div className="flex items-center gap-2">
-                  <span
-                    className={cn(
-                      "flex size-7 items-center justify-center rounded-full border text-[11px] font-bold",
-                      r.tone === "ok"
-                        ? "border-ok/40 bg-ok/10 text-ok"
-                        : r.tone === "warn"
-                          ? "border-warn/40 bg-warn/10 text-warn"
-                          : "border-border bg-muted text-dim",
-                    )}
-                  >
-                    {i + 1}
-                  </span>
-                  <span className="text-[15px] font-bold text-ink">
-                    {r.phase}
-                  </span>
-                  <Pill tone={r.tone}>{r.tag}</Pill>
-                </div>
-                <ul className="mt-4 space-y-2 pl-1">
-                  {r.items.map((item) => (
-                    <li
-                      key={item}
-                      className="flex gap-2 text-[11.5px] leading-relaxed text-dim"
-                    >
-                      <span className="text-ok">·</span> {item}
-                    </li>
-                  ))}
-                </ul>
+          <p className="mt-3 max-w-2xl text-[12.5px] leading-relaxed text-dim">
+            Audit technique et fonctionnel couvrant les 13 modules, le pipeline E2E, le RBAC,
+            le mode démo, les stratégies Swift Custom, le moteur de backtest et les recommandations
+            prioritaires P0/P1/P2. Score global : 8/10.
+          </p>
+          <div className="mt-8 grid gap-4 sm:grid-cols-3">
+            {[
+              ["📊", "13 modules audités", "Backend, frontend, données live, états UX"],
+              ["🔐", "RBAC 4 rôles", "super_admin, admin, moderator, viewer — 6 guards"],
+              ["⚡", "Pipeline E2E", "signal → risk → ordre → position → audit trace"],
+            ].map(([emoji, title, desc]) => (
+              <div key={title} className="rounded-lg border bg-card p-5 transition-colors hover:border-ok/40">
+                <p className="text-2xl">{emoji}</p>
+                <p className="mt-2 text-[13px] font-bold text-ink">{title}</p>
+                <p className="mt-1 text-[11.5px] leading-relaxed text-dim">{desc}</p>
               </div>
             ))}
+          </div>
+          <div className="mt-8 flex items-center gap-4">
+            <Button asChild className="gap-2">
+              <Link to="/audit">
+                Lire le rapport complet
+                <ChevronRight className="size-4" />
+              </Link>
+            </Button>
+            <span className="text-[11px] text-dim">
+              Score : <span className="font-bold text-ok">8/10</span> · Excellent pour un MVP
+            </span>
           </div>
         </div>
       </section>
