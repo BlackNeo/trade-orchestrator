@@ -28,6 +28,11 @@ import { useAuth } from "@/hooks/use-auth";
 import { useStrategies, useStrategyExecution, useStrategyVersions } from "@/hooks/use-business";
 import { useDemoExecution, useDemoAccount } from "@/hooks/use-demo";
 import {
+  MVP_PAIRS,
+  HORIZON_LABEL,
+  isMvpPair,
+  getMvpPairMeta,
+  generateMvpSeedStrategies,
   STRATEGIES as SEED,
   STRATEGY_PARAM_FIELDS,
   STRATEGY_TYPE_LABEL,
@@ -39,9 +44,10 @@ import {
   type StrategyParam,
   type StrategyStatus,
   type StrategyType,
+  type TradeHorizon,
 } from "@/lib/trading-data";
 import { cn } from "@/lib/utils";
-import { Pause, Play, Plus, RefreshCw, Settings2, ShieldAlert, Copy, GitBranch, PlayCircle, Loader2, Activity, TestTube } from "lucide-react";
+import { Pause, Play, Plus, RefreshCw, Settings2, ShieldAlert, Copy, GitBranch, PlayCircle, Loader2, Activity, TestTube, TrendingUp, Clock, Calendar, Target, Info } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -543,23 +549,13 @@ export function Strategies() {
   const selected = strategies.find((s) => s._id === selectedId) ?? null;
   const { versions } = useStrategyVersions(selected?._id);
 
-  // Seed démo : première visite sans stratégie
+  // Seed démo : première visite — stratégies MVP (9 paires × max 2 stratégies)
   useEffect(() => {
     if (isLoading || strategies.length > 0 || seededRef.current) return;
     seededRef.current = true;
-    SEED.forEach((s) => {
-      add({
-        name: s.name,
-        type: s.type,
-        provider: s.provider,
-        pair: s.pair,
-        timeframe: s.timeframe,
-        status: s.status,
-        mode: "paper",
-        capital: s.capital,
-        leverage: 3,
-        params: s.params,
-      }).catch(() => undefined);
+    const mvpSeeds = generateMvpSeedStrategies();
+    mvpSeeds.forEach((s) => {
+      add(s).catch(() => undefined);
     });
   }, [isLoading, strategies.length, add]);
 
@@ -711,6 +707,42 @@ export function Strategies() {
         </div>
       ) : null}
 
+      {/* ---- MVP Pairs Panel — 3 horizons ---- */}
+      <SectionHeading marker="paires_mvp" title="Paires MVP" right={`${MVP_PAIRS.length} paires · 2 stratégies max/paire · ${[...new Set(MVP_PAIRS.map((p) => p.horizon))].length} horizons`} />
+      <div className="grid gap-4 lg:grid-cols-3">
+        {(["court", "moyen", "long"] as TradeHorizon[]).map((horizon) => {
+          const pairs = MVP_PAIRS.filter((p) => p.horizon === horizon).sort((a, b) => a.liquidityRank - b.liquidityRank);
+          const icon = horizon === "court" ? TrendingUp : horizon === "moyen" ? Clock : Calendar;
+          const HorizonIcon = icon;
+          return (
+            <TermWindow key={horizon} title={`mvp://${horizon}`} accent={horizon === "long" ? "amber" : "green"}>
+              <div className="divide-y divide-border/60">
+                {pairs.map((pair) => (
+                  <div key={pair.symbol} className="flex flex-col gap-1.5 px-3.5 py-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className="font-mono text-[13px] font-semibold text-ink">{pair.symbol}</span>
+                      <span className="font-mono text-[9.5px] text-dim">tf: {pair.recommendedTf}</span>
+                    </div>
+                    <div className="flex flex-wrap gap-1">
+                      {pair.strategies.map((st) => (
+                        <span
+                          key={st}
+                          className="rounded border border-border/60 bg-muted/50 px-1.5 py-0.5 font-mono text-[10px] leading-tight text-dim"
+                        >
+                          {STRATEGY_TYPE_LABEL[st]}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </TermWindow>
+          );
+        })}
+      </div>
+
+      <SectionHeading marker="strategies" title="Stratégies" right={`${strategies.length} définies`} />
+
       <TermTable
         head={
           <>
@@ -729,6 +761,9 @@ export function Strategies() {
           <TermRow key={s._id} onClick={() => setSelectedId(s._id)} className={cn(selectedId === s._id && "bg-accent/60 hover:bg-accent/60")}>
             <TermCell>
               <span className="font-semibold text-ink">{s.name}</span>
+              {isMvpPair((s as any).pair) && (
+                <span className="ml-1.5 rounded border border-ok/30 bg-ok/5 px-1 py-px font-mono text-[9px] text-ok" title="Périmètre MVP">MVP</span>
+              )}
               <span className="ml-2 text-[10.5px] text-dim">
                 {s.pair} · {s.timeframe} · {s.provider}
               </span>

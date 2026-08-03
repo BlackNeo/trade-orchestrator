@@ -17,6 +17,131 @@ export type OrderStatus = "filled" | "open" | "canceled" | "rejected";
 export type OrderType = "MARKET" | "LIMIT" | "STOP";
 export type LogLevel = "INFO" | "SIGNAL" | "ORDER" | "RISK" | "ERROR";
 
+/* ============================================================
+   MVP — Pairs & Stratégies par horizon
+   Règle : 2 stratégies max par paire.
+   Fallback devise : USD direct > USDT > USDC
+   ============================================================ */
+
+/** Horizon de trading. */
+export type TradeHorizon = "court" | "moyen" | "long";
+
+/** Métadonnées d'une paire MVP. */
+export interface MvpPair {
+  symbol: string;       // "BTC/USDT"
+  base: string;         // "BTC"
+  quote: string;        // "USDT"
+  horizon: TradeHorizon;
+  /** Stratégies autorisées pour cette paire (max 2). */
+  strategies: StrategyType[];
+  /** Timeframe recommandé pour l'horizon. */
+  recommendedTf: string;
+  /** Rang de liquidité (1 = plus liquide). */
+  liquidityRank: number;
+}
+
+/** Shortlist officielle MVP — 3 horizons × 3 paires = 9 paires. */
+export const MVP_PAIRS: MvpPair[] = [
+  // ---- Court — USDT ----
+  { symbol: "BTC/USDT", base: "BTC", quote: "USDT", horizon: "court", strategies: ["momentum", "ema-atr"], recommendedTf: "15m", liquidityRank: 1 },
+  { symbol: "ETH/USDT", base: "ETH", quote: "USDT", horizon: "court", strategies: ["breakout", "swift-custom"], recommendedTf: "15m", liquidityRank: 2 },
+  { symbol: "SOL/USDT", base: "SOL", quote: "USDT", horizon: "court", strategies: ["momentum", "ema-atr"], recommendedTf: "15m", liquidityRank: 3 },
+  // ---- Moyen — USDT ----
+  { symbol: "XRP/USDT", base: "XRP", quote: "USDT", horizon: "moyen", strategies: ["breakout", "trend-following"], recommendedTf: "1h", liquidityRank: 4 },
+  { symbol: "ADA/USDT", base: "ADA", quote: "USDT", horizon: "moyen", strategies: ["ema-atr", "trend-following"], recommendedTf: "1h", liquidityRank: 5 },
+  { symbol: "AVAX/USDT", base: "AVAX", quote: "USDT", horizon: "moyen", strategies: ["breakout", "swift-custom"], recommendedTf: "1h", liquidityRank: 6 },
+  // ---- Long — USDC ----
+  { symbol: "BTC/USDC", base: "BTC", quote: "USDC", horizon: "long", strategies: ["trend-following", "swift-custom"], recommendedTf: "4h", liquidityRank: 1 },
+  { symbol: "ETH/USDC", base: "ETH", quote: "USDC", horizon: "long", strategies: ["trend-following", "ema-atr"], recommendedTf: "4h", liquidityRank: 2 },
+  { symbol: "SOL/USDC", base: "SOL", quote: "USDC", horizon: "long", strategies: ["trend-following", "swift-custom"], recommendedTf: "4h", liquidityRank: 3 },
+];
+
+/** Labels des horizons. */
+export const HORIZON_LABEL: Record<TradeHorizon, string> = {
+  court: "Court terme",
+  moyen: "Moyen terme",
+  long: "Long terme",
+};
+
+/**
+ * Résolution du fallback devise.
+ * Priorité : USD direct > USDT > USDC sur Binance.
+ * En pratique USD direct n'est pas disponible sur Binance spot,
+ * donc USDT est le premier choix pour court/moyen, USDC pour long.
+ */
+export function resolveQuoteForProvider(
+  base: string,
+  horizon: TradeHorizon,
+  _provider: Provider,
+): string {
+  // Pour le long terme on préfère USDC (stablecoin plus régulée, moins de dépeg risk)
+  if (horizon === "long") return "USDC";
+  // Court et moyen → USDT (liquidité maximale)
+  return "USDT";
+}
+
+/** Filtre les paires MVP par horizon. */
+export function getMvpPairsByHorizon(horizon: TradeHorizon): MvpPair[] {
+  return MVP_PAIRS.filter((p) => p.horizon === horizon).sort((a, b) => a.liquidityRank - b.liquidityRank);
+}
+
+/** Vérifie si une paire appartient au périmètre MVP. */
+export function isMvpPair(symbol: string): boolean {
+  return MVP_PAIRS.some((p) => p.symbol === symbol);
+}
+
+/** Retourne les métadonnées MVP pour une paire, ou null. */
+export function getMvpPairMeta(symbol: string): MvpPair | null {
+  return MVP_PAIRS.find((p) => p.symbol === symbol) ?? null;
+}
+
+/** Génère les stratégies pré-semées pour le MVP. */
+export function generateMvpSeedStrategies(): Array<{
+  name: string;
+  type: StrategyType;
+  provider: Provider;
+  pair: string;
+  timeframe: string;
+  status: StrategyStatus;
+  mode: "paper" | "live";
+  capital: number;
+  leverage: number;
+  params: Array<{ key: string; value: string }>;
+}> {
+  const result: Array<{
+    name: string;
+    type: StrategyType;
+    provider: Provider;
+    pair: string;
+    timeframe: string;
+    status: StrategyStatus;
+    mode: "paper" | "live";
+    capital: number;
+    leverage: number;
+    params: Array<{ key: string; value: string }>;
+  }> = [];
+
+  for (const pair of MVP_PAIRS) {
+    for (const st of pair.strategies) {
+      const params = defaultParamsFor(st);
+      result.push({
+        name: `${st}-${pair.base.toLowerCase()}${pair.quote.toLowerCase()}-${pair.recommendedTf}`,
+        type: st,
+        provider: "binance",
+        pair: pair.symbol,
+        timeframe: pair.recommendedTf,
+        status: "paper",
+        mode: "paper",
+        capital: pair.horizon === "long" ? 30000 : pair.horizon === "moyen" ? 15000 : 10000,
+        leverage: pair.horizon === "long" ? 2 : 3,
+        params,
+      });
+    }
+  }
+
+  return result;
+}
+
 export const STRATEGY_TYPE_LABEL: Record<StrategyType, string> = {
   momentum: "Momentum",
   "trend-following": "Trend following",
@@ -138,146 +263,179 @@ export interface Strategy {
 }
 
 export const STRATEGIES: Strategy[] = [
+  // ---- Court terme — USDT ----
   {
-    id: "strat-mom-eth",
-    name: "momentum-ethusdt-1h",
+    id: "strat-mom-btc",
+    name: "momentum-btcusdt-15m",
     type: "momentum",
-    provider: "okx",
-    pair: "ETH/USDT",
-    timeframe: "1h",
-    status: "running",
-    capital: 25000,
-    pnl24h: 412.6,
-    pnl30d: 2841.9,
-    winRate: 58.2,
-    sharpe: 1.84,
-    maxDrawdown: 6.8,
-    trades30d: 47,
-    params: [
-      { key: "lookback", value: "14" },
-      { key: "seuil_momentum", value: "> 0.8 %" },
-      { key: "atr_stop", value: "2.0 × ATR(14)" },
-      { key: "take_profit", value: "3.5 × ATR(14)" },
-    ],
-  },
-  {
-    id: "strat-tf-btc",
-    name: "trend-btcusdt-4h",
-    type: "trend-following",
     provider: "binance",
     pair: "BTC/USDT",
-    timeframe: "4h",
-    status: "running",
-    capital: 40000,
-    pnl24h: -183.2,
-    pnl30d: 1930.4,
-    winRate: 44.1,
-    sharpe: 1.31,
-    maxDrawdown: 9.2,
-    trades30d: 19,
-    params: [
-      { key: "ema_fast", value: "50" },
-      { key: "ema_slow", value: "200" },
-      { key: "adx_filter", value: "> 25" },
-      { key: "trailing_stop", value: "2.5 × ATR(14)" },
-    ],
-  },
-  {
-    id: "strat-bo-sol",
-    name: "breakout-solusdt-15m",
-    type: "breakout",
-    provider: "okx",
-    pair: "SOL/USDT",
     timeframe: "15m",
-    status: "paused",
-    capital: 10000,
+    status: "paper",
+    capital: 15000,
     pnl24h: 0,
-    pnl30d: 641.2,
-    winRate: 52.7,
-    sharpe: 1.12,
-    maxDrawdown: 11.4,
-    trades30d: 88,
+    pnl30d: 0,
+    winRate: 0,
+    sharpe: 0,
+    maxDrawdown: 0,
+    trades30d: 0,
     params: [
-      { key: "range_lookback", value: "20" },
-      { key: "breakout_pct", value: "+0.35 %" },
-      { key: "volume_mult", value: "≥ 1.5 × moy." },
-      { key: "stop", value: "0.9 × ATR(14)" },
+      { key: "lookback", value: "12" },
+      { key: "seuil_momentum", value: "0.5" },
+      { key: "seuil_sortie", value: "0.15" },
+      { key: "rsi_period", value: "10" },
+      { key: "rsi_zone", value: "35-70" },
+      { key: "volume_mult", value: "1.1" },
+      { key: "trend_filter", value: "ema50" },
+      { key: "atr_stop", value: "1.5" },
+      { key: "take_profit", value: "2.5" },
     ],
   },
   {
-    id: "strat-ea-arb",
-    name: "ema-atr-arbusdt-30m",
+    id: "strat-ea-btc",
+    name: "ema-atr-btcusdt-15m",
     type: "ema-atr",
     provider: "binance",
-    pair: "ARB/USDT",
-    timeframe: "30m",
-    status: "running",
+    pair: "BTC/USDT",
+    timeframe: "15m",
+    status: "paper",
+    capital: 15000,
+    pnl24h: 0,
+    pnl30d: 0,
+    winRate: 0,
+    sharpe: 0,
+    maxDrawdown: 0,
+    trades30d: 0,
+    params: [
+      { key: "ema_fast", value: "7" },
+      { key: "ema_slow", value: "18" },
+      { key: "atr_channel", value: "1.2" },
+      { key: "take_profit", value: "2.0" },
+      { key: "stop", value: "1.5" },
+      { key: "vol_ceiling", value: "5.0" },
+    ],
+  },
+  // Court — ETH/USDT
+  {
+    id: "strat-bo-eth",
+    name: "breakout-ethusdt-15m",
+    type: "breakout",
+    provider: "binance",
+    pair: "ETH/USDT",
+    timeframe: "15m",
+    status: "paper",
+    capital: 12000,
+    pnl24h: 0,
+    pnl30d: 0,
+    winRate: 0,
+    sharpe: 0,
+    maxDrawdown: 0,
+    trades30d: 0,
+    params: [
+      { key: "range_lookback", value: "20" },
+      { key: "breakout_pct", value: "0.30" },
+      { key: "volume_mult", value: "1.3" },
+      { key: "stop", value: "1.0" },
+      { key: "filter_atr_min", value: "0.25" },
+    ],
+  },
+  {
+    id: "strat-swift-eth",
+    name: "swift-custom-ethusdt-15m",
+    type: "swift-custom",
+    provider: "binance",
+    pair: "ETH/USDT",
+    timeframe: "15m",
+    status: "paper",
+    capital: 12000,
+    pnl24h: 0,
+    pnl30d: 0,
+    winRate: 0,
+    sharpe: 0,
+    maxDrawdown: 0,
+    trades30d: 0,
+    params: [
+      { key: "variant", value: "auto" },
+      { key: "ema_fast", value: "5" },
+      { key: "ema_slow", value: "15" },
+      { key: "min_gap_atr", value: "0.3" },
+      { key: "min_momentum_atr", value: "0.5" },
+      { key: "vol_floor_pct", value: "0.4" },
+      { key: "vol_ceiling_pct", value: "3.5" },
+      { key: "stop_atr", value: "1.0" },
+      { key: "take_profit_atr", value: "1.5" },
+      { key: "trail_activation_atr", value: "1.5" },
+      { key: "trail_distance_atr", value: "1.0" },
+      { key: "cooldown_bars", value: "3" },
+      { key: "adx_min", value: "0" },
+      { key: "volume_mult", value: "0" },
+      { key: "risk_per_trade_pct", value: "0.5" },
+      { key: "max_trades_day", value: "20" },
+      { key: "max_leverage", value: "3" },
+    ],
+  },
+  // Court — SOL/USDT
+  {
+    id: "strat-mom-sol",
+    name: "momentum-solusdt-15m",
+    type: "momentum",
+    provider: "binance",
+    pair: "SOL/USDT",
+    timeframe: "15m",
+    status: "paper",
     capital: 8000,
-    pnl24h: 87.4,
-    pnl30d: 512.8,
-    winRate: 61.5,
-    sharpe: 1.67,
-    maxDrawdown: 5.1,
-    trades30d: 63,
+    pnl24h: 0,
+    pnl30d: 0,
+    winRate: 0,
+    sharpe: 0,
+    maxDrawdown: 0,
+    trades30d: 0,
+    params: [
+      { key: "lookback", value: "10" },
+      { key: "seuil_momentum", value: "0.6" },
+      { key: "seuil_sortie", value: "0.2" },
+      { key: "rsi_period", value: "10" },
+      { key: "rsi_zone", value: "30-75" },
+      { key: "volume_mult", value: "1.2" },
+      { key: "trend_filter", value: "ema50" },
+      { key: "atr_stop", value: "1.8" },
+      { key: "take_profit", value: "3.0" },
+    ],
+  },
+  {
+    id: "strat-ea-sol",
+    name: "ema-atr-solusdt-15m",
+    type: "ema-atr",
+    provider: "binance",
+    pair: "SOL/USDT",
+    timeframe: "15m",
+    status: "paper",
+    capital: 8000,
+    pnl24h: 0,
+    pnl30d: 0,
+    winRate: 0,
+    sharpe: 0,
+    maxDrawdown: 0,
+    trades30d: 0,
     params: [
       { key: "ema_fast", value: "9" },
       { key: "ema_slow", value: "21" },
-      { key: "atr_channel", value: "1.5 × ATR(14)" },
-      { key: "take_profit", value: "2.2 × ATR(14)" },
+      { key: "atr_channel", value: "1.5" },
+      { key: "take_profit", value: "2.2" },
+      { key: "stop", value: "1.8" },
+      { key: "vol_ceiling", value: "6.0" },
     ],
   },
+  // ---- Moyen terme — USDT ----
   {
-    id: "strat-mom-link",
-    name: "momentum-linkusdt-4h",
-    type: "momentum",
-    provider: "okx",
-    pair: "LINK/USDT",
-    timeframe: "4h",
-    status: "stopped",
-    capital: 5000,
-    pnl24h: 0,
-    pnl30d: -187.3,
-    winRate: 41.9,
-    sharpe: 0.42,
-    maxDrawdown: 14.8,
-    trades30d: 12,
-    params: [
-      { key: "lookback", value: "21" },
-      { key: "seuil_momentum", value: "> 1.1 %" },
-      { key: "atr_stop", value: "1.6 × ATR(14)" },
-    ],
-  },
-  {
-    id: "strat-tf-dot",
-    name: "trend-dotusdt-1d",
-    type: "trend-following",
+    id: "strat-bo-xrp",
+    name: "breakout-xrpusdt-1h",
+    type: "breakout",
     provider: "binance",
-    pair: "DOT/USDT",
-    timeframe: "1d",
-    status: "paper",
-    capital: 5000,
-    pnl24h: 0,
-    pnl30d: 0,
-    winRate: 0,
-    sharpe: 0,
-    maxDrawdown: 0,
-    trades30d: 0,
-    params: [
-      { key: "ema_fast", value: "20" },
-      { key: "ema_slow", value: "100" },
-      { key: "regime_filter", value: "ADX(14) > 22" },
-      { key: "stop", value: "3 × ATR(14)" },
-    ],
-  },
-  {
-    id: "strat-swift-btc",
-    name: "swift-mid-btcusdt-1h",
-    type: "swift-custom",
-    provider: "binance",
-    pair: "BTC/USDT",
+    pair: "XRP/USDT",
     timeframe: "1h",
     status: "paper",
-    capital: 20000,
+    capital: 10000,
     pnl24h: 0,
     pnl30d: 0,
     winRate: 0,
@@ -285,7 +443,127 @@ export const STRATEGIES: Strategy[] = [
     maxDrawdown: 0,
     trades30d: 0,
     params: [
-      { key: "variant", value: "mid" },
+      { key: "range_lookback", value: "20" },
+      { key: "breakout_pct", value: "0.35" },
+      { key: "volume_mult", value: "1.5" },
+      { key: "stop", value: "1.2" },
+      { key: "filter_atr_min", value: "0.3" },
+    ],
+  },
+  {
+    id: "strat-tf-xrp",
+    name: "trend-following-xrpusdt-1h",
+    type: "trend-following",
+    provider: "binance",
+    pair: "XRP/USDT",
+    timeframe: "1h",
+    status: "paper",
+    capital: 10000,
+    pnl24h: 0,
+    pnl30d: 0,
+    winRate: 0,
+    sharpe: 0,
+    maxDrawdown: 0,
+    trades30d: 0,
+    params: [
+      { key: "ema_fast", value: "50" },
+      { key: "ema_slow", value: "200" },
+      { key: "adx_filter", value: "22" },
+      { key: "regime_filter", value: "adx14>22" },
+      { key: "stop", value: "2.5" },
+      { key: "trailing_stop", value: "2.0" },
+    ],
+  },
+  // Moyen — ADA/USDT
+  {
+    id: "strat-ea-ada",
+    name: "ema-atr-adausdt-1h",
+    type: "ema-atr",
+    provider: "binance",
+    pair: "ADA/USDT",
+    timeframe: "1h",
+    status: "paper",
+    capital: 8000,
+    pnl24h: 0,
+    pnl30d: 0,
+    winRate: 0,
+    sharpe: 0,
+    maxDrawdown: 0,
+    trades30d: 0,
+    params: [
+      { key: "ema_fast", value: "12" },
+      { key: "ema_slow", value: "26" },
+      { key: "atr_channel", value: "1.8" },
+      { key: "take_profit", value: "2.5" },
+      { key: "stop", value: "2.0" },
+      { key: "vol_ceiling", value: "5.5" },
+    ],
+  },
+  {
+    id: "strat-tf-ada",
+    name: "trend-following-adausdt-1h",
+    type: "trend-following",
+    provider: "binance",
+    pair: "ADA/USDT",
+    timeframe: "1h",
+    status: "paper",
+    capital: 8000,
+    pnl24h: 0,
+    pnl30d: 0,
+    winRate: 0,
+    sharpe: 0,
+    maxDrawdown: 0,
+    trades30d: 0,
+    params: [
+      { key: "ema_fast", value: "50" },
+      { key: "ema_slow", value: "200" },
+      { key: "adx_filter", value: "20" },
+      { key: "regime_filter", value: "adx14>22" },
+      { key: "stop", value: "3.0" },
+      { key: "trailing_stop", value: "2.5" },
+    ],
+  },
+  // Moyen — AVAX/USDT
+  {
+    id: "strat-bo-avax",
+    name: "breakout-avaxusdt-1h",
+    type: "breakout",
+    provider: "binance",
+    pair: "AVAX/USDT",
+    timeframe: "1h",
+    status: "paper",
+    capital: 10000,
+    pnl24h: 0,
+    pnl30d: 0,
+    winRate: 0,
+    sharpe: 0,
+    maxDrawdown: 0,
+    trades30d: 0,
+    params: [
+      { key: "range_lookback", value: "20" },
+      { key: "breakout_pct", value: "0.40" },
+      { key: "volume_mult", value: "1.5" },
+      { key: "stop", value: "1.0" },
+      { key: "filter_atr_min", value: "0.30" },
+    ],
+  },
+  {
+    id: "strat-swift-avax",
+    name: "swift-custom-avaxusdt-1h",
+    type: "swift-custom",
+    provider: "binance",
+    pair: "AVAX/USDT",
+    timeframe: "1h",
+    status: "paper",
+    capital: 10000,
+    pnl24h: 0,
+    pnl30d: 0,
+    winRate: 0,
+    sharpe: 0,
+    maxDrawdown: 0,
+    trades30d: 0,
+    params: [
+      { key: "variant", value: "auto" },
       { key: "ema_fast", value: "7" },
       { key: "ema_slow", value: "20" },
       { key: "min_gap_atr", value: "0.4" },
@@ -302,6 +580,175 @@ export const STRATEGIES: Strategy[] = [
       { key: "risk_per_trade_pct", value: "0.75" },
       { key: "max_trades_day", value: "12" },
       { key: "max_leverage", value: "3" },
+    ],
+  },
+  // ---- Long terme — USDC ----
+  {
+    id: "strat-tf-btc-long",
+    name: "trend-following-btcusdc-4h",
+    type: "trend-following",
+    provider: "binance",
+    pair: "BTC/USDC",
+    timeframe: "4h",
+    status: "paper",
+    capital: 30000,
+    pnl24h: 0,
+    pnl30d: 0,
+    winRate: 0,
+    sharpe: 0,
+    maxDrawdown: 0,
+    trades30d: 0,
+    params: [
+      { key: "ema_fast", value: "50" },
+      { key: "ema_slow", value: "200" },
+      { key: "adx_filter", value: "25" },
+      { key: "regime_filter", value: "adx14>25" },
+      { key: "stop", value: "3.0" },
+      { key: "trailing_stop", value: "2.5" },
+    ],
+  },
+  {
+    id: "strat-swift-btc-long",
+    name: "swift-custom-btcusdc-4h",
+    type: "swift-custom",
+    provider: "binance",
+    pair: "BTC/USDC",
+    timeframe: "4h",
+    status: "paper",
+    capital: 30000,
+    pnl24h: 0,
+    pnl30d: 0,
+    winRate: 0,
+    sharpe: 0,
+    maxDrawdown: 0,
+    trades30d: 0,
+    params: [
+      { key: "variant", value: "prudent" },
+      { key: "ema_fast", value: "10" },
+      { key: "ema_slow", value: "30" },
+      { key: "min_gap_atr", value: "0.5" },
+      { key: "min_momentum_atr", value: "1.0" },
+      { key: "vol_floor_pct", value: "0.6" },
+      { key: "vol_ceiling_pct", value: "6.0" },
+      { key: "stop_atr", value: "1.0" },
+      { key: "take_profit_atr", value: "3.0" },
+      { key: "trail_activation_atr", value: "2.5" },
+      { key: "trail_distance_atr", value: "1.5" },
+      { key: "cooldown_bars", value: "8" },
+      { key: "adx_min", value: "22" },
+      { key: "volume_mult", value: "1.5" },
+      { key: "risk_per_trade_pct", value: "1.0" },
+      { key: "max_trades_day", value: "8" },
+      { key: "max_leverage", value: "2" },
+    ],
+  },
+  // Long — ETH/USDC
+  {
+    id: "strat-tf-eth-long",
+    name: "trend-following-ethusdc-4h",
+    type: "trend-following",
+    provider: "binance",
+    pair: "ETH/USDC",
+    timeframe: "4h",
+    status: "paper",
+    capital: 20000,
+    pnl24h: 0,
+    pnl30d: 0,
+    winRate: 0,
+    sharpe: 0,
+    maxDrawdown: 0,
+    trades30d: 0,
+    params: [
+      { key: "ema_fast", value: "50" },
+      { key: "ema_slow", value: "200" },
+      { key: "adx_filter", value: "22" },
+      { key: "regime_filter", value: "adx14>22" },
+      { key: "stop", value: "3.0" },
+      { key: "trailing_stop", value: "2.5" },
+    ],
+  },
+  {
+    id: "strat-ea-eth-long",
+    name: "ema-atr-ethusdc-4h",
+    type: "ema-atr",
+    provider: "binance",
+    pair: "ETH/USDC",
+    timeframe: "4h",
+    status: "paper",
+    capital: 20000,
+    pnl24h: 0,
+    pnl30d: 0,
+    winRate: 0,
+    sharpe: 0,
+    maxDrawdown: 0,
+    trades30d: 0,
+    params: [
+      { key: "ema_fast", value: "12" },
+      { key: "ema_slow", value: "26" },
+      { key: "atr_channel", value: "1.8" },
+      { key: "take_profit", value: "3.0" },
+      { key: "stop", value: "2.0" },
+      { key: "vol_ceiling", value: "5.0" },
+    ],
+  },
+  // Long — SOL/USDC
+  {
+    id: "strat-tf-sol-long",
+    name: "trend-following-solusdc-4h",
+    type: "trend-following",
+    provider: "binance",
+    pair: "SOL/USDC",
+    timeframe: "4h",
+    status: "paper",
+    capital: 15000,
+    pnl24h: 0,
+    pnl30d: 0,
+    winRate: 0,
+    sharpe: 0,
+    maxDrawdown: 0,
+    trades30d: 0,
+    params: [
+      { key: "ema_fast", value: "50" },
+      { key: "ema_slow", value: "200" },
+      { key: "adx_filter", value: "22" },
+      { key: "regime_filter", value: "adx14>22" },
+      { key: "stop", value: "3.0" },
+      { key: "trailing_stop", value: "2.5" },
+    ],
+  },
+  {
+    id: "strat-swift-sol-long",
+    name: "swift-custom-solusdc-4h",
+    type: "swift-custom",
+    provider: "binance",
+    pair: "SOL/USDC",
+    timeframe: "4h",
+    status: "paper",
+    capital: 15000,
+    pnl24h: 0,
+    pnl30d: 0,
+    winRate: 0,
+    sharpe: 0,
+    maxDrawdown: 0,
+    trades30d: 0,
+    params: [
+      { key: "variant", value: "prudent" },
+      { key: "ema_fast", value: "10" },
+      { key: "ema_slow", value: "30" },
+      { key: "min_gap_atr", value: "0.5" },
+      { key: "min_momentum_atr", value: "1.0" },
+      { key: "vol_floor_pct", value: "0.6" },
+      { key: "vol_ceiling_pct", value: "6.0" },
+      { key: "stop_atr", value: "1.0" },
+      { key: "take_profit_atr", value: "3.0" },
+      { key: "trail_activation_atr", value: "2.5" },
+      { key: "trail_distance_atr", value: "1.5" },
+      { key: "cooldown_bars", value: "8" },
+      { key: "adx_min", value: "22" },
+      { key: "volume_mult", value: "1.5" },
+      { key: "risk_per_trade_pct", value: "1.0" },
+      { key: "max_trades_day", value: "8" },
+      { key: "max_leverage", value: "2" },
     ],
   },
 ];
