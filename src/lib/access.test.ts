@@ -5,7 +5,9 @@ import {
   userMethodAccess,
   canAccess,
   canViewSensitive,
+  canViewGod,
   SENSITIVE_ACCESS,
+  GOD_ACCESS,
   PAGE_MIN_ACCESS,
 } from "./access";
 
@@ -51,6 +53,23 @@ describe("canViewSensitive — masquage fin (Phase 4)", () => {
   it("un methodAccess stocké >= 85 prime sur un rôle faible", () => {
     expect(canViewSensitive("viewer", 85)).toBe(true);
     expect(canViewSensitive("admin", 40)).toBe(false);
+  });
+});
+
+describe("canViewGod — internes Constants Engine (Phase 4b)", () => {
+  it("seuil GOD_ACCESS = 100", () => {
+    expect(GOD_ACCESS).toBe(100);
+  });
+  it("seul god (100) y a accès", () => {
+    expect(canViewGod("god", undefined)).toBe(true);
+    expect(canViewGod("super_admin", undefined)).toBe(false);
+    expect(canViewGod("master", undefined)).toBe(false);
+    expect(canViewGod("admin", undefined)).toBe(false);
+    expect(canViewGod("viewer", undefined)).toBe(false);
+  });
+  it("un methodAccess stocké à 100 prime sur un rôle faible", () => {
+    expect(canViewGod("super_admin", 100)).toBe(true);
+    expect(canViewGod("super_admin", 85)).toBe(false);
   });
 });
 

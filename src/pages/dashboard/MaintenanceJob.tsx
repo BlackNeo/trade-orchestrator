@@ -18,6 +18,8 @@ import {
   type MaintenanceResult,
   type MaintenanceConfig,
 } from "@/convex/strategy/maintenance";
+import { useAuth } from "@/hooks/use-auth";
+import { SENSITIVE_ACCESS } from "@/lib/access";
 import { cn } from "@/lib/utils";
 import {
   AlertOctagon,
@@ -56,7 +58,7 @@ function deltaLabel(oldVal: number, newVal: number): string {
 
 // ---- Sub-components ----
 
-function ChangeRow({ change }: { change: ConstantChange }) {
+function ChangeRow({ change, showReason }: { change: ConstantChange; showReason: boolean }) {
   return (
     <TermRow>
       <TermCell className="text-ink">{change.pair}</TermCell>
@@ -74,9 +76,11 @@ function ChangeRow({ change }: { change: ConstantChange }) {
           {changeLabel(change)}
         </Pill>
       </TermCell>
-      <TermCell className="text-[10.5px] text-dim max-w-[200px] truncate">
-        {change.reason}
-      </TermCell>
+      {showReason && (
+        <TermCell className="text-[10.5px] text-dim max-w-[200px] truncate">
+          {change.reason}
+        </TermCell>
+      )}
     </TermRow>
   );
 }
@@ -123,6 +127,10 @@ function generateMockResult(mode: MaintenanceConfig["mode"]): MaintenanceResult 
 // ---- Main Component ----
 
 export function MaintenanceJob() {
+  const { canAccess } = useAuth();
+  // Raison des changements = détail le plus fin de la méthode → 85+
+  const showReason = canAccess(SENSITIVE_ACCESS);
+
   const [history, setHistory] = useState<MaintenanceResult[]>([]);
   const [lastResult, setLastResult] = useState<MaintenanceResult | null>(null);
   const [running, setRunning] = useState(false);
@@ -284,12 +292,12 @@ export function MaintenanceJob() {
                 <TermHead className="text-right">Nouveau</TermHead>
                 <TermHead className="text-right">Delta</TermHead>
                 <TermHead className="text-right">Statut</TermHead>
-                <TermHead>Raison</TermHead>
+                {showReason && <TermHead>Raison</TermHead>}
               </>
             }
           >
             {lastResult.changes.map((c, i) => (
-              <ChangeRow key={`${c.pair}:${c.strategy}:${c.field}:${i}`} change={c} />
+              <ChangeRow key={`${c.pair}:${c.strategy}:${c.field}:${i}`} change={c} showReason={showReason} />
             ))}
           </TermTable>
         </div>

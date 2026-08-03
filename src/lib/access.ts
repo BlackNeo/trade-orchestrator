@@ -58,6 +58,20 @@ export function canViewSensitive(
 }
 
 /**
+ * Seuil des éléments internes les plus profonds de la méthode (Phase 4b) :
+ * sources de résolution du Constants Engine. Réservé à god uniquement (100).
+ */
+export const GOD_ACCESS = 100;
+
+/** L'utilisateur peut-il voir les éléments réservés à god (100) ? */
+export function canViewGod(
+  role: string | null | undefined,
+  stored: number | null | undefined,
+): boolean {
+  return userMethodAccess(role, stored) >= GOD_ACCESS;
+}
+
+/**
  * Seuil minimum de méthode requis pour chaque page du dashboard.
  *
  *   20 — viewer      : vue opérationnelle démo (overview, stratégies,

@@ -16,6 +16,8 @@ import {
   type ResolvedConstants,
 } from "@/convex/strategy/constants";
 import { detectRegimeSimple } from "@/convex/strategy/regime";
+import { useAuth } from "@/hooks/use-auth";
+import { GOD_ACCESS } from "@/lib/access";
 import { MVP_PAIRS, HORIZON_LABEL, type Provider, type TradeHorizon } from "@/lib/trading-data";
 import { cn } from "@/lib/utils";
 import {
@@ -80,6 +82,10 @@ function sourceLabel(source: string): string {
 // ---- Component ----
 
 export function ConstantsEngine() {
+  const { canAccess } = useAuth();
+  // Sources de résolution = internes les plus profonds de la méthode → god (100)
+  const revealSources = canAccess(GOD_ACCESS);
+
   const [selectedPair, setSelectedPair] = useState<string | null>(null);
   const [selectedStrategy, setSelectedStrategy] = useState<string | null>(null);
   const [showSources, setShowSources] = useState(true);
@@ -198,15 +204,17 @@ export function ConstantsEngine() {
           </select>
         </div>
 
-        <Button
-          variant="ghost"
-          size="sm"
-          className="gap-1.5 text-[11px]"
-          onClick={() => setShowSources((s) => !s)}
-        >
-          {showSources ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
-          {showSources ? "Masquer sources" : "Afficher sources"}
-        </Button>
+        {revealSources && (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="gap-1.5 text-[11px]"
+            onClick={() => setShowSources((s) => !s)}
+          >
+            {showSources ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
+            {showSources ? "Masquer sources" : "Afficher sources"}
+          </Button>
+        )}
 
         <div className="ml-auto text-[10.5px] text-dim">
           {filtered.length} couple{filtered.length > 1 ? "s" : ""}
@@ -235,7 +243,7 @@ export function ConstantsEngine() {
                 </button>
               </TermHead>
             ))}
-            {showSources && <TermHead className="text-right">Sources</TermHead>}
+            {revealSources && showSources && <TermHead className="text-right">Sources</TermHead>}
           </>
         }
       >
@@ -260,13 +268,13 @@ export function ConstantsEngine() {
               <TermCell key={f} className="text-right tabular-nums text-[11px]">
                 <span className={cn(
                   "font-mono",
-                  resolved.sources[f] === "manual" ? "text-warn font-semibold" : "text-ink",
+                  revealSources && resolved.sources[f] === "manual" ? "text-warn font-semibold" : "text-ink",
                 )}>
                   {resolved[f]}
                 </span>
               </TermCell>
             ))}
-            {showSources && (
+            {revealSources && showSources && (
               <TermCell className="text-right">
                 <div className="flex flex-wrap justify-end gap-0.5">
                   {[...new Set(Object.values(resolved.sources).filter(Boolean))].slice(0, 3).map((src) => (
@@ -287,7 +295,7 @@ export function ConstantsEngine() {
         ))}
         {sorted.length === 0 && (
           <TermRow className="hover:bg-transparent">
-            <TermCell colSpan={displayFields.length + 5 + (showSources ? 1 : 0)} className="py-8 text-center text-dim">
+            <TermCell colSpan={displayFields.length + 5 + (revealSources && showSources ? 1 : 0)} className="py-8 text-center text-dim">
               Aucun couple paire-stratégie ne correspond aux filtres.
             </TermCell>
           </TermRow>
