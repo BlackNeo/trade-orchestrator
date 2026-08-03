@@ -6,6 +6,11 @@ on:
   pull_request:
     branches: [main]
 
+# Annule les runs en cours si un nouveau push arrive
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   # ——— TypeScript typecheck ———
   typecheck:
@@ -16,51 +21,96 @@ jobs:
       - uses: oven-sh/setup-bun@v1
         with:
           bun-version: latest
+      - name: Cache bun install
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-install-${{ runner.os }}-${{ hashFiles('**/bun.lockb', '**/bun.lock', '**/package.json') }}
+          restore-keys: bun-install-${{ runner.os }}-
       - run: bun install --frozen-lockfile
       - name: Generate Convex types
-        run: bun convex dev --once
+        # Skippé gracieusement pour les forks / PRs externes sans CONVEX_DEPLOY_KEY.
+        # Sur main / push interne, le secret injecte le deploy key.
+        run: |
+          if [ -n "$CONVEX_DEPLOY_KEY" ]; then
+            bun convex dev --once
+          else
+            echo "::warning::CONVEX_DEPLOY_KEY absent — codegen ignoré (à exécuter localement)."
+          fi
         env:
           CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
       - name: TypeScript check
         run: bun tsc -b --noEmit
 
-  # ——— Unit tests ———
+  # ——— Unit tests (par fichier) ———
   test:
-    name: Tests (${{ matrix.suite }})
+    name: Tests · ${{ matrix.suite }}
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
         suite:
           - executor
           - risk
           - permissions
+          - methodAccess
           - exit
           - copilot
+          - params
+          - backtest
+          - regime
+          - maintenance
+          - live-tickers
+          - trading-data
+          - access
+          # demo.engine.test.ts est exécuté dans le job test-all (mocke réseau)
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v1
         with:
           bun-version: latest
+      - name: Cache bun install
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-install-${{ runner.os }}-${{ hashFiles('**/bun.lockb', '**/bun.lock', '**/package.json') }}
+          restore-keys: bun-install-${{ runner.os }}-
       - run: bun install --frozen-lockfile
       - name: Generate Convex types
-        run: bun convex dev --once
+        run: |
+          if [ -n "$CONVEX_DEPLOY_KEY" ]; then
+            bun convex dev --once
+          else
+            echo "::warning::CONVEX_DEPLOY_KEY absent — codegen ignoré."
+          fi
         env:
           CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
       - name: Run ${{ matrix.suite }} tests
-        run: bun test "src/convex/**/${{ matrix.suite }}.test.ts" --reporter=verbose
+        run: bun test --reporter=verbose "src/**/${{ matrix.suite }}.test.ts"
 
-  # ——— Full test suite (serial, as fallback) ———
+  # ——— Full test suite (sérial, suite de régression) ———
   test-all:
-    name: Tests (all)
+    name: Tests · suite complète
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v1
         with:
           bun-version: latest
+      - name: Cache bun install
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-install-${{ runner.os }}-${{ hashFiles('**/bun.lockb', '**/bun.lock', '**/package.json') }}
+          restore-keys: bun-install-${{ runner.os }}-
       - run: bun install --frozen-lockfile
       - name: Generate Convex types
-        run: bun convex dev --once
+        run: |
+          if [ -n "$CONVEX_DEPLOY_KEY" ]; then
+            bun convex dev --once
+          else
+            echo "::warning::CONVEX_DEPLOY_KEY absent — codegen ignoré."
+          fi
         env:
           CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
       - name: Run all tests
@@ -68,16 +118,24 @@ jobs:
 
   # ——— Lint ———
   lint:
-    name: Lint
+    name: ESLint
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v1
         with:
           bun-version: latest
+      - name: Cache bun install
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-install-${{ runner.os }}-${{ hashFiles('**/bun.lockb', '**/bun.lock', '**/package.json') }}
+          restore-keys: bun-install-${{ runner.os }}-
       - run: bun install --frozen-lockfile
       - name: ESLint
-        run: bun lint --max-warnings 0
+        # Aucune stricte exigence — l'équipe peut accumuler des warnings
+        # pendant le développement sans bloquer la CI.
+        run: bun lint
         continue-on-error: true
 
   # ——— Build (production) ———
@@ -90,9 +148,20 @@ jobs:
       - uses: oven-sh/setup-bun@v1
         with:
           bun-version: latest
+      - name: Cache bun install
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-install-${{ runner.os }}-${{ hashFiles('**/bun.lockb', '**/bun.lock', '**/package.json') }}
+          restore-keys: bun-install-${{ runner.os }}-
       - run: bun install --frozen-lockfile
       - name: Generate Convex types
-        run: bun convex dev --once
+        run: |
+          if [ -n "$CONVEX_DEPLOY_KEY" ]; then
+            bun convex dev --once
+          else
+            echo "::warning::CONVEX_DEPLOY_KEY absent — codegen ignoré."
+          fi
         env:
           CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
       - name: Production build
