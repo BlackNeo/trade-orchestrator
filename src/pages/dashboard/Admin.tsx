@@ -212,6 +212,7 @@ export function Admin() {
             <>
               <TermHead>Username</TermHead>
               <TermHead>Rôle</TermHead>
+              <TermHead>Méthode</TermHead>
               <TermHead>Statut</TermHead>
               <TermHead className="text-right">Actions</TermHead>
             </>
@@ -231,6 +232,11 @@ export function Admin() {
                   <span className={cn("inline-flex items-center gap-1 text-[11.5px] font-semibold", ROLE_COLOR[role])}>
                     <Icon className="size-3" />
                     {role}
+                  </span>
+                </TermCell>
+                <TermCell>
+                  <span className="font-mono text-[11px] tabular-nums text-dim">
+                    {u.methodAccess ?? "—"}%
                   </span>
                 </TermCell>
                 <TermCell>
@@ -265,7 +271,7 @@ export function Admin() {
           })}
           {!isLoading && users.length === 0 && (
             <TermRow>
-              <TermCell colSpan={4} className="py-6 text-center text-dim">Aucun utilisateur.</TermCell>
+              <TermCell colSpan={5} className="py-6 text-center text-dim">Aucun utilisateur.</TermCell>
             </TermRow>
           )}
         </TermTable>

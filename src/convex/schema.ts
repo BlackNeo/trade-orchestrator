@@ -34,6 +34,25 @@ export const ROLE_RANK: Record<Role, number> = {
   viewer: 3,
 };
 
+// % de méthode exposée par défaut selon le rôle (plan de masquage v3) :
+//   viewer 20% · moderator 30% · admin 40% · master 55% ·
+//   super_admin 85% (tout sauf indicateurs de confirmation finaux + logique copilot) ·
+//   god 100% (accès total).
+// Valeur surchargeable par utilisateur (users.methodAccess).
+export const METHOD_ACCESS_BY_ROLE: Record<Role, number> = {
+  god: 100,
+  super_admin: 85,
+  master: 55,
+  admin: 40,
+  moderator: 30,
+  viewer: 20,
+};
+
+/** % de méthode exposé par défaut pour un rôle donné. */
+export function defaultMethodAccess(role: Role): number {
+  return METHOD_ACCESS_BY_ROLE[role] ?? 20;
+}
+
 const schema = defineSchema(
   {
     // default auth tables using convex auth.

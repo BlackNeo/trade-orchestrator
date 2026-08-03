@@ -1,7 +1,7 @@
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { mutation, query, QueryCtx } from "./_generated/server";
 import { v } from "convex/values";
-import { roleValidator, type Role } from "./schema";
+import { roleValidator, defaultMethodAccess, type Role } from "./schema";
 import {
   assertCanEditUser,
   assertCanChangeRole,
@@ -56,6 +56,10 @@ export const listAllUsers = query({
       isAnonymous: u.isAnonymous,
       disabledAt: u.disabledAt,
       disabledBy: u.disabledBy,
+      // Périmètre RBAC v3 (Phase 1 : nomination + masquage)
+      groupId: u.groupId ?? undefined,
+      nominatedBy: u.nominatedBy ?? undefined,
+      methodAccess: u.methodAccess ?? defaultMethodAccess((u.role ?? "viewer") as Role),
       // contactEmail visible uniquement aux admins
       contactEmail: undefined,
     }));
@@ -82,7 +86,15 @@ export const updateUserRole = mutation({
       args.role as Role,
     );
 
-    await ctx.db.patch(args.userId, { role: args.role });
+    // Phase 1 — Nomination : chaque niveau nomme le niveau inférieur.
+    // On trace qui a effectué le changement et on synchronise le % de
+    // méthode exposé (users.methodAccess) avec la valeur par défaut du rôle.
+    const newRole = args.role as Role;
+    await ctx.db.patch(args.userId, {
+      role: newRole,
+      nominatedBy: actor._id,
+      methodAccess: defaultMethodAccess(newRole),
+    });
   },
 });
 
