@@ -7,13 +7,16 @@ import { SENSITIVE_PARAM_KEYS, redactSensitiveParams } from "./params";
    ============================================================ */
 
 describe("SENSITIVE_PARAM_KEYS — indicateurs de confirmation", () => {
-  it("contient les 15 clés sensibles de la Swift Custom Améliorée", () => {
+  it("contient les 18 clés sensibles de la Swift Custom Améliorée", () => {
+    // 15 indicateurs de confirmation (RSI/MACD/Bollinger/Volume)
+    // + 3 garde-fous profonds (Phase 7) : euphorie + marché calme.
     const expected = [
       "rsi_enabled", "rsi_period", "rsi_buy_min", "rsi_buy_max",
       "rsi_sell_min", "rsi_sell_max",
       "macd_enabled", "macd_fast", "macd_slow", "macd_signal",
       "bollinger_enabled", "bb_period", "bb_mult",
       "vol_confirm_enabled", "vol_confirm_mult",
+      "euphoria_cap_atr", "calm_adx_floor", "calm_atr_floor_pct",
     ];
     expect(SENSITIVE_PARAM_KEYS.size).toBe(expected.length);
     for (const k of expected) expect(SENSITIVE_PARAM_KEYS.has(k)).toBe(true);

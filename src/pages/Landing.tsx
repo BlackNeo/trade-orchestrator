@@ -165,9 +165,9 @@ export default function Landing() {
             </span>
           </Link>
           <nav className="hidden items-center gap-4 text-[12px] font-medium text-dim md:flex md:gap-6">
-            <a href="#produit" className="transition-colors hover:text-ok">Le produit</a>
+            <a href="#histoire" className="transition-colors hover:text-ok">Histoire</a>
             <a href="#modules" className="transition-colors hover:text-ok">Modules</a>
-            <a href="#methode" className="transition-colors hover:text-ok">Méthode</a>
+            <a href="#philosophie" className="transition-colors hover:text-ok">Philosophie</a>
             <a href="#roadmap" className="transition-colors hover:text-ok">Roadmap</a>
             <a href="#audit" className="transition-colors hover:text-ok">Audit</a>
           </nav>
@@ -198,18 +198,19 @@ export default function Landing() {
             transition={{ duration: 0.5 }}
           >
             <Pill tone="ink" className="mb-5">
-              console de pilotage · OKX · Binance
+              robot-advisor · OKX · Binance · Ichimoku
             </Pill>
             <h1 className="text-[30px] font-bold leading-[1.12] tracking-tight text-ink md:text-[40px]">
-              Vos stratégies de trading automatisé,{" "}
-              <span className="text-ok">pilotées comme un système de production</span>.
+              J&apos;ai construit une petite coupé sport.{" "}
+              <span className="text-ok">Le but n&apos;était pas d&apos;aller vite : c&apos;était d&apos;apprendre à aller loin.</span>
             </h1>
             <p className="mt-5 max-w-xl text-[13.5px] leading-relaxed text-dim md:text-[14px]">
-              STRATOS n&apos;est pas un bot « boîte noire ». C&apos;est un
-              poste de contrôle : connectez vos comptes, orchestrez vos
-              stratégies, supervisez chaque position et chaque ordre, et
-              sécurisez l&apos;exploitation avec des règles de risk
-              management. Tout est visible, testé, mesuré.
+              STRATOS est né de ça : une méthode de trading automatisé bâtie
+              à la main, sur des années de tests — et la conviction qu&apos;un
+              système peut être <strong className="text-ink">autonome et
+              rentable comme un robot-advisor</strong>. Il ne promet pas de
+              battre le marché tous les jours. Il promet de ne pas le rater
+              quand il décide, et de ne pas y jouer quand il se tait.
             </p>
             <div className="mt-6 flex flex-wrap items-center gap-3 md:mt-7">
               <Button asChild className="w-full gap-2 sm:w-auto">
@@ -223,9 +224,9 @@ export default function Landing() {
               </Button>
             </div>
             <p className="mt-5 text-[11px] text-dim">
-              <span className="text-ok">$</span> stratos --demo
+              <span className="text-ok">$</span> stratos --zen --demo
               <span className="ml-3">
-                mode démo ouvert à tous les rôles · capital 100 % virtuel
+                marchés lus, humeurs respectées · démo ouverte à tous, capital virtuel
               </span>
             </p>
           </motion.div>
@@ -359,6 +360,69 @@ export default function Landing() {
         </Reveal>
       </section>
 
+      {/* ===================== Histoire ===================== */}
+      <section id="histoire" className="mx-auto max-w-6xl scroll-mt-20 px-3 py-16 md:px-6 md:py-20">
+        <Reveal>
+          <div className="mb-8">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-ok">
+              pourquoi ça existe
+            </p>
+            <h2 className="mt-2 text-[22px] font-bold tracking-tight text-ink md:text-[26px]">
+              Une méthode apprise sur le terrain, pas dans les livres
+            </h2>
+          </div>
+        </Reveal>
+        <div className="grid gap-6 md:grid-cols-[1.2fr_1fr] md:gap-10">
+          <Reveal>
+            <div className="space-y-4 text-[13px] leading-relaxed text-dim">
+              <p>
+                Je suis <strong className="text-ink">autodidacte</strong>. Pas
+                d&apos;école de finance, pas de terminal Bloomberg : des nuits de
+                backtests, des carnets remplis d&apos;hypothèses fausses, et quelques
+                décisions justes qui ont fini par devenir des règles.
+              </p>
+              <p>
+                Un jour, j&apos;ai compris que je ne cherchais pas la stratégie
+                parfaite — elle n&apos;existe pas. Je cherchais un système qui{" "}
+                <em className="text-ink">respecte le marché</em> : qui joue quand
+                le marché décide, qui se tait quand il hésite, et qui ne confond
+                jamais vitesse et direction.
+              </p>
+              <p>
+                Cette méthode, je la partage ici <strong className="text-ink">en grande
+                partie</strong> : les familles de signaux, les cadres de risque, la
+                transparence des journaux. Une partie reste sous le capot — celle
+                qui fait la différence entre un outil et un avantage. Chaque
+                utilisateur voit le niveau de méthode qui correspond à ses droits ;
+                le maître de la méthode garde la main sur les réglages les plus fins.
+              </p>
+            </div>
+          </Reveal>
+          <Reveal delay={0.1}>
+            <div className="rounded-lg border bg-card p-5">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-dim">
+                la méthode en une phrase
+              </p>
+              <p className="mt-3 font-mono text-[15px] leading-relaxed text-ink">
+                « Un gain de 10 à 15 % est un très bon score. 20 à 30 % est un
+                bonus de régime. Couvrir au minimum ses pertes, c&apos;est déjà
+                une victoire. »
+              </p>
+              <div className="mt-4 flex flex-wrap gap-1.5">
+                {["30-40 % de trades gagnés suffisent", "risk/reward maîtrisé", "buffer protégé"].map((t) => (
+                  <span
+                    key={t}
+                    className="rounded border border-ok/20 bg-ok/5 px-1.5 py-0.5 font-mono text-[10px] font-medium text-ok"
+                  >
+                    {t}
+                  </span>
+                ))}
+              </div>
+            </div>
+          </Reveal>
+        </div>
+      </section>
+
       {/* ===================== Produit ===================== */}
       <section id="produit" className="mx-auto max-w-6xl scroll-mt-20 px-3 py-16 md:px-6 md:py-20">
         <Reveal>
@@ -458,6 +522,46 @@ export default function Landing() {
         </div>
       </section>
 
+      {/* ===================== Philosophie ===================== */}
+      <section id="philosophie" className="border-y bg-card/40">
+        <div className="mx-auto max-w-6xl px-3 py-12 md:px-6 md:py-16">
+          <Reveal>
+            <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-ok">
+              état d&apos;esprit
+            </p>
+            <h2 className="mt-2 text-[22px] font-bold tracking-tight text-ink md:text-[26px]">
+              Lire le marché, pas le deviner
+            </h2>
+            <p className="mt-3 max-w-2xl text-[12.5px] leading-relaxed text-dim">
+              Un robot-advisor ne gagne pas en prédisant l&apos;avenir : il gagne en
+              respectant le présent. Quatre règles, inspirées du nuage
+              d&apos;Ichimoku et d&apos;une philosophie zen appliquée aux marchés.
+            </p>
+          </Reveal>
+          <div className="mt-8 grid gap-3 md:grid-cols-2 lg:grid-cols-4 md:gap-4">
+            {[
+              ["Ne ratez rien", "Au-dessus du nuage on monte, en dessous on descend. Le système est présent sur chaque bull run et chaque marché baissier important — c'est là que tout se joue."],
+              ["Ne jouez pas le calme", "Marché sans direction, volatilité morte : on n'invente pas du mouvement. La recherche de signaux ralentit, le buffer respire."],
+              ["Tempérez l'euphorie", "Quand le prix s'emballe au-delà des bornes, la taille baisse au lieu d'augmenter. Le dernier qui monte dans la fusée n'embarque pas tout le monde."],
+              ["Soyez sobres", "Dans les moments pessimistes, le risque est plafonné et les stops recalculés : couvrir à minima les pertes, c'est déjà une victoire."],
+            ].map(([t, d], i) => (
+              <Reveal key={t} delay={i * 0.06}>
+                <div className="h-full rounded-lg border bg-card p-5 transition-colors hover:border-ok/40">
+                  <p className="text-[13px] font-bold text-ink">{t}</p>
+                  <p className="mt-1.5 text-[11.5px] leading-relaxed text-dim">{d}</p>
+                </div>
+              </Reveal>
+            ))}
+          </div>
+          <Reveal delay={0.1}>
+            <p className="mt-8 text-center font-mono text-[11px] text-dim">
+              <span className="text-ok">$</span> expect_positive(win_rate=0.35, reward=2.5)
+              <span className="ml-2">→ true · rentable dès 30-40 % de trades gagnés</span>
+            </p>
+          </Reveal>
+        </div>
+      </section>
+
       {/* ===================== Modules ===================== */}
       <section id="modules" className="mx-auto max-w-6xl scroll-mt-20 px-3 py-16 md:px-6 md:py-20">
         <Reveal>
@@ -506,8 +610,13 @@ export default function Landing() {
               orientation stratégique
             </p>
             <h2 className="mt-2 text-[22px] font-bold tracking-tight text-ink md:text-[26px]">
-              Quatre familles, configurées, jamais cachées
+              Des familles de méthode, présentées sobrement
             </h2>
+            <p className="mt-3 max-w-2xl text-[12.5px] leading-relaxed text-dim">
+              Momentum, tendance, breakout, EMA/ATR — et le nuage d&apos;Ichimoku
+              comme arbitre de direction. Chaque famille est configurable ;
+              chaque configuration est testée avant d&apos;approcher votre capital.
+            </p>
           </div>
         </Reveal>
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
