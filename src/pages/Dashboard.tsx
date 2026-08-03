@@ -32,6 +32,7 @@ import { useCallback, useEffect, useLayoutEffect, useState, lazy, Suspense } fro
 import { Link, Navigate, useLocation, useNavigate } from "react-router";
 import { useSession } from "@/hooks/use-session";
 import { useEmergencyStop, useSettings } from "@/hooks/use-business";
+import { PAGE_MIN_ACCESS, canAccess, userMethodAccess } from "@/lib/access";
 
 // Lazy-load all 19 dashboard modules for optimal code splitting
 const Admin = lazy(() => import("./dashboard/Admin").then(m => ({ default: m.Admin })));
@@ -61,6 +62,23 @@ function ModuleFallback() {
       <div className="text-center">
         <div className="mx-auto mb-3 size-2 rounded-full bg-ok animate-pulse" />
         <p className="text-[11px] text-dim animate-pulse">chargement du module…</p>
+      </div>
+    </div>
+  );
+}
+
+/** Panneau affiché quand l'utilisateur n'a pas le niveau de méthode requis. */
+function AccessDenied({ required }: { required: number }) {
+  return (
+    <div className="fade-up flex items-center justify-center py-16">
+      <div className="max-w-md rounded-lg border border-warn/30 bg-warn/[0.04] p-8 text-center">
+        <ShieldAlert className="mx-auto size-8 text-warn/50" />
+        <p className="mt-3 text-[13px] font-semibold text-ink">Module verrouillé</p>
+        <p className="mt-1.5 text-[12px] leading-relaxed text-dim">
+          Ce module nécessite un niveau de méthode supérieur ou égal à{" "}
+          <span className="font-mono font-semibold text-warn">{required}%</span>.
+          Contactez un administrateur pour étendre votre accès.
+        </p>
       </div>
     </div>
   );
@@ -174,6 +192,12 @@ export default function Dashboard() {
   const { settings } = useSettings();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
+  // Masquage UI (Phase 3) — % de méthode exposé pour l'utilisateur courant
+  const role = (user?.role ?? "viewer") as string;
+  const storedAccess = user?.methodAccess ?? undefined;
+  const viewSection = (min: number) => canAccess(min, role, storedAccess);
+  const methodAccessPct = userMethodAccess(role, storedAccess);
+
   const closeMobileMenu = useCallback(() => setMobileMenuOpen(false), []);
 
   useEffect(() => {
@@ -198,9 +222,14 @@ export default function Dashboard() {
   const connectors = CONNECTORS.filter((c) => c.status === "connected");
   const active = ALL_NAV.find((n) => n.path === section) ?? ALL_NAV[0];
 
-  const module = (
-    <Suspense fallback={<ModuleFallback />}>
-      {(() => {
+  // Route verrouillée ? (accès direct à une URL masquée)
+  const sectionRequired = PAGE_MIN_ACCESS[section] ?? 0;
+  const sectionLocked = section !== "" && !viewSection(sectionRequired);
+
+  const module = sectionLocked ? (
+    <AccessDenied required={sectionRequired} />
+  ) : (
+    <Suspense fallback={<ModuleFallback />}>          {(() => {
         switch (section) {
           case "providers": return <Providers />;
           case "strategies": return <Strategies />;
@@ -243,13 +272,7 @@ export default function Dashboard() {
             </p>
             <ul className="space-y-0.5 px-2">
               {group.items
-                .filter((item) => {
-                  if (item.path === "admin") {
-                    const role = user?.role ?? "viewer";
-                    return role === "super_admin" || role === "admin";
-                  }
-                  return true;
-                })
+                .filter((item) => viewSection(PAGE_MIN_ACCESS[item.path] ?? 20))
                 .map((item) => {
                   const isActive = item.path === section || (item.path === "" && section === "");
                   const Icon = item.icon;
@@ -299,17 +322,19 @@ export default function Dashboard() {
           </span>
           <div className="min-w-0 flex-1">
             <p className="truncate text-[11.5px] font-semibold text-ink">{user?.name ?? "Opérateur"}</p>
-            <p className={cn("truncate text-[10px]", user?.role === "super_admin" ? "text-ok font-semibold" : "text-dim")}>
+            <p className={cn("truncate text-[10px]", role === "god" || role === "super_admin" ? "text-ok font-semibold" : "text-dim")}>
               <span className={cn(
                 "mr-1 inline-block rounded px-1 py-[1px] text-[9px] font-mono uppercase tracking-[0.08em]",
-                user?.role === "super_admin" && "border border-ok/30 bg-ok/10 text-ok",
-                user?.role === "admin" && "border border-ok/20 bg-ok/5 text-ok",
-                user?.role === "moderator" && "border border-warn/30 bg-warn/5 text-warn",
-                user?.role === "viewer" && "border border-dim/30 bg-muted text-dim",
+                role === "god" && "border border-danger/40 bg-danger/10 text-danger",
+                role === "super_admin" && "border border-ok/30 bg-ok/10 text-ok",
+                role === "master" && "border border-warn/40 bg-warn/10 text-warn",
+                role === "admin" && "border border-ok/20 bg-ok/5 text-ok",
+                role === "moderator" && "border border-warn/30 bg-warn/5 text-warn",
+                role === "viewer" && "border border-dim/30 bg-muted text-dim",
               )}>
-                {user?.role === "super_admin" ? "SA" : user?.role === "admin" ? "ADM" : user?.role === "moderator" ? "MOD" : "VIEW"}
+                {role === "god" ? "GOD" : role === "super_admin" ? "SA" : role === "master" ? "MST" : role === "admin" ? "ADM" : role === "moderator" ? "MOD" : "VIEW"}
               </span>
-              {user?.role ?? "viewer"}
+              {role} · {methodAccessPct}%
             </p>
           </div>
           <button
