@@ -896,6 +896,8 @@ export const insertLogEntry = mutation({
       v.literal("risk_check"), v.literal("risk_violation"), v.literal("signal_generated"),
       v.literal("provider_disconnect"), v.literal("system_event"),
     )),
+    origin: v.optional(v.union(v.literal("demo"), v.literal("paper"), v.literal("live"))),
+    sessionId: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     await ctx.db.insert("executionLogs", { ...args, timestamp: Date.now() });
@@ -903,15 +905,223 @@ export const insertLogEntry = mutation({
 });
 
 export const getUserLogs = query({
-  args: { userId: v.id("users"), level: v.optional(v.string()), limit: v.optional(v.number()) },
+  args: { userId: v.id("users"), level: v.optional(v.string()), limit: v.optional(v.number()), sessionId: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const limit = args.limit ?? 100;
-    let q = ctx.db.query("executionLogs").withIndex("by_user_time", (q) => q.eq("userId", args.userId)).order("desc");
+    let q;
+    if (args.sessionId) {
+      q = ctx.db.query("executionLogs")
+        .withIndex("by_user_session", (q) => q.eq("userId", args.userId).eq("sessionId", args.sessionId))
+        .order("desc");
+    } else {
+      q = ctx.db.query("executionLogs")
+        .withIndex("by_user_time", (q) => q.eq("userId", args.userId))
+        .order("desc");
+    }
     const results = await q.take(limit);
     if (args.level) {
       return results.filter((r) => r.level === args.level);
     }
     return results;
+  },
+});
+
+// ---- Supprimer les logs d'une session ----
+
+export const deleteLogsBySession = mutation({
+  args: { userId: v.id("users"), sessionId: v.string() },
+  handler: async (ctx, args) => {
+    const logs = await ctx.db
+      .query("executionLogs")
+      .withIndex("by_user_session", (q) => q.eq("userId", args.userId).eq("sessionId", args.sessionId))
+      .collect();
+    for (const log of logs) {
+      await ctx.db.delete(log._id);
+    }
+    return { deleted: logs.length };
+  },
+});
+
+// ---- Supprimer tous les logs d'un utilisateur (reset factory) ----
+
+export const deleteAllLogs = mutation({
+  args: { userId: v.id("users") },
+  handler: async (ctx, args) => {
+    const logs = await ctx.db
+      .query("executionLogs")
+      .withIndex("by_user", (q) => q.eq("userId", args.userId))
+      .collect();
+    for (const log of logs) {
+      await ctx.db.delete(log._id);
+    }
+    return { deleted: logs.length };
+  },
+});
+
+// ---- Arrêt d'urgence (toggle global) ----
+
+export const setEmergencyStop = mutation({
+  args: { userId: v.id("users"), reason: v.string() },
+  handler: async (ctx, args) => {
+    const settings = await ctx.db
+      .query("userSettings")
+      .withIndex("by_user", (q) => q.eq("userId", args.userId))
+      .first();
+    const now = Date.now();
+    const isStopped = settings?.emergencyStop ?? false;
+    if (settings) {
+      await ctx.db.patch(settings._id, {
+        emergencyStop: !isStopped,
+        emergencyStopReason: !isStopped ? args.reason : undefined,
+        emergencyStopAt: !isStopped ? now : undefined,
+        updatedAt: now,
+      });
+    } else {
+      await ctx.db.insert("userSettings", {
+        userId: args.userId,
+        emergencyStop: true,
+        emergencyStopReason: args.reason,
+        emergencyStopAt: now,
+        updatedAt: now,
+      });
+    }
+
+    // Log l'action
+    await ctx.db.insert("executionLogs", {
+      userId: args.userId,
+      level: isStopped ? "INFO" : "RISK",
+      source: "emergency-stop",
+      message: isStopped ? `ARRÊT D'URGENCE LEVÉ` : `ARRÊT D'URGENCE DÉCLENCHÉ — ${args.reason}`,
+      eventCategory: "system_event",
+      timestamp: now,
+    });
+
+    return { emergencyStop: !isStopped };
+  },
+});
+
+// ---- Groupes ----
+
+export const createGroup = mutation({
+  args: { ownerId: v.id("users"), name: v.string(), memberIds: v.array(v.id("users")) },
+  handler: async (ctx, args) => {
+    const now = Date.now();
+    const groupId = await ctx.db.insert("userGroups", {
+      ownerId: args.ownerId,
+      name: args.name,
+      memberIds: args.memberIds,
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    // Log
+    await ctx.db.insert("executionLogs", {
+      userId: args.ownerId,
+      level: "INFO",
+      source: "groups",
+      message: `Groupe "${args.name}" créé — ${args.memberIds.length} membre(s)`,
+      eventCategory: "system_event",
+      timestamp: now,
+    });
+
+    return groupId;
+  },
+});
+
+export const getUserGroups = query({
+  args: { ownerId: v.id("users") },
+  handler: async (ctx, args) => {
+    return await ctx.db
+      .query("userGroups")
+      .withIndex("by_owner", (q) => q.eq("ownerId", args.ownerId))
+      .collect();
+  },
+});
+
+export const updateGroupMembers = mutation({
+  args: { groupId: v.id("userGroups"), memberIds: v.array(v.id("users")) },
+  handler: async (ctx, args) => {
+    await ctx.db.patch(args.groupId, { memberIds: args.memberIds, updatedAt: Date.now() });
+  },
+});
+
+export const deleteGroup = mutation({
+  args: { groupId: v.id("userGroups") },
+  handler: async (ctx, args) => {
+    await ctx.db.delete(args.groupId);
+  },
+});
+
+// ---- Reset Factory (super-admin uniquement) ----
+
+export const resetFactory = mutation({
+  args: { userId: v.id("users") },
+  handler: async (ctx, args) => {
+    // Supprimer tous les logs
+    const logs = await ctx.db
+      .query("executionLogs")
+      .withIndex("by_user", (q) => q.eq("userId", args.userId))
+      .collect();
+    for (const log of logs) await ctx.db.delete(log._id);
+
+    // Supprimer tous les signals
+    const signals = await ctx.db
+      .query("signals")
+      .withIndex("by_user", (q) => q.eq("userId", args.userId))
+      .collect();
+    for (const s of signals) await ctx.db.delete(s._id);
+
+    // Supprimer toutes les notifications
+    const notifs = await ctx.db
+      .query("notifications")
+      .withIndex("by_user", (q) => q.eq("userId", args.userId))
+      .collect();
+    for (const n of notifs) await ctx.db.delete(n._id);
+
+    // Supprimer toutes les traces
+    const traces = await ctx.db
+      .query("executionTraces")
+      .withIndex("by_user", (q) => q.eq("userId", args.userId))
+      .collect();
+    for (const t of traces) await ctx.db.delete(t._id);
+
+    // Supprimer toutes les violations
+    const violations = await ctx.db
+      .query("riskViolations")
+      .withIndex("by_user", (q) => q.eq("userId", args.userId))
+      .collect();
+    for (const v of violations) await ctx.db.delete(v._id);
+
+    // Réinitialiser les métriques des stratégies
+    const strategies = await ctx.db
+      .query("strategies")
+      .withIndex("by_user", (q) => q.eq("userId", args.userId))
+      .collect();
+    for (const s of strategies) {
+      await ctx.db.patch(s._id, {
+        pnl24h: 0, pnl30d: 0, winRate: 0, sharpe: 0, maxDrawdown: 0, trades30d: 0,
+        updatedAt: Date.now(),
+      });
+    }
+
+    // Log final
+    await ctx.db.insert("executionLogs", {
+      userId: args.userId,
+      level: "INFO",
+      source: "reset-factory",
+      message: `RESET FACTORY — ${logs.length} logs, ${signals.length} signaux, ${notifs.length} notifs, ${strategies.length} stratégies réinitialisées.`,
+      eventCategory: "system_event",
+      timestamp: Date.now(),
+    });
+
+    return {
+      deletedLogs: logs.length,
+      deletedSignals: signals.length,
+      deletedNotifications: notifs.length,
+      deletedTraces: traces.length,
+      deletedViolations: violations.length,
+      resetStrategies: strategies.length,
+    };
   },
 });
 

@@ -271,7 +271,7 @@ export function calculateTrailingStop(
    Position Sizing
    ============================================================ */
 
-export type SizingMethod = "fixed-pct" | "kelly" | "atr-risk" | "fixed-usd";
+export type SizingMethod = "fixed-pct" | "kelly" | "atr-risk" | "fixed-usd" | "fractional-stack";
 
 export interface SizingConfig {
   method: SizingMethod;
@@ -280,6 +280,10 @@ export interface SizingConfig {
   fixedUsd?: number;         // pour fixed-usd: montant fixe
   kellyFraction?: number;    // pour kelly: fraction de Kelly (0.5 = demi-Kelly)
   atrMultiplier?: number;    // pour atr-risk: slippage en ATR
+  // Nouveau: mise fractionnelle (3-8% de la stack disponible, max 80%)
+  fractionalPct?: number;    // % de la stack dispo (défaut: 5%)
+  maxStackUsagePct?: number; // plafond d'utilisation du capital total (défaut: 80%)
+  fixedBet?: number;         // mise fixe en USDT (ignore le calcul proportionnel)
 }
 
 export function calculatePositionSize(
@@ -321,6 +325,19 @@ export function calculatePositionSize(
     case "atr-risk": {
       // Risk per trade / (ATR-based stop distance / entry)
       notional = riskAmount / (slippage / entryPrice);
+      break;
+    }
+    case "fractional-stack": {
+      // Mise entre 3% et 8% de la stack disponible
+      // Stack dispo = capital total * maxStackUsagePct (défaut 80%)
+      // Mise fixe en USDT si fixedBet est défini
+      if (config.fixedBet && config.fixedBet > 0) {
+        notional = config.fixedBet;
+      } else {
+        const pct = config.fractionalPct ?? 5; // 5% par défaut
+        const maxStack = equity * (config.maxStackUsagePct ?? 80) / 100;
+        notional = maxStack * pct / 100;
+      }
       break;
     }
   }

@@ -14,6 +14,7 @@ export const runStrategyCycle = internalMutation({
   args: { paperOnly: v.optional(v.boolean()) },
   handler: async (ctx, args) => {
     const start = Date.now();
+    const sessionId = `sched-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 
     // Récupérer toutes les stratégies actives (running ou paper)
     const strategies = await ctx.db
@@ -26,17 +27,73 @@ export const runStrategyCycle = internalMutation({
       )
       .collect();
 
+    // Vérifier l'arrêt d'urgence par utilisateur
+    const strategiesByUser = new Map<string, typeof strategies>();
+    for (const s of strategies) {
+      const arr = strategiesByUser.get(s.userId) ?? [];
+      arr.push(s);
+      strategiesByUser.set(s.userId, arr);
+    }
+
+    let skippedEmergency = 0;
+    let executed = 0;
+
+    for (const [userId, userStrategies] of strategiesByUser) {
+      // Vérifier si l'arrêt d'urgence est actif
+      const settings = await ctx.db
+        .query("userSettings")
+        .withIndex("by_user", (q) => q.eq("userId", userId as any))
+        .first();
+
+      if (settings?.emergencyStop) {
+        skippedEmergency += userStrategies.length;
+        await ctx.db.insert("executionLogs", {
+          userId: userId as any,
+          level: "RISK",
+          source: "scheduler",
+          message: `Cycle sauté — arrêt d'urgence actif : ${settings.emergencyStopReason ?? "inconnu"}. ${userStrategies.length} stratégie(s) ignorée(s).`,
+          eventCategory: "system_event",
+          sessionId,
+          timestamp: Date.now(),
+        });
+        continue;
+      }
+
+      // Vérifier le freeze — trop de positions ouvertes
+      const openPositions = await ctx.db
+        .query("demoPositions")
+        .withIndex("by_user_status", (q) => q.eq("userId", userId as any).eq("status", "open"))
+        .collect();
+
+      if (openPositions.length >= 5) {
+        await ctx.db.insert("executionLogs", {
+          userId: userId as any,
+          level: "INFO",
+          source: "scheduler",
+          message: `Freeze — ${openPositions.length} positions ouvertes (max 5). Pas de nouveau signal.`,
+          eventCategory: "system_event",
+          sessionId,
+          timestamp: Date.now(),
+        });
+        skippedEmergency += userStrategies.length;
+        continue;
+      }
+
+      executed += userStrategies.length;
+    }
+
     // Log récapitulatif
     await ctx.db.insert("executionLogs", {
       userId: "system" as any,
       level: "INFO",
       source: "scheduler",
-      message: `Cycle stratégies — ${strategies.length} actives · ${Date.now() - start} ms`,
+      message: `Cycle stratégies — ${strategies.length} actives · ${executed} éligibles · ${skippedEmergency} skip (urgence/freeze) · ${Date.now() - start} ms`,
       eventCategory: "system_event",
+      sessionId,
       timestamp: Date.now(),
     });
 
-    return { durationMs: Date.now() - start, total: strategies.length };
+    return { durationMs: Date.now() - start, total: strategies.length, executed, skippedEmergency, sessionId };
   },
 });
 

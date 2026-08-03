@@ -113,16 +113,42 @@ export function useSignals(limit?: number) {
 
 // ---- Execution Logs ----
 
-export function useLogs(level?: string, limit?: number) {
+export function useLogs(level?: string, limit?: number, sessionId?: string) {
   const { user } = useAuth();
   const logs = useQuery(
     api.exchange.data.getUserLogs,
-    user ? { userId: user._id, level, limit } : "skip"
+    user ? { userId: user._id, level, limit, sessionId } : "skip"
   );
   return {
     logs: logs ?? [],
     isLoading: logs === undefined,
   };
+}
+
+export function useDeleteLogsBySession() {
+  const { user } = useAuth();
+  const del = useMutation(api.exchange.data.deleteLogsBySession);
+
+  return useCallback(
+    async (sessionId: string) => {
+      if (!user) throw new Error("Not authenticated");
+      return del({ userId: user._id, sessionId });
+    },
+    [user, del]
+  );
+}
+
+export function useDeleteAllLogs() {
+  const { user } = useAuth();
+  const del = useMutation(api.exchange.data.deleteAllLogs);
+
+  return useCallback(
+    async () => {
+      if (!user) throw new Error("Not authenticated");
+      return del({ userId: user._id });
+    },
+    [user, del]
+  );
 }
 
 // ---- Notifications ----
@@ -375,6 +401,65 @@ export function useSettings() {
     isLoading: settings === undefined,
     update,
   };
+}
+
+// ---- Emergency Stop ----
+
+export function useEmergencyStop() {
+  const { user } = useAuth();
+  const toggle = useMutation(api.exchange.data.setEmergencyStop);
+
+  return useCallback(
+    async (reason: string) => {
+      if (!user) throw new Error("Not authenticated");
+      return toggle({ userId: user._id, reason });
+    },
+    [user, toggle]
+  );
+}
+
+// ---- Groups ----
+
+export function useGroups() {
+  const { user } = useAuth();
+  const groups = useQuery(
+    api.exchange.data.getUserGroups,
+    user ? { ownerId: user._id } : "skip"
+  );
+  const create = useMutation(api.exchange.data.createGroup);
+  const updateMembers = useMutation(api.exchange.data.updateGroupMembers);
+  const remove = useMutation(api.exchange.data.deleteGroup);
+
+  const createGroup = useCallback(
+    async (opts: { name: string; memberIds: string[] }) => {
+      if (!user) throw new Error("Not authenticated");
+      return create({ ownerId: user._id, name: opts.name, memberIds: opts.memberIds as any });
+    },
+    [user, create]
+  );
+
+  return {
+    groups: groups ?? [],
+    isLoading: groups === undefined,
+    createGroup,
+    updateMembers,
+    remove,
+  };
+}
+
+// ---- Reset Factory (super-admin) ----
+
+export function useResetFactory() {
+  const { user } = useAuth();
+  const reset = useMutation(api.exchange.data.resetFactory);
+
+  return useCallback(
+    async () => {
+      if (!user) throw new Error("Not authenticated");
+      return reset({ userId: user._id });
+    },
+    [user, reset]
+  );
 }
 
 // ---- Strategy Execution (E2E pipeline) ----

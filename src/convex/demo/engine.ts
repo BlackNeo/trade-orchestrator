@@ -71,6 +71,7 @@ async function logEvent(
     strategyId?: string;
     orderId?: string;
     latencyMs?: number;
+    sessionId?: string;
   },
 ) {
   await ctx.runMutation("exchange/data:insertLogEntry" as any, {
@@ -83,6 +84,7 @@ async function logEvent(
     latencyMs: args.latencyMs,
     eventCategory: args.category,
     origin: "demo",
+    sessionId: args.sessionId,
   });
 }
 
@@ -171,7 +173,18 @@ export const runDemoPipeline = action({
       ),
     );
 
-    // 2. Fetch klines
+    // 2. Vérifier le freeze — max positions simultanées
+    const openDemoPositions = await ctx.runQuery("demo/accounts:getDemoPositions" as any, {
+      userId: args.userId,
+      status: "open",
+    });
+    const maxPositions = 5; // max simultanées
+    if ((openDemoPositions ?? []).length >= maxPositions) {
+      traceSteps.push(step("signal", "skipped", `freeze: ${openDemoPositions.length} positions ouvertes (max ${maxPositions}) — pas de nouveau signal`));
+      return { success: true, executed: false, reason: "freeze-max-positions", steps: traceSteps };
+    }
+
+  // 3. Fetch klines
     const symbol = args.pair.replace("/", "");
     let klines: Kline[];
     try {
@@ -189,7 +202,7 @@ export const runDemoPipeline = action({
       return { success: false, error: e.message, steps: traceSteps };
     }
 
-    // 3. Generate signal
+    // 4. Generate signal
     const signal = generateSignal(
       args.strategyType as StrategyType,
       klines,
@@ -215,14 +228,14 @@ export const runDemoPipeline = action({
       };
     }
 
-    // 4. Build portfolio from demo account
+    // 5. Build portfolio from demo account
     const portfolio = await buildDemoPortfolioState(
       ctx,
       args.userId,
       demoAccount._id,
     );
 
-    // 5. Size + build order
+    // 6. Size + build order
     const side = signal.direction === "LONG" ? "BUY" : "SELL";
     const stopMult = parseFloat(
       args.params.find(
@@ -238,17 +251,15 @@ export const runDemoPipeline = action({
         ? signal.price * (1 - (stopMult * atrPct) / 100)
         : signal.price * (1 + (stopMult * atrPct) / 100);
 
+    const availableStack = portfolio.totalEquity * 0.8; // 80% stack dispo
+    const fractionalPct = Math.min(8, Math.max(3, 5)); // clamp 3-8%, default 5%
+    const bet = availableStack * fractionalPct / 100; // mise en USDT
     const order: ExecOrder = {
       strategyId: args.strategyId,
       symbol: args.pair,
       side,
       type: "MARKET",
-      size: calculatePositionSize(
-        portfolio.totalEquity,
-        2.5,
-        signal.price,
-        stopPrice,
-      ),
+      size: bet / signal.price, // taille en unités
       price: signal.price,
       leverage: args.leverage,
     };
@@ -265,7 +276,7 @@ export const runDemoPipeline = action({
       };
     }
 
-    // 6. Risk gate (avec capital démo)
+    // 7. Risk gate (avec capital démo)
     const riskGate = evaluateFullRiskGate(
       { ...order, atrPct: atrPct / 100, strategyId: args.strategyId },
       portfolio,
@@ -296,7 +307,7 @@ export const runDemoPipeline = action({
       };
     }
 
-    // 7. Execute (simulateur paper)
+    // 8. Execute (simulateur paper)
     const result = executePaper(order);
     traceSteps.push(
       step(
@@ -307,7 +318,7 @@ export const runDemoPipeline = action({
       ),
     );
 
-    // 8. Insert demo order
+    // 9. Insert demo order
     const demoOrderId = `demo-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
     await ctx.runMutation("demo/accounts:insertDemoOrder" as any, {
       userId: args.userId,
@@ -327,7 +338,7 @@ export const runDemoPipeline = action({
       linkedStrategyId: args.strategyId,
     });
 
-    // 9. Insert demo position
+    // 10. Insert demo position
     let positionId: string | undefined;
     if (result.status === "filled") {
       const tpMult = parseFloat(
@@ -378,7 +389,7 @@ export const runDemoPipeline = action({
       );
     }
 
-    // 10. Update demo account
+    // 11. Update demo account
     const orderFee = result.fillPrice * result.fillQty * 0.0005;
     await ctx.runMutation("demo/accounts:updateDemoAccount" as any, {
       userId: args.userId,
@@ -386,7 +397,7 @@ export const runDemoPipeline = action({
       totalFees: orderFee,
     });
 
-    // 11. Notification
+    // 12. Notification
     if (result.status === "filled") {
       await ctx.runMutation("exchange/data:insertNotification" as any, {
         userId: args.userId,
@@ -398,7 +409,7 @@ export const runDemoPipeline = action({
       });
     }
 
-    // 12. Execution trace
+    // 13. Execution trace
     await ctx.runMutation("exchange/data:insertExecutionTrace" as any, {
       userId: args.userId,
       strategyId: args.strategyId,
@@ -412,7 +423,7 @@ export const runDemoPipeline = action({
       steps: traceSteps,
     });
 
-    // 13. Check guardrails
+    // 14. Check guardrails
     await ctx.runMutation("demo/accounts:checkDemoGuardrails" as any, {
       userId: args.userId,
       accountId: demoAccount._id,

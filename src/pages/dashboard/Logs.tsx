@@ -4,9 +4,10 @@ import { Stat } from "@/components/terminal/Stat";
 import { TermWindow } from "@/components/terminal/TermWindow";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { useLogs } from "@/hooks/use-business";
+import { useLogs, useDeleteLogsBySession } from "@/hooks/use-business";
 import { SEED_LOGS, type LogLevel } from "@/lib/trading-data";
 import { cn } from "@/lib/utils";
+import { toast } from "sonner";
 import {
   AlertTriangle,
   Clock,
@@ -16,6 +17,7 @@ import {
   RefreshCw,
   RotateCcw,
   Search,
+  Trash2,
   Zap,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -45,7 +47,10 @@ const EVENT_CATEGORY_LABEL: Record<string, string> = {
 };
 
 export function Logs() {
-  const { logs: dbLogs, isLoading } = useLogs(undefined, 300);
+  const [sessionFilter, setSessionFilter] = useState("");
+  const { logs: dbLogs, isLoading } = useLogs(undefined, 300, sessionFilter || undefined);
+  const deleteLogsBySession = useDeleteLogsBySession();
+  const [deleting, setDeleting] = useState(false);
   const [paused, setPaused] = useState(false);
   const [level, setLevel] = useState<string>("ALL");
   const [categoryFilter, setCategoryFilter] = useState("all");
@@ -132,6 +137,32 @@ export function Logs() {
             {paused ? <Play className="size-3.5 text-ok" /> : <Pause className="size-3.5 text-warn" />}
             {paused ? "reprendre" : "pause"}
           </Button>
+          <Input
+            value={sessionFilter}
+            onChange={(e) => setSessionFilter(e.target.value)}
+            placeholder="Filtrer par sessionId…"
+            className="h-8 w-40 font-mono text-[11px]"
+          />
+          {sessionFilter && (
+            <Button 
+              variant="outline" 
+              size="sm" 
+              className="font-mono text-[11px] text-danger"
+              disabled={deleting}
+              onClick={async () => {
+                if (!confirm(`Supprimer tous les logs de la session "${sessionFilter}" ?`)) return;
+                setDeleting(true);
+                try {
+                  const result = await deleteLogsBySession(sessionFilter);
+                  toast.success(`${result.deleted} logs supprimés`);
+                } catch (e: any) { toast.error(e.message); }
+                finally { setDeleting(false); }
+              }}
+            >
+              <Trash2 className="size-3.5" />
+              {deleting ? "..." : "supprimer"}
+            </Button>
+          )}
         </div>
       </div>
 

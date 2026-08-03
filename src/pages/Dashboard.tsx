@@ -19,11 +19,14 @@ import {
   Shield,
   ShieldAlert,
   TestTube2,
+  Skull,
   Workflow,
 } from "lucide-react";
 import { useEffect, useLayoutEffect, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router";
 import { useSession } from "@/hooks/use-session";
+import { useEmergencyStop, useSettings } from "@/hooks/use-business";
+import { toast } from "sonner";
 import { Admin } from "./dashboard/Admin";
 import { Analytics } from "./dashboard/Analytics";
 import { Readme } from "./dashboard/Readme";
@@ -134,6 +137,9 @@ export default function Dashboard() {
   const navigate = useNavigate();
   const section = useSection();
   const { session, setActiveModule } = useSession();
+  const emergencyStop = useEmergencyStop();
+  const { settings } = useSettings();
+  const [stopping, setStopping] = useState(false);
 
   // Persiste le module actif dans la session locale à chaque changement
   useEffect(() => {
@@ -326,6 +332,11 @@ export default function Dashboard() {
             <span>dashboard</span>
             <span className="text-border">/</span>
             <span className="font-semibold text-ink">{active.label}</span>
+            {settings?.emergencyStop && (
+              <span className="ml-2 rounded bg-danger/15 px-2 py-0.5 text-[10px] font-bold uppercase text-danger animate-pulse">
+                STOP URGENCE ACTIF
+              </span>
+            )}
           </div>
 
           {/* Mobile nav */}

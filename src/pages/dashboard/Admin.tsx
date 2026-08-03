@@ -21,8 +21,9 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useAdmin } from "@/hooks/use-admin";
+import { useResetFactory, useGroups, useDeleteAllLogs } from "@/hooks/use-business";
 import { cn } from "@/lib/utils";
-import { ShieldAlert, ShieldCheck, ShieldOff, ShieldQuestion, Trash2, KeyRound, UserPlus, RefreshCw, UserX } from "lucide-react";
+import { ShieldAlert, ShieldCheck, ShieldOff, ShieldQuestion, Trash2, KeyRound, UserPlus, RefreshCw, UserX, Factory, Users, Group } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -134,6 +135,13 @@ function DisableDialog({ userId, username, onDisable, isDisabled, onEnable }: {
 
 export function Admin() {
   const { users, sessions, isLoading, isAdmin, isSuperAdmin, updateRole, resetPin, disableUser, enableUser } = useAdmin();
+  const resetFactory = useResetFactory();
+  const deleteAllLogs = useDeleteAllLogs();
+  const { groups, createGroup, updateMembers, remove: removeGroup } = useGroups();
+  const [groupName, setGroupName] = useState("");
+  const [selectedMemberIds, setSelectedMemberIds] = useState<string[]>([]);
+  const [resetting, setResetting] = useState(false);
+  const [addingGroup, setAddingGroup] = useState(false);
 
   if (!isAdmin) {
     return (
@@ -254,6 +262,125 @@ export function Admin() {
           )}
         </TermTable>
       </div>
+
+      {/* Groups */}
+      {isSuperAdmin && (
+        <div className="space-y-3">
+          <div className="flex items-center justify-between">
+            <p className="text-[13px] font-semibold uppercase tracking-[0.14em] text-ink">
+              <span className="text-ok">##</span> Groupes ({groups.length})
+            </p>
+          </div>
+          <div className="rounded-lg border bg-card p-4">
+            <div className="flex items-center gap-3 mb-3">
+              <Input 
+                value={groupName} 
+                onChange={(e) => setGroupName(e.target.value)} 
+                placeholder="Nom du groupe" 
+                className="h-8 w-48 font-mono text-[12px]" 
+              />
+              <Button 
+                size="sm" 
+                className="font-mono gap-1.5" 
+                disabled={addingGroup || !groupName.trim() || selectedMemberIds.length === 0}
+                onClick={async () => {
+                  setAddingGroup(true);
+                  try {
+                    await createGroup({ name: groupName.trim(), memberIds: selectedMemberIds });
+                    toast.success(`Groupe "${groupName.trim()}" créé`);
+                    setGroupName("");
+                    setSelectedMemberIds([]);
+                  } catch (e: any) { toast.error(e.message); }
+                  finally { setAddingGroup(false); }
+                }}
+              >
+                <Group className="size-3.5" />
+                {addingGroup ? "..." : "créer groupe"}
+              </Button>
+            </div>
+            <p className="text-[11px] text-dim mb-2">Membres (cochez les utilisateurs à ajouter) :</p>
+            <div className="flex flex-wrap gap-2 mb-3">
+              {users.filter(u => !u.disabledAt).map(u => (
+                <label key={u._id} className="flex items-center gap-1.5 text-[11px] cursor-pointer">
+                  <input 
+                    type="checkbox" 
+                    checked={selectedMemberIds.includes(u._id)}
+                    onChange={(e) => {
+                      if (e.target.checked) setSelectedMemberIds([...selectedMemberIds, u._id]);
+                      else setSelectedMemberIds(selectedMemberIds.filter(id => id !== u._id));
+                    }}
+                    className="size-3"
+                  />
+                  <span className="text-ink">{u.username ?? u.name ?? "—"}</span>
+                </label>
+              ))}
+            </div>
+            {groups.length > 0 && (
+              <div className="divide-y divide-border/60 border-t pt-2">
+                {groups.map(g => (
+                  <div key={g._id} className="flex items-center justify-between py-1.5">
+                    <span className="text-[12px] font-semibold text-ink">{g.name}</span>
+                    <span className="text-[10px] text-dim">{g.memberIds.length} membre(s)</span>
+                    <Button variant="outline" size="sm" className="font-mono text-[10px]" onClick={() => removeGroup({ groupId: g._id })}>
+                      <Trash2 className="size-3" />
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Reset Factory */}
+      {isSuperAdmin && (
+        <div className="space-y-3">
+          <div className="flex items-center justify-between">
+            <p className="text-[13px] font-semibold uppercase tracking-[0.14em] text-danger">
+              <span className="text-danger">##</span> Zone Réinitialisation
+            </p>
+            <span className="text-[10px] uppercase tracking-widest text-danger">super-admin only</span>
+          </div>
+          <div className="rounded-lg border border-danger/30 bg-danger/[0.04] p-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <Button 
+                variant="outline" 
+                size="sm" 
+                className="font-mono text-[11px] text-danger border-danger/30"
+                disabled={resetting}
+                onClick={async () => {
+                  setResetting(true);
+                  try {
+                    const result = await resetFactory();
+                    toast.success(`Reset: ${result.deletedLogs} logs, ${result.deletedSignals} signaux, ${result.resetStrategies} stratégies`);
+                  } catch (e: any) { toast.error(e.message); }
+                  finally { setResetting(false); }
+                }}
+              >
+                <Factory className="size-3.5" />
+                {resetting ? "reset..." : "reset factory (irréversible)"}
+              </Button>
+              <Button 
+                variant="outline" 
+                size="sm" 
+                className="font-mono text-[11px] text-warn border-warn/30"
+                onClick={async () => {
+                  try {
+                    const result = await deleteAllLogs();
+                    toast.success(`${result.deleted} logs supprimés`);
+                  } catch (e: any) { toast.error(e.message); }
+                }}
+              >
+                <Trash2 className="size-3.5" />
+                vider tous les logs
+              </Button>
+            </div>
+            <p className="mt-3 text-[11px] text-dim">
+              Le reset factory efface tous les logs, signaux, notifications et traces d'exécution. Les stratégies sont conservées mais leurs métriques sont remises à zéro.
+            </p>
+          </div>
+        </div>
+      )}
 
       <div className="rounded-lg border border-warn/30 bg-warn/[0.04] px-3.5 py-3 text-[11px] text-dim">
         <p><span className="font-semibold text-warn">Rappel :</span> Le compte super_admin ne peut jamais être supprimé. Les nouveaux inscrits reçoivent le rôle viewer (démo uniquement). Pour changer le rôle d&apos;un utilisateur, utilisez le sélecteur ci-dessus.</p>

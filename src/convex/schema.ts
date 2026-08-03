@@ -267,7 +267,10 @@ const schema = defineSchema(
       origin: v.optional(v.union(
         v.literal("demo"), v.literal("paper"), v.literal("live"),
       )),
+      // --- Identifiant de session (pour filtrage/suppression par session) ---
+      sessionId: v.optional(v.string()),
     }).index("by_user", ["userId"])
+      .index("by_user_session", ["userId", "sessionId"])
       .index("by_user_level", ["userId", "level"])
       .index("by_user_time", ["userId", "timestamp"]),
 
@@ -338,8 +341,23 @@ const schema = defineSchema(
       .index("by_strategy", ["strategyId"])
       .index("by_user_time", ["userId", "createdAt"]),
 
+    // --- Groupes (admin+ peuvent créer des groupes de membres existants) ---
+    userGroups: defineTable({
+      ownerId: v.id("users"),
+      name: v.string(),
+      memberIds: v.array(v.id("users")),
+      createdAt: v.number(),
+      updatedAt: v.number(),
+    }).index("by_owner", ["ownerId"])
+      .index("by_member", ["memberIds"]),
+
     userSettings: defineTable({
       userId: v.id("users"),
+      // --- Arrêt d'urgence ---
+      emergencyStop: v.optional(v.boolean()),
+      emergencyStopReason: v.optional(v.string()),
+      emergencyStopAt: v.optional(v.number()),
+      // --- Préférences ---
       currency: v.optional(v.string()),
       timezone: v.optional(v.string()),
       denseMode: v.optional(v.boolean()),
