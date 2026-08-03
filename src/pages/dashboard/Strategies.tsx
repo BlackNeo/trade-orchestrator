@@ -723,6 +723,10 @@ export function Strategies() {
                       <span className="font-mono text-[13px] font-semibold text-ink">{pair.symbol}</span>
                       <span className="font-mono text-[9.5px] text-dim">tf: {pair.recommendedTf}</span>
                     </div>
+                    <div className="flex items-center gap-1.5 text-[9.5px] text-dim/60">
+                      <span>fallback:</span>
+                      <span className="font-mono text-dim">{pair.fallback}</span>
+                    </div>
                     <div className="flex flex-wrap gap-1">
                       {pair.strategies.map((st) => (
                         <span
