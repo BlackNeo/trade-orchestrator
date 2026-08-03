@@ -7,11 +7,12 @@ import {
   BarChart3,
   Bell,
   Bot,
-  Cog,
   Gauge,
   Hash,
   Layers,
   LogOut,
+  Map,
+  Menu,
   PieChart,
   Plug,
   Receipt,
@@ -25,15 +26,14 @@ import {
   Thermometer,
   Wrench,
   Workflow,
+  X,
 } from "lucide-react";
-import { useEffect, useLayoutEffect, useState, lazy, Suspense } from "react";
+import { useCallback, useEffect, useLayoutEffect, useState, lazy, Suspense } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router";
 import { useSession } from "@/hooks/use-session";
 import { useEmergencyStop, useSettings } from "@/hooks/use-business";
-import { toast } from "sonner";
 
 // Lazy-load all 19 dashboard modules for optimal code splitting
-// Named exports → wrapped as default for React.lazy
 const Admin = lazy(() => import("./dashboard/Admin").then(m => ({ default: m.Admin })));
 const Analytics = lazy(() => import("./dashboard/Analytics").then(m => ({ default: m.Analytics })));
 const Readme = lazy(() => import("./dashboard/Readme").then(m => ({ default: m.Readme })));
@@ -53,6 +53,7 @@ const SettingsModule = lazy(() => import("./dashboard/SettingsModule").then(m =>
 const SignalJournal = lazy(() => import("./dashboard/SignalJournal").then(m => ({ default: m.SignalJournal })));
 const Strategies = lazy(() => import("./dashboard/Strategies").then(m => ({ default: m.Strategies })));
 const StrategyCopilot = lazy(() => import("./dashboard/StrategyCopilot").then(m => ({ default: m.StrategyCopilot })));
+const Roadmap = lazy(() => import("./dashboard/Roadmap").then(m => ({ default: m.Roadmap })));
 
 function ModuleFallback() {
   return (
@@ -106,6 +107,7 @@ const NAV_GROUPS = [
   {
     title: "SYSTÈME",
     items: [
+      { path: "roadmap", label: "Roadmap", icon: Map },
       { path: "readme", label: "Read.Me", icon: HelpCircle },
       { path: "settings", label: "Paramètres", icon: Settings },
       { path: "admin", label: "Administration", icon: ShieldAlert },
@@ -170,20 +172,17 @@ export default function Dashboard() {
   const { session, setActiveModule } = useSession();
   const emergencyStop = useEmergencyStop();
   const { settings } = useSettings();
-  const [stopping, setStopping] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  // Persiste le module actif dans la session locale à chaque changement
+  const closeMobileMenu = useCallback(() => setMobileMenuOpen(false), []);
+
   useEffect(() => {
-    if (section) {
-      setActiveModule(section);
-    }
+    if (section) setActiveModule(section);
   }, [section, setActiveModule]);
 
-  // Restaure le dernier module visité après un refresh si aucun module n'est spécifié
   useLayoutEffect(() => {
     if (!section && session.activeModule) {
       const age = Date.now() - session.lastVisit;
-      // Ne restaurer que si la dernière visite date de moins d'1 heure
       if (age < 60 * 60 * 1000) {
         navigate(`/dashboard/${session.activeModule}`, { replace: true });
       }
@@ -197,52 +196,35 @@ export default function Dashboard() {
 
   const { dataSource, isDemo, kpis } = useOverview();
   const connectors = CONNECTORS.filter((c) => c.status === "connected");
-  const active = ALL_NAV.find((n: { path: string; label: string }) => n.path === section) ?? ALL_NAV[0];
+  const active = ALL_NAV.find((n) => n.path === section) ?? ALL_NAV[0];
 
   const module = (
     <Suspense fallback={<ModuleFallback />}>
       {(() => {
-    switch (section) {
-      case "providers":
-        return <Providers />;
-      case "strategies":
-        return <Strategies />;
-      case "positions":
-        return <Positions />;
-      case "orders":
-        return <Orders />;
-      case "portfolio":
-        return <Portfolio />;
-      case "backtests":
-        return <Backtests />;
-      case "analytics":
-        return <Analytics />;
-      case "risk":
-        return <Risk />;
-      case "signals":
-        return <SignalJournal />;
-      case "logs":
-        return <Logs />;
-      case "notifications":
-        return <Notifications />;
-      case "settings":
-        return <SettingsModule />;
-      case "admin":
-        return <Admin />;
-      case "readme":
-        return <Readme />;
-      case "regime":
-        return <RegimeDetector />;
-      case "constants":
-        return <ConstantsEngine />;
-      case "maintenance":
-        return <MaintenanceJob />;
+        switch (section) {
+          case "providers": return <Providers />;
+          case "strategies": return <Strategies />;
+          case "positions": return <Positions />;
+          case "orders": return <Orders />;
+          case "portfolio": return <Portfolio />;
+          case "backtests": return <Backtests />;
+          case "analytics": return <Analytics />;
+          case "risk": return <Risk />;
+          case "signals": return <SignalJournal />;
+          case "logs": return <Logs />;
+          case "notifications": return <Notifications />;
+          case "settings": return <SettingsModule />;
+          case "admin": return <Admin />;
+          case "readme": return <Readme />;
+          case "regime": return <RegimeDetector />;
+          case "constants": return <ConstantsEngine />;
+          case "maintenance": return <MaintenanceJob />;case "roadmap":
+        return <Roadmap />;
       case "copilot":
         return <StrategyCopilot />;
-      default:
-        return <Overview />;
-    }
-  })()}
+      default: return <Overview />;
+        }
+      })()}
     </Suspense>
   );
 
@@ -250,123 +232,142 @@ export default function Dashboard() {
     return <Navigate to="/dashboard" replace />;
   }
 
-  return (
-    <div className="flex min-h-screen bg-background text-foreground">
-      {/* ---- Sidebar (desktop) ---- */}
-      <aside className="sticky top-0 hidden h-screen w-[236px] shrink-0 flex-col border-r bg-sidebar md:flex">
-        <div className="flex h-14 items-center border-b px-4">
-          <Logo />
-        </div>
-        <nav className="flex-1 overflow-y-auto py-3">
-          {NAV_GROUPS.map((group: { title: string; items: { path: string; label: string; icon: typeof Gauge }[] }) => (
-            <div key={group.title} className="mb-3">
-              <p className="px-4 pb-1.5 pt-2 text-[9.5px] font-semibold uppercase tracking-[0.18em] text-dim">
-                {group.title}
-              </p>
-              <ul className="space-y-0.5 px-2">
-                {group.items.filter((item: { path: string; label: string; icon: typeof Gauge }) => {
-                  // Masquer "Administration" pour les non-admins
+  // ---- Shared sidebar nav for both mobile (Sheet) and desktop (aside) ----
+  const renderNav = (onItemClick?: () => void) => (
+    <>
+      <nav className="flex-1 overflow-y-auto py-3">
+        {NAV_GROUPS.map((group) => (
+          <div key={group.title} className="mb-3">
+            <p className="px-4 pb-1.5 pt-2 text-[9.5px] font-semibold uppercase tracking-[0.18em] text-dim">
+              {group.title}
+            </p>
+            <ul className="space-y-0.5 px-2">
+              {group.items
+                .filter((item) => {
                   if (item.path === "admin") {
                     const role = user?.role ?? "viewer";
                     return role === "super_admin" || role === "admin";
                   }
                   return true;
-                }).map((item: { path: string; label: string; icon: typeof Gauge }) => {
-                  const isActive =
-                    item.path === section ||
-                    (item.path === "" && section === "");
+                })
+                .map((item) => {
+                  const isActive = item.path === section || (item.path === "" && section === "");
                   const Icon = item.icon;
                   return (
                     <li key={item.path || "overview"}>
                       <Link
                         to={item.path ? `/dashboard/${item.path}` : "/dashboard"}
+                        onClick={onItemClick}
                         className={cn(
-                          "group flex items-center gap-2.5 rounded-md border border-transparent px-2.5 py-[7px] text-[12.5px] font-medium transition-colors",
+                          "group flex items-center gap-2.5 rounded-md border border-transparent px-2.5 py-[9px] text-[12.5px] font-medium transition-colors",
                           isActive
                             ? "border-ok/25 bg-accent text-ink"
                             : "text-dim hover:bg-muted hover:text-ink",
                         )}
                       >
-                        <Icon
-                          className={cn(
-                            "size-4",
-                            isActive ? "text-ok" : "text-dim group-hover:text-ink",
-                          )}
-                        />
+                        <Icon className={cn("size-4", isActive ? "text-ok" : "text-dim group-hover:text-ink")} />
                         {item.label}
                       </Link>
                     </li>
                   );
                 })}
-              </ul>
-            </div>
-          ))}
-
-          <div className="mt-2 border-t pt-3">
-            <p className="px-4 pb-1.5 text-[9.5px] font-semibold uppercase tracking-[0.18em] text-dim">
-              Connecteurs
-            </p>
-            <div className="space-y-1.5 px-4">
-              {connectors.map((c) => (
-                <div
-                  key={c.id}
-                  className="flex items-center justify-between rounded-md border px-2.5 py-1.5 text-[11px]"
-                >
-                  <span className="font-semibold uppercase text-ink">
-                    {c.provider === "okx" ? "OKX" : "Binance"}
-                  </span>
-                  <Pill tone="ok" pulse>
-                    {c.pingMs} ms
-                  </Pill>
-                </div>
-              ))}
-            </div>
+            </ul>
           </div>
-        </nav>
+        ))}
 
-        <div className="border-t p-3">
-          <div className="flex items-center gap-2.5 rounded-md border bg-card px-2.5 py-2">
-            <span className="flex size-7 items-center justify-center rounded bg-ink text-[11px] font-bold text-paper">
-              {(user?.name ?? "U").slice(0, 1).toUpperCase()}
-            </span>
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-[11.5px] font-semibold text-ink">
-                {user?.name ?? "Opérateur"}
-              </p>
-              <p
-                className={cn(
-                  "truncate text-[10px]",
-                  user?.role === "super_admin" ? "text-ok font-semibold" : "text-dim",
-                )}
-              >
-                <span className={cn(
-                  "mr-1 inline-block rounded px-1 py-[1px] text-[9px] font-mono uppercase tracking-[0.08em]",
-                  user?.role === "super_admin" && "border border-ok/30 bg-ok/10 text-ok",
-                  user?.role === "admin" && "border border-ok/20 bg-ok/5 text-ok",
-                  user?.role === "moderator" && "border border-warn/30 bg-warn/5 text-warn",
-                  user?.role === "viewer" && "border border-dim/30 bg-muted text-dim",
-                )}>
-                  {user?.role === "super_admin" ? "SA" : user?.role === "admin" ? "ADM" : user?.role === "moderator" ? "MOD" : "VIEW"}
+        <div className="mt-2 border-t pt-3">
+          <p className="px-4 pb-1.5 text-[9.5px] font-semibold uppercase tracking-[0.18em] text-dim">
+            Connecteurs
+          </p>
+          <div className="space-y-1.5 px-4">
+            {connectors.map((c) => (
+              <div key={c.id} className="flex items-center justify-between rounded-md border px-2.5 py-1.5 text-[11px]">
+                <span className="font-semibold uppercase text-ink">
+                  {c.provider === "okx" ? "OKX" : "Binance"}
                 </span>
-                {user?.role ?? "viewer"}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={handleSignOut}
-              title="Déconnexion"
-              className="rounded p-1 text-dim transition-colors hover:bg-danger/10 hover:text-danger"
-            >
-              <LogOut className="size-4" />
-            </button>
+                <Pill tone="ok" pulse>{c.pingMs} ms</Pill>
+              </div>
+            ))}
           </div>
         </div>
+      </nav>
+
+      <div className="border-t p-3">
+        <div className="flex items-center gap-2.5 rounded-md border bg-card px-2.5 py-2">
+          <span className="flex size-7 items-center justify-center rounded bg-ink text-[11px] font-bold text-paper">
+            {(user?.name ?? "U").slice(0, 1).toUpperCase()}
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-[11.5px] font-semibold text-ink">{user?.name ?? "Opérateur"}</p>
+            <p className={cn("truncate text-[10px]", user?.role === "super_admin" ? "text-ok font-semibold" : "text-dim")}>
+              <span className={cn(
+                "mr-1 inline-block rounded px-1 py-[1px] text-[9px] font-mono uppercase tracking-[0.08em]",
+                user?.role === "super_admin" && "border border-ok/30 bg-ok/10 text-ok",
+                user?.role === "admin" && "border border-ok/20 bg-ok/5 text-ok",
+                user?.role === "moderator" && "border border-warn/30 bg-warn/5 text-warn",
+                user?.role === "viewer" && "border border-dim/30 bg-muted text-dim",
+              )}>
+                {user?.role === "super_admin" ? "SA" : user?.role === "admin" ? "ADM" : user?.role === "moderator" ? "MOD" : "VIEW"}
+              </span>
+              {user?.role ?? "viewer"}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={handleSignOut}
+            title="Déconnexion"
+            className="rounded p-1 text-dim transition-colors hover:bg-danger/10 hover:text-danger"
+          >
+            <LogOut className="size-4" />
+          </button>
+        </div>
+      </div>
+    </>
+  );
+
+  return (
+    <div className="flex min-h-screen bg-background text-foreground">
+      {/* ---- Mobile Sidebar (Sheet) ---- */}
+      {mobileMenuOpen && (
+        <>
+          <div className="fixed inset-0 z-40 bg-black/40 md:hidden" onClick={closeMobileMenu} />
+          <aside className="fixed inset-y-0 left-0 z-50 flex h-full w-[272px] flex-col border-r bg-sidebar shadow-xl md:hidden">
+            <div className="flex h-14 items-center justify-between border-b px-4">
+              <Logo />
+              <button
+                type="button"
+                onClick={closeMobileMenu}
+                className="rounded-md p-1.5 text-dim hover:bg-muted hover:text-ink"
+                aria-label="Fermer le menu"
+              >
+                <X className="size-5" />
+              </button>
+            </div>
+            {renderNav(closeMobileMenu)}
+          </aside>
+        </>
+      )}
+
+      {/* ---- Desktop Sidebar ---- */}
+      <aside className="sticky top-0 hidden h-screen w-[236px] shrink-0 flex-col border-r bg-sidebar md:flex">
+        <div className="flex h-14 items-center border-b px-4">
+          <Logo />
+        </div>
+        {renderNav()}
       </aside>
 
       {/* ---- Main ---- */}
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Top bar */}
-        <header className="sticky top-0 z-20 flex h-14 items-center gap-4 border-b bg-background/90 px-4 backdrop-blur md:px-6">
+        <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b bg-background/90 px-3 backdrop-blur md:gap-4 md:px-6">
+          <button
+            type="button"
+            className="rounded-md p-1.5 text-dim hover:bg-muted hover:text-ink md:hidden"
+            onClick={() => setMobileMenuOpen(true)}
+            aria-label="Menu"
+          >
+            <Menu className="size-5" />
+          </button>
           <div className="md:hidden">
             <Logo small />
           </div>
@@ -377,46 +378,17 @@ export default function Dashboard() {
             <span className="font-semibold text-ink">{active.label}</span>
             {settings?.emergencyStop && (
               <span className="ml-2 rounded bg-danger/15 px-2 py-0.5 text-[10px] font-bold uppercase text-danger animate-pulse">
-                STOP URGENCE ACTIF
+                STOP
               </span>
             )}
           </div>
+          <span className="flex-1 truncate text-[12px] font-semibold text-ink md:hidden">{active.label}</span>
 
-          {/* Mobile nav */}
-          <nav className="flex flex-1 items-center gap-1 overflow-x-auto md:hidden">              {ALL_NAV.map((item: { path: string; label: string; icon: typeof Gauge }) => {
-              const isActive = item.path === section;
-              const Icon = item.icon;
-              return (
-                <Link
-                  key={item.path || "overview"}
-                  to={item.path ? `/dashboard/${item.path}` : "/dashboard"}
-                  className={cn(
-                    "flex shrink-0 items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-[11px] font-medium",
-                    isActive
-                      ? "border-ok/30 bg-accent text-ink"
-                      : "border-transparent text-dim",
-                  )}
-                >
-                  <Icon className={cn("size-3.5", isActive && "text-ok")} />
-                  {item.label}
-                </Link>
-              );
-            })}
-          </nav>
-
-          <div className="ml-auto hidden items-center gap-4 md:flex">
+          <div className="ml-auto flex items-center gap-2 md:gap-4">
             {connectors.map((c) => (
-              <span
-                key={c.id}
-                className="flex items-center gap-1.5 text-[11px] text-dim"
-              >
-                <span
-                  className={cn(
-                    "size-1.5 rounded-full",
-                    c.status === "connected" ? "bg-ok" : "bg-warn",
-                  )}
-                />
-                <span className="font-semibold uppercase text-ink">
+              <span key={c.id} className="flex items-center gap-1 text-[10px] text-dim md:text-[11px]">
+                <span className={cn("size-1.5 rounded-full", c.status === "connected" ? "bg-ok" : "bg-warn")} />
+                <span className="hidden font-semibold uppercase text-ink md:inline">
                   {c.provider === "okx" ? "OKX" : "Binance"}
                 </span>
               </span>
@@ -426,42 +398,26 @@ export default function Dashboard() {
         </header>
 
         {/* Status Bar */}
-        <div className="border-b bg-muted/30 px-4 py-1.5 md:px-6">
-          <div className="mx-auto flex w-full max-w-full items-center gap-3 text-[10.5px]">
-            {/* Source de données */}
+        <div className="border-b bg-muted/30 px-3 py-1.5 md:px-6">
+          <div className="flex w-full max-w-full items-center gap-2 overflow-x-auto text-[10px] md:gap-3 md:text-[10.5px]">
             <span className={cn(
-              "flex items-center gap-1.5 rounded-full border px-2 py-0.5 font-mono font-semibold uppercase tracking-[0.06em]",
+              "flex shrink-0 items-center gap-1 rounded-full border px-1.5 py-0.5 font-mono font-semibold uppercase tracking-[0.06em] md:gap-1.5 md:px-2",
               dataSource === "live" && "border-ok/30 bg-ok/10 text-ok",
               dataSource === "demo" && "border-warn/30 bg-warn/5 text-warn",
             )}>
-              <span className={cn(
-                "size-1.5 rounded-full",
-                dataSource === "live" ? "bg-ok" : "bg-warn",
-              )} />
+              <span className={cn("size-1.5 rounded-full", dataSource === "live" ? "bg-ok" : "bg-warn")} />
               {dataSource === "live" ? "LIVE" : "DEMO"}
             </span>
-
-            {/* Fraîcheur des données */}
             <span className={cn(
-              "flex items-center gap-1 text-dim",
+              "hidden shrink-0 items-center gap-1 text-dim sm:flex",
               kpis.dataFreshness === "real" && "text-ok",
               kpis.dataFreshness === "stale" && "text-warn",
             )}>
-              {kpis.dataFreshness === "real" ? "● données réelles" : "○ données estimées"}
+              {kpis.dataFreshness === "real" ? "● live" : "○ estimé"}
             </span>
-
-            {/* Dernière activité */}
-            {kpis.lastSignalTime && (
-              <span className="text-dim hidden sm:inline">
-                dernier signal: {kpis.lastSignalTime}
-              </span>
-            )}
-
             <div className="flex-1" />
-
-            {/* Risque */}
             <span className={cn(
-              "hidden items-center gap-1 rounded px-1.5 py-0.5 font-mono text-[10px] lg:flex",
+              "hidden shrink-0 items-center gap-1 rounded px-1.5 py-0.5 font-mono text-[10px] lg:flex",
               kpis.riskLevel === "critical" && "border border-danger/30 bg-danger/10 text-danger",
               kpis.riskLevel === "high" && "border border-warn/30 bg-warn/5 text-warn",
               kpis.riskLevel === "medium" && "border border-dim/30 bg-muted text-dim",
@@ -469,26 +425,22 @@ export default function Dashboard() {
             )}>
               RISK: {kpis.riskLevel.toUpperCase()}
             </span>
-
-            {/* Positions */}
-            <span className="hidden items-center gap-1 text-dim md:flex">
+            <span className="flex shrink-0 items-center gap-1 text-dim">
               <span className="text-ok">{kpis.longCount}L</span>
-              <span className="text-dim">/</span>
-              <span className="text-danger">{kpis.shortCount}S</span>
-              {kpis.openPositions > 0 && ` · ${kpis.openPositions} pos.`}
+              <span className="hidden text-dim sm:inline">/</span>
+              <span className="hidden text-danger sm:inline">{kpis.shortCount}S</span>
+              {kpis.openPositions > 0 && <span className="hidden sm:inline">· {kpis.openPositions} pos.</span>}
             </span>
           </div>
         </div>
 
         {/* Content */}
-        <main className="mx-auto w-full max-w-full flex-1 px-4 py-6 md:px-6">
+        <main className="w-full max-w-full flex-1 px-3 py-4 md:px-6 md:py-6">
           {module}
         </main>
 
-        <footer className="border-t px-6 py-3 text-[10.5px] text-dim">
-          STRATOS v1.0.0 — simulation locale · les données affichées sont
-          fictives · le trading automatique comporte des risques de perte en
-          capital.
+        <footer className="border-t px-3 py-3 text-[10px] text-dim md:px-6 md:text-[10.5px]">
+          STRATOS v1.0.0 — simulation locale · les données affichées sont fictives · le trading automatique comporte des risques de perte en capital.
         </footer>
       </div>
     </div>

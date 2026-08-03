@@ -16,6 +16,7 @@ import {
   ChevronRight,
   Gauge,
   Layers,
+  Map,
   Receipt,
   ScrollText,
   Settings,
@@ -97,20 +98,20 @@ export default function Landing() {
   const kpis = useMemo(() => lastKpis(), []);
 
   return (
-    <div className="min-h-screen bg-background text-foreground">
+    <div className="min-h-screen bg-background text-foreground overflow-x-hidden">
       {/* Header */}
       <header className="sticky top-0 z-40 border-b bg-background/85 backdrop-blur">
-        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4 md:px-6">
+        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-3 md:px-6">
           <Link to="/" className="flex items-center gap-2">
             <span className="flex size-7 items-center justify-center rounded border border-ink/15 bg-ink text-[12px] font-bold text-paper">
               S
             </span>
-            <span className="text-[14px] font-bold tracking-tight text-ink">
+            <span className="text-[14px] font-bold tracking-tight text-ink hidden sm:inline">
               STRATOS
               <span className="font-medium text-dim">://v1.0</span>
             </span>
           </Link>
-          <nav className="hidden items-center gap-6 text-[12px] font-medium text-dim md:flex">
+          <nav className="hidden items-center gap-4 text-[12px] font-medium text-dim md:flex md:gap-6">
             <a href="#produit" className="transition-colors hover:text-ok">
               Le produit
             </a>
@@ -120,8 +121,11 @@ export default function Landing() {
             <a href="#methode" className="transition-colors hover:text-ok">
               Méthode
             </a>
+            <a href="#roadmap" className="transition-colors hover:text-ok">
+              Roadmap
+            </a>
             <a href="#audit" className="transition-colors hover:text-ok">
-              Rapport d'audit
+              Audit
             </a>
           </nav>
           <Button asChild size="sm" className="gap-1.5">
@@ -137,7 +141,7 @@ export default function Landing() {
       <section className="relative overflow-hidden">
         <div className="pointer-events-none absolute inset-0 bg-terminal-grid" />
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-background to-transparent" />
-        <div className="relative mx-auto grid max-w-6xl gap-12 px-4 py-16 md:px-6 md:py-24 lg:grid-cols-[1.05fr_1fr] lg:gap-10">
+        <div className="relative mx-auto grid max-w-6xl gap-8 px-3 py-12 md:px-6 md:py-24 lg:grid-cols-[1.05fr_1fr] lg:gap-10">
           <motion.div
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
@@ -157,14 +161,14 @@ export default function Landing() {
               supervisiez chaque position et chaque ordre, et sécurisez
               l&apos;exploitation avec des règles de risk management.
             </p>
-            <div className="mt-7 flex flex-wrap items-center gap-3">
-              <Button asChild className="gap-2">
+            <div className="mt-6 flex flex-wrap items-center gap-3 md:mt-7">
+              <Button asChild className="gap-2 w-full sm:w-auto">
                 <Link to="/auth?returnTo=/dashboard">
                   Ouvrir la console
                   <ChevronRight className="size-4" />
                 </Link>
               </Button>
-              <Button asChild variant="outline">
+              <Button asChild variant="outline" className="w-full sm:w-auto">
                 <a href="#modules">Voir les modules</a>
               </Button>
             </div>
@@ -254,7 +258,7 @@ export default function Landing() {
       </section>
 
       {/* KPI strip */}
-      <section className="mx-auto max-w-6xl px-4 md:px-6">
+      <section className="mx-auto max-w-6xl px-3 md:px-6">
         <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border/70 md:grid-cols-4">
           {[
             ["Disponibilité moteurs", "99.97 %", "sur 30 jours"],
@@ -276,7 +280,7 @@ export default function Landing() {
       </section>
 
       {/* Product summary — README */}
-      <section id="produit" className="mx-auto max-w-6xl scroll-mt-20 px-4 py-20 md:px-6">
+      <section id="produit" className="mx-auto max-w-6xl scroll-mt-20 px-3 py-16 md:px-6 md:py-20">
         <div className="mb-8 flex items-center gap-3">
           <span className="text-ok">$</span>
           <h2 className="text-[16px] font-bold text-ink">cat README.md</h2>
@@ -326,7 +330,7 @@ export default function Landing() {
 
       {/* Value proposition */}
       <section className="border-y bg-card/40">
-        <div className="mx-auto grid max-w-6xl gap-10 px-4 py-16 md:px-6 lg:grid-cols-[1fr_1.2fr] lg:gap-14">
+        <div className="mx-auto grid max-w-6xl gap-8 px-3 py-12 md:px-6 md:py-16 lg:grid-cols-[1fr_1.2fr] lg:gap-14">
           <div>
             <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-ok">
               proposition de valeur
@@ -368,7 +372,7 @@ export default function Landing() {
       </section>
 
       {/* Modules */}
-      <section id="modules" className="mx-auto max-w-6xl scroll-mt-20 px-4 py-20 md:px-6">
+      <section id="modules" className="mx-auto max-w-6xl scroll-mt-20 px-3 py-16 md:px-6 md:py-20">
         <div className="mb-8">
           <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-ok">
             arborescence fonctionnelle
@@ -405,7 +409,7 @@ export default function Landing() {
       </section>
 
       {/* Method */}
-      <section id="methode" className="mx-auto max-w-6xl scroll-mt-20 px-4 pb-20 md:px-6">
+      <section id="methode" className="mx-auto max-w-6xl scroll-mt-20 px-3 pb-16 md:px-6 md:pb-20">
         <div className="mb-8">
           <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-ok">
             orientation stratégique
@@ -485,23 +489,24 @@ export default function Landing() {
 
       {/* Audit Report */}
       <section id="audit" className="border-y bg-card/40">
-        <div className="mx-auto max-w-6xl px-4 py-16 md:px-6">
+        <div className="mx-auto max-w-6xl px-3 py-12 md:px-6 md:py-16">
           <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-ok">
             due diligence
           </p>
           <h2 className="mt-2 text-[22px] font-bold tracking-tight text-ink md:text-[26px]">
-            Rapport d'audit complet — STRATOS v1.0.0
+            Rapport d'audit — STRATOS v2.0
           </h2>
           <p className="mt-3 max-w-2xl text-[12.5px] leading-relaxed text-dim">
-            Audit technique et fonctionnel couvrant les 13 modules, le pipeline E2E, le RBAC,
-            le mode démo, les stratégies Swift Custom, le moteur de backtest et les recommandations
-            prioritaires P0/P1/P2. Score global : 8/10.
+            Audit technique et fonctionnel couvrant les 13 modules, 4 moteurs métier, le pipeline E2E, le RBAC,
+            le mode démo, les stratégies Swift Custom, le backtest engine et les corrections P0/P1.
+            Score global : 9/10 · 30 382 lignes · 138 fichiers · 128 tests.
           </p>
-          <div className="mt-8 grid gap-4 sm:grid-cols-3">
+          <div className="mt-6 grid gap-3 sm:grid-cols-2 md:mt-8 md:gap-4">
             {[
-              ["📊", "13 modules audités", "Backend, frontend, données live, états UX"],
+              ["📊", "13 modules + 4 moteurs", "Backend, frontend, WebSocket temps réel, états UX"],
               ["🔐", "RBAC 4 rôles", "super_admin, admin, moderator, viewer — 6 guards"],
-              ["⚡", "Pipeline E2E", "signal → risk → ordre → position → audit trace"],
+              ["⚡", "Pipeline E2E complet", "signal → risk → ordre → position → audit trace"],
+              ["🧪", "128 tests unitaires", "executor, risk, permissions, exit, copilot"],
             ].map(([emoji, title, desc]) => (
               <div key={title} className="rounded-lg border bg-card p-5 transition-colors hover:border-ok/40">
                 <p className="text-2xl">{emoji}</p>
@@ -510,7 +515,7 @@ export default function Landing() {
               </div>
             ))}
           </div>
-          <div className="mt-8 flex items-center gap-4">
+          <div className="mt-8 flex flex-wrap items-center gap-4">
             <Button asChild className="gap-2">
               <Link to="/audit">
                 Lire le rapport complet
@@ -518,16 +523,57 @@ export default function Landing() {
               </Link>
             </Button>
             <span className="text-[11px] text-dim">
-              Score : <span className="font-bold text-ok">8/10</span> · Excellent pour un MVP
+              Score : <span className="font-bold text-ok">9/10</span> · Produit exploitable — fondations solides
             </span>
           </div>
+        </div>
+      </section>
+
+      {/* Roadmap */}
+      <section id="roadmap" className="mx-auto max-w-6xl scroll-mt-20 px-3 py-16 md:px-6 md:py-20">
+        <div className="mb-8">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-ok">
+            feuille de route
+          </p>
+          <h2 className="mt-2 text-[22px] font-bold tracking-tight text-ink md:text-[26px]">
+            STRATOS v3.0 — Production Ready
+          </h2>
+          <p className="mt-3 max-w-2xl text-[12.5px] leading-relaxed text-dim">
+            5 phases de développement — du MVP fondateur au déploiement production.
+            Chaque phase est validée par des tests, un audit et un passage progressif en conditions réelles.
+          </p>
+        </div>
+        <div className="grid gap-3 md:grid-cols-3 lg:grid-cols-5">
+          {[
+            ["MVP", "Fondations", "✅", "06-07/26"],
+            ["v1.0", "Exploitable", "✅", "07-08/26"],
+            ["v2.0", "Résilience", "✅", "08-09/26"],
+            ["v3.0", "Production", "⚡", "09-10/26"],
+            ["v3.1+", "Scale", "📋", "Q4/26 →"],
+          ].map(([phase, label, icon, date]) => (
+            <div key={phase} className="rounded-lg border bg-card p-4 transition-colors hover:border-ok/40">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-dim">{phase}</p>
+              <p className="mt-1 text-[15px] font-bold text-ink">{label}</p>
+              <p className="mt-1">{icon}</p>
+              <p className="mt-2 text-[10px] text-dim">{date}</p>
+            </div>
+          ))}
+        </div>
+        <div className="mt-6 flex items-center gap-4">
+          <Button asChild variant="outline" className="gap-2">
+            <Link to="/auth?returnTo=/dashboard/roadmap">
+              <Map className="size-3.5" />
+              Voir la roadmap complète
+              <ChevronRight className="size-3.5" />
+            </Link>
+          </Button>
         </div>
       </section>
 
       {/* Final CTA */}
       <section className="relative overflow-hidden">
         <div className="pointer-events-none absolute inset-0 bg-terminal-grid" />
-        <div className="relative mx-auto max-w-4xl px-4 py-20 text-center md:px-6">
+        <div className="relative mx-auto max-w-4xl px-3 py-16 text-center md:px-6 md:py-20">
           <p className="text-[11px] text-dim">
             <span className="text-ok">$</span> stratos --deploy
           </p>
@@ -552,7 +598,7 @@ export default function Landing() {
 
       {/* Footer */}
       <footer className="border-t bg-card/60">
-        <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-6 text-[10.5px] text-dim md:flex-row md:items-center md:justify-between md:px-6">
+        <div className="mx-auto flex max-w-6xl flex-col gap-2 px-3 py-5 text-[10px] text-dim md:flex-row md:items-center md:justify-between md:px-6 md:py-6 md:text-[10.5px]">
           <p>
             <span className="font-bold text-ink">STRATOS</span>://v1.0 — console
             de pilotage de trading automatisé
