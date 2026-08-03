@@ -565,25 +565,69 @@ export const runStrategyPipeline = action({
       order.size = Math.max(0.001, 0);
     }
 
-    // 9. Exécution (paper par défaut ; live = passerelle réelle à brancher)
+    // 9. Exécution
+    //   • mode "paper" (ou paperOnly forcé) → executePaper (simulateur déterministe).
+    //   • mode "live" → enqueueLiveOrderRequest : la signature HMAC n'arrive
+    //     côté exchange qu'après confirmation humaine (master+).
+    //     Plus aucun fallback paper en mode live — verrou P0 production.
     let result;
+    let liveConfirmation: any = null;
+    let awaitingManualConfirmation = false;
     if (isPaper) {
       result = executePaper(order);
     } else {
-      // Live execution: la passerelle signée (binance/okx) est le point d'extension
-      // actuel — le fallback paper garantit un comportement non destructif.
-      result = executePaper(order);
-      result = { ...result, provider: args.provider as any };
+      liveConfirmation = await ctx.runAction(
+        "strategy/liveConfirmation:enqueueLiveOrderRequest" as any,
+        {
+          userId: args.userId,
+          signalId,
+          provider: args.provider as any,
+          symbol: args.pair,
+          side,
+          type: order.type,
+          size: order.size,
+          price: order.price,
+          leverage: args.leverage,
+          strategyId: args.strategyId,
+          strategyName: args.strategyName,
+        },
+      );
+      traceSteps.push(
+        step(
+          "order",
+          "pending",
+          `Confirmation manuelle requise — ${args.provider} ${side} ${args.pair} qty ${order.size} @ ${order.price.toFixed(4)} · TTL ${liveConfirmation?.ttlSeconds ?? 0}s`,
+          undefined,
+          {
+            state: "pending",
+            expiresAt: liveConfirmation?.expiresAt,
+            idempotencyKey: liveConfirmation?.idempotencyKey,
+          },
+        ),
+      );
+      result = {
+        orderId: liveConfirmation?.idempotencyKey ?? `pending-${Date.now().toString(36)}`,
+        provider: args.provider as any,
+        status: "open" as const,
+        fillPrice: order.price,
+        fillQty: 0,
+        slippage: 0,
+        latencyMs: 0,
+        timestamp: Date.now(),
+      };
+      awaitingManualConfirmation = true;
     }
-    traceSteps.push(
-      step(
-        "order",
-        result.status === "filled" || result.status === "open" ? "ok" : "error",
-        `${order.type} ${order.side} ${order.size} ${args.pair} → ${result.status} @ ${result.fillPrice.toFixed(4)} · ${result.latencyMs}ms`,
-        result.latencyMs,
-        { orderId: result.orderId, status: result.status, fillPrice: result.fillPrice, fillQty: result.fillQty },
-      ),
-    );
+    if (!awaitingManualConfirmation) {
+      traceSteps.push(
+        step(
+          "order",
+          result.status === "filled" || result.status === "open" ? "ok" : "error",
+          `${order.type} ${order.side} ${order.size} ${args.pair} → ${result.status} @ ${result.fillPrice.toFixed(4)} · ${result.latencyMs}ms`,
+          result.latencyMs,
+          { orderId: result.orderId, status: result.status, fillPrice: result.fillPrice, fillQty: result.fillQty },
+        ),
+      );
+    }
 
     // 10. Log execution
     await logEvent(ctx, {
@@ -600,28 +644,33 @@ export const runStrategyPipeline = action({
     });
 
     // 11. Persist order (lié à la stratégie)
-    const orderId = await ctx.runMutation("exchange/data:insertOrder" as any, {
-      userId: args.userId,
-      provider: args.provider,
-      orderId: result.orderId,
-      symbol: args.pair,
-      side,
-      type: order.type,
-      price: result.fillPrice,
-      qty: result.fillQty,
-      status: result.status === "filled" ? "FILLED" : result.status === "open" ? "PENDING" : "REJECTED",
-      linkedStrategyId: args.strategyId,
-      filledQty: result.fillQty,
-      avgFillPrice: result.fillPrice,
-      error: result.error,
-      errorClass: undefined,
-      retries: 0,
-      cancelable: result.status === "open",
-    });
+    //     En mode live pending : on NE PERSISTE PAS dans accountOrders — c'est le résultat
+    //     de confirmLiveOrder (sur confirmation humaine) qui créera la vraie ligne.
+    let orderId: string | undefined;
+    if (!awaitingManualConfirmation) {
+      orderId = await ctx.runMutation("exchange/data:insertOrder" as any, {
+        userId: args.userId,
+        provider: args.provider,
+        orderId: result.orderId,
+        symbol: args.pair,
+        side,
+        type: order.type,
+        price: result.fillPrice,
+        qty: result.fillQty,
+        status: result.status === "filled" ? "FILLED" : result.status === "open" ? "PENDING" : "REJECTED",
+        linkedStrategyId: args.strategyId,
+        filledQty: result.fillQty,
+        avgFillPrice: result.fillPrice,
+        error: result.error,
+        errorClass: undefined,
+        retries: 0,
+        cancelable: result.status === "open",
+      });
+    }
 
-    // 12. Si rempli → upsert position + lier le signal
+    // 12. Si rempli → upsert position + lier le signal (skip en live pending)
     let positionId: string | undefined;
-    if (result.status === "filled" || result.status === "open") {
+    if (!awaitingManualConfirmation && (result.status === "filled" || result.status === "open")) {
       const posResult = await ctx.runMutation("exchange/data:insertPosition" as any, {
         userId: args.userId,
         provider: args.provider,
@@ -658,14 +707,16 @@ export const runStrategyPipeline = action({
       });
     }
 
-    // 13. Confirmer le signal (lié ordre + position)
-    await ctx.runMutation("exchange/data:confirmSignal" as any, {
-      signalId,
-      confirmed: result.status === "filled" || result.status === "open",
-      linkedOrderId: result.orderId,
-      linkedPositionId: positionId,
-      rejectionReason: result.error,
-    });
+    // 13. Confirmer le signal — skip si live pending (géré par liveConfirmation).
+    if (!awaitingManualConfirmation) {
+      await ctx.runMutation("exchange/data:confirmSignal" as any, {
+        signalId,
+        confirmed: result.status === "filled" || result.status === "open",
+        linkedOrderId: result.orderId,
+        linkedPositionId: positionId,
+        rejectionReason: result.error,
+      });
+    }
 
     // 14. Auto-pause évaluation (pertes consécutives / drawdown / trades)
     const autoPause = evaluateAutoPause({
@@ -713,7 +764,13 @@ export const runStrategyPipeline = action({
       provider: execProvider,
       pair: args.pair,
       mode: isPaper ? "paper" : "live",
-      outcome: result.status === "filled" || result.status === "open" ? "executed" : "error",
+      // En mode live avec pending : outcome = "blocked" (sémantiquement bloqué en
+      // attendant la confirmation manuelle) — message détaillé dans les steps.
+      outcome: awaitingManualConfirmation
+        ? "blocked"
+        : result.status === "filled" || result.status === "open"
+          ? "executed"
+          : "error",
       direction: signal.direction,
       totalLatencyMs: now() - startTime,
       steps: traceSteps,

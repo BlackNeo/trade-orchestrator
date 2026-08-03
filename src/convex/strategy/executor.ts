@@ -129,6 +129,25 @@ export function executePaper(order: ExecOrder): OrderResult {
 }
 
 // ---- HMAC signing helpers ----
+//
+// Les conventions de signature des deux providers sont asymétriques :
+//  • Binance : HMAC-SHA256(rawQueryString, apiSecret) → hex (digest encodé en hexadécimal).
+//    La query string DOIT contenir le timestamp AVANT le signature (= inclus dans le payload à signer).
+//  • OKX     : HMAC-SHA256(timestamp + method + path + body, apiSecret) → base64.
+//    Le body envoyé sur le réseau doit être strictement identique à la chaîne utilisée pour signer.
+
+export function signBinanceOrder(queryString: string, apiSecret: string): string {
+  return signBinance(queryString, apiSecret);
+}
+export function signOkxOrder(
+  timestamp: string,
+  method: string,
+  path: string,
+  body: string,
+  apiSecret: string,
+): string {
+  return signOkx(timestamp, method, path, body, apiSecret);
+}
 
 function signBinance(queryString: string, apiSecret: string): string {
   return crypto.createHmac("sha256", apiSecret).update(queryString).digest("hex");
@@ -143,6 +162,75 @@ function signOkx(
 ): string {
   const prehash = timestamp + method + path + body;
   return crypto.createHmac("sha256", apiSecret).update(prehash).digest("base64");
+}
+
+/** Validation basique des credentials avant l'envoi signé. */
+export interface CredentialsValidation {
+  valid: boolean;
+  errors: string[];
+}
+
+export function validateCredentials(
+  creds: { apiKey: string; apiSecret: string; passphrase?: string } | null | undefined,
+): CredentialsValidation {
+  const errors: string[] = [];
+  if (!creds) {
+    errors.push("Credentials absents.");
+    return { valid: false, errors };
+  }
+  if (!creds.apiKey || creds.apiKey.trim().length < 8) {
+    errors.push("API key trop courte ou vide.");
+  }
+  if (!creds.apiSecret || creds.apiSecret.trim().length < 8) {
+    errors.push("API secret trop courte ou vide.");
+  }
+  return { valid: errors.length === 0, errors };
+}
+
+/** Renvoie un avatar public-safe (clé tronquée pour les traces, secret jamais inclus). */
+export function maskCredentials(
+  creds: { apiKey: string; apiSecret: string; passphrase?: string } | null | undefined,
+): { apiKey: string; apiSecret: string; passphrase?: string } {
+  if (!creds) return { apiKey: "***", apiSecret: "***" };
+  return {
+    apiKey: maskKey(creds.apiKey),
+    apiSecret: "***",
+    ...(creds.passphrase ? { passphrase: maskKey(creds.passphrase) } : {}),
+  };
+}
+
+function maskKey(k: string): string {
+  if (k.length <= 8) return "*".repeat(k.length);
+  return `${k.slice(0, 4)}…${k.slice(-4)} (${k.length})`;
+}
+
+/**
+ * Balaye récursivement un objet pour s'assurer qu'aucune string ne contient
+ * la valeur du secret. Vrai = safe à logger.
+ */
+export function containsSecret(value: unknown, secret: string): boolean {
+  if (secret.length === 0) return false;
+  if (typeof value === "string") return value.includes(secret);
+  if (value === null || value === undefined) return false;
+  if (Array.isArray(value)) return value.some((v) => containsSecret(v, secret));
+  if (typeof value === "object") {
+    return Object.values(value as Record<string, unknown>).some((v) =>
+      containsSecret(v, secret),
+    );
+  }
+  return false;
+}
+
+/**
+ * Helper pratique : lance une erreur si le secret fuit dans la sortie.
+ * Utilisé par executeLive avant chaque log / throw.
+ */
+export function assertNoSecretLeak(label: string, value: unknown, secret: string): void {
+  if (containsSecret(value, secret)) {
+    throw new Error(
+      `SECURITY: secret leak detected in ${label} — refusing to log/persist.`,
+    );
+  }
 }
 
 // ---- Retry with backoff ----

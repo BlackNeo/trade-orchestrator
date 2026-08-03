@@ -162,7 +162,7 @@ export type TraceStepType =
 
 export interface TraceStep {
   step: TraceStepType;
-  status: "ok" | "blocked" | "skipped" | "error";
+  status: "ok" | "blocked" | "skipped" | "error" | "pending";
   detail: string;
   latencyMs?: number;
   event?: any; // l'événement métier sérialisé

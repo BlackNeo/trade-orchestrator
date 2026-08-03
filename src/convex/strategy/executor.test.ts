@@ -6,12 +6,20 @@ import {
   generateIdempotencyKey,
   checkIdempotency,
   _resetIdempotencyCache,
+  signBinanceOrder,
+  signOkxOrder,
+  validateCredentials,
+  maskCredentials,
+  containsSecret,
+  assertNoSecretLeak,
   type ExecOrder,
 } from "./executor";
 
 /* ============================================================
    Tests unitaires — Order Executor
-   Couvre : validation, sizing, paper execution, idempotency
+   Couvre : validation, sizing, paper execution, idempotency,
+   HMAC signing (Binance + OKX known vectors), credential
+   redaction + non-leak guards.
    ============================================================ */
 
 const baseOrder: ExecOrder = {
@@ -149,5 +157,229 @@ describe("Idempotency", () => {
     for (let i = 0; i < 10; i++) {
       expect(generateIdempotencyKey()).toMatch(/^stratos-/);
     }
+  });
+});
+
+// ---- HMAC signing (P0 production) ----
+
+describe("signBinanceOrder", () => {
+  it("produit une signature hex 64 chars (SHA-256)", () => {
+    const sig = signBinanceOrder("symbol=BTCUSDT&side=BUY&type=MARKET", "test-secret-key");
+    expect(sig).toMatch(/^[a-f0-9]{64}$/);
+  });
+
+  it("est déterministe : même input → même signature", () => {
+    const queryString =
+      "symbol=ETHUSDT&side=SELL&type=MARKET&quantity=0.1&timestamp=1700000000000";
+    const a = signBinanceOrder(queryString, "secret-123");
+    const b = signBinanceOrder(queryString, "secret-123");
+    expect(a).toBe(b);
+  });
+
+  it("change avec le secret : même input, secret différent → signature différente", () => {
+    const queryString = "symbol=BTCUSDT&side=BUY";
+    const a = signBinanceOrder(queryString, "secret-A");
+    const b = signBinanceOrder(queryString, "secret-B");
+    expect(a).not.toBe(b);
+  });
+
+  it("change avec le contenu : secret fixe, body différent → signature différente", () => {
+    const secret = "fixed-secret";
+    const a = signBinanceOrder("symbol=BTCUSDT", secret);
+    const b = signBinanceOrder("symbol=ETHUSDT", secret);
+    expect(a).not.toBe(b);
+  });
+
+  it("vecteur connu : SHA-256 HMAC(empty body, 'secret')", () => {
+    // Référence calculée via `node -e "crypto.createHmac('sha256','secret').update('').digest('hex')"`.
+    // Vecteur reproductible — toute régression sur le hash HMAC-SHA256
+    // (algos, encodage hex) casse ce test.
+    const sig = signBinanceOrder("", "secret");
+    expect(sig).toBe(
+      "f9e66e179b6747ae54108f82f8ade8b3c25d76fd30afde6c395822c530196169",
+    );
+  });
+});
+
+describe("signOkxOrder", () => {
+  it("produit une signature base64 (64 chars typiques pour SHA-256)", () => {
+    const sig = signOkxOrder("2024-01-01T00:00:00.000Z", "POST", "/api/v5/trade/order", "{}", "secret");
+    // 64 hex chars → 88 chars base64-padding possible
+    expect(sig).toMatch(/^[A-Za-z0-9+/=]+$/);
+  });
+
+  it("concaténation timestamp + method + path + body (HKDF simplifié par HMAC)", () => {
+    // Test du format : le préhash doit inclure tous les 4 champs
+    const ts = "2024-08-01T12:00:00.000Z";
+    const method = "POST";
+    const path = "/api/v5/trade/order";
+    const body = '{"instId":"BTC-USDT","side":"buy"}';
+    const sig = signOkxOrder(ts, method, path, body, "secret");
+    expect(sig).toMatch(/^[A-Za-z0-9+/=]+$/);
+
+    // Modification d'un champ → signature différente
+    const altered = signOkxOrder(ts + "x", method, path, body, "secret");
+    expect(altered).not.toBe(sig);
+  });
+
+  it("est déterministe pour les mêmes paramètres", () => {
+    const a = signOkxOrder("2024-01-01T00:00:00.000Z", "POST", "/x", "{}", "secret");
+    const b = signOkxOrder("2024-01-01T00:00:00.000Z", "POST", "/x", "{}", "secret");
+    expect(a).toBe(b);
+  });
+
+  it("sensible au secret", () => {
+    const a = signOkxOrder("2024-01-01T00:00:00.000Z", "POST", "/x", "{}", "A");
+    const b = signOkxOrder("2024-01-01T00:00:00.000Z", "POST", "/x", "{}", "B");
+    expect(a).not.toBe(b);
+  });
+});
+
+// ---- Credential validation + redaction (P0 production) ----
+
+describe("validateCredentials", () => {
+  it("valide des credentials complets", () => {
+    expect(
+      validateCredentials({
+        apiKey: "abcdEFGH1234",
+        apiSecret: "aBcDeFgH1234",
+        passphrase: "secret-pass",
+      }).valid,
+    ).toBe(true);
+  });
+
+  it("rejette si l'API key est trop courte", () => {
+    const r = validateCredentials({ apiKey: "ab", apiSecret: "longenough-secret" });
+    expect(r.valid).toBe(false);
+    expect(r.errors.some((e) => e.includes("API key"))).toBe(true);
+  });
+
+  it("rejette si l'API secret est trop court", () => {
+    const r = validateCredentials({ apiKey: "looooong-key", apiSecret: "abc" });
+    expect(r.valid).toBe(false);
+    expect(r.errors.some((e) => e.includes("API secret"))).toBe(true);
+  });
+
+  it("rejette credentials null ou undefined", () => {
+    expect(validateCredentials(null).valid).toBe(false);
+    expect(validateCredentials(undefined).valid).toBe(false);
+  });
+
+  it("la passphrase OKX est optionnelle (Binance n'en a pas)", () => {
+    expect(
+      validateCredentials({ apiKey: "looooong-key", apiSecret: "loooong-secret" }).valid,
+    ).toBe(true);
+  });
+});
+
+describe("maskCredentials", () => {
+  it("masque toujours l'API secret en `***`", () => {
+    const masked = maskCredentials({
+      apiKey: "abcdEFGH1234",
+      apiSecret: "SUPER-SECRET-TOKEN-123",
+    });
+    expect(masked.apiSecret).toBe("***");
+    expect(masked.apiSecret).not.toContain("TOKEN");
+  });
+
+  it("tronque l'API key aux 4 premiers + 4 derniers + length", () => {
+    const masked = maskCredentials({
+      apiKey: "abcdEFGH1234",
+      apiSecret: "SUPER-SECRET-TOKEN-123",
+    });
+    // aBcd...1234 pattern with length 12
+    expect(masked.apiKey).toMatch(/^abcd.*1234 \(\d+\)$/);
+    expect(masked.apiKey).not.toBe("abcdEFGH1234");
+    expect(masked.apiKey).not.toContain("EFGH");
+  });
+
+  it("retourne un placeholder sur input null", () => {
+    const masked = maskCredentials(null);
+    expect(masked.apiSecret).toBe("***");
+    expect(masked.apiKey).toBe("***");
+  });
+
+  it("inclut la passphrase masquée si présente", () => {
+    const masked = maskCredentials({
+      apiKey: "abcdEFGH",
+      apiSecret: "x-secret-x",
+      passphrase: "my-pass",
+    });
+    expect(masked.passphrase).toBeDefined();
+    expect(masked.passphrase).not.toBe("my-pass");
+    expect(masked.passphrase).not.toContain("pass");
+    expect(masked.passphrase).toContain("(8)");
+  });
+});
+
+// ---- containsSecret + assertNoSecretLeak (security guards) ----
+
+describe("containsSecret", () => {
+  it("détecte un secret en clair dans une string plate", () => {
+    expect(containsSecret("voici le token SUPERSECRET1234", "SUPERSECRET1234")).toBe(
+      true,
+    );
+  });
+
+  it("retourne false si le secret est absent", () => {
+    expect(containsSecret("rien à signaler ici", "SUPERSECRET")).toBe(false);
+  });
+
+  it("explore récursivement les objets", () => {
+    const obj = {
+      apiKey: "abcdEFGH",
+      nested: { url: "https://api.x.com?secret=MYSECRET&x=1" },
+    };
+    expect(containsSecret(obj, "MYSECRET")).toBe(true);
+  });
+
+  it("explore les tableaux", () => {
+    expect(containsSecret(["a", "b", "DO-NOT-LEAK"], "DO-NOT-LEAK")).toBe(true);
+  });
+
+  it("retourne false pour les non-string primitives", () => {
+    expect(containsSecret(42, "42")).toBe(false);
+    expect(containsSecret(true, "true")).toBe(false);
+  });
+
+  it("retourne false si le secret est la string vide", () => {
+    expect(containsSecret("anything", "")).toBe(false);
+  });
+});
+
+describe("assertNoSecretLeak", () => {
+  it("lève une erreur labellisée si le secret fuit", () => {
+    expect(() =>
+      assertNoSecretLeak("logEntry", { url: "https://x?apiSecret=SUPERSECRET" }, "SUPERSECRET"),
+    ).toThrow(/SECURITY: secret leak/);
+  });
+
+  it("ne lève rien si le secret est absent", () => {
+    expect(() =>
+      assertNoSecretLeak("logEntry", { url: "https://x.com" }, "SUPERSECRET"),
+    ).not.toThrow();
+  });
+
+  it("explore les structures imbriquées", () => {
+    expect(() =>
+      assertNoSecretLeak(
+        "audit",
+        {
+          step: "ok",
+          metadata: { url: "https://x.com" },
+        },
+        "TOMANY",
+      ),
+    ).not.toThrow();
+    expect(() =>
+      assertNoSecretLeak(
+        "audit",
+        {
+          step: "ok",
+          metadata: { body: "data with TOMANY inside" },
+        },
+        "TOMANY",
+      ),
+    ).toThrow(/SECURITY/);
   });
 });
