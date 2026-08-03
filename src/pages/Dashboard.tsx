@@ -22,26 +22,40 @@ import {
   Skull,
   Workflow,
 } from "lucide-react";
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState, lazy, Suspense } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router";
 import { useSession } from "@/hooks/use-session";
 import { useEmergencyStop, useSettings } from "@/hooks/use-business";
 import { toast } from "sonner";
-import { Admin } from "./dashboard/Admin";
-import { Analytics } from "./dashboard/Analytics";
-import { Readme } from "./dashboard/Readme";
-import { Backtests } from "./dashboard/Backtests";
-import { Logs } from "./dashboard/Logs";
-import { Notifications } from "./dashboard/Notifications";
-import { Orders } from "./dashboard/Orders";
-import { Overview } from "./dashboard/Overview";
-import { Portfolio } from "./dashboard/Portfolio";
-import { Positions } from "./dashboard/Positions";
-import { Providers } from "./dashboard/Providers";
-import { Risk } from "./dashboard/Risk";
-import { SettingsModule } from "./dashboard/SettingsModule";
-import { SignalJournal } from "./dashboard/SignalJournal";
-import { Strategies } from "./dashboard/Strategies";
+
+// Lazy-load all 15 dashboard modules for optimal code splitting
+// Named exports → wrapped as default for React.lazy
+const Admin = lazy(() => import("./dashboard/Admin").then(m => ({ default: m.Admin })));
+const Analytics = lazy(() => import("./dashboard/Analytics").then(m => ({ default: m.Analytics })));
+const Readme = lazy(() => import("./dashboard/Readme").then(m => ({ default: m.Readme })));
+const Backtests = lazy(() => import("./dashboard/Backtests").then(m => ({ default: m.Backtests })));
+const Logs = lazy(() => import("./dashboard/Logs").then(m => ({ default: m.Logs })));
+const Notifications = lazy(() => import("./dashboard/Notifications").then(m => ({ default: m.Notifications })));
+const Orders = lazy(() => import("./dashboard/Orders").then(m => ({ default: m.Orders })));
+const Overview = lazy(() => import("./dashboard/Overview").then(m => ({ default: m.Overview })));
+const Portfolio = lazy(() => import("./dashboard/Portfolio").then(m => ({ default: m.Portfolio })));
+const Positions = lazy(() => import("./dashboard/Positions").then(m => ({ default: m.Positions })));
+const Providers = lazy(() => import("./dashboard/Providers").then(m => ({ default: m.Providers })));
+const Risk = lazy(() => import("./dashboard/Risk").then(m => ({ default: m.Risk })));
+const SettingsModule = lazy(() => import("./dashboard/SettingsModule").then(m => ({ default: m.SettingsModule })));
+const SignalJournal = lazy(() => import("./dashboard/SignalJournal").then(m => ({ default: m.SignalJournal })));
+const Strategies = lazy(() => import("./dashboard/Strategies").then(m => ({ default: m.Strategies })));
+
+function ModuleFallback() {
+  return (
+    <div className="flex items-center justify-center py-16">
+      <div className="text-center">
+        <div className="mx-auto mb-3 size-2 rounded-full bg-ok animate-pulse" />
+        <p className="text-[11px] text-dim animate-pulse">chargement du module…</p>
+      </div>
+    </div>
+  );
+}
 
 /* ---- Navigation data ---- */
 const NAV_GROUPS = [
@@ -168,7 +182,9 @@ export default function Dashboard() {
   const connectors = CONNECTORS.filter((c) => c.status === "connected");
   const active = ALL_NAV.find((n: { path: string; label: string }) => n.path === section) ?? ALL_NAV[0];
 
-  const module = (() => {
+  const module = (
+    <Suspense fallback={<ModuleFallback />}>
+      {(() => {
     switch (section) {
       case "providers":
         return <Providers />;
@@ -201,7 +217,9 @@ export default function Dashboard() {
       default:
         return <Overview />;
     }
-  })();
+  })()}
+    </Suspense>
+  );
 
   if (section !== "" && !ALL_NAV.some((n) => n.path === section)) {
     return <Navigate to="/dashboard" replace />;
