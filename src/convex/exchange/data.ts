@@ -1483,6 +1483,13 @@ export const getUserRiskViolations = query({
 export const getUserAllocation = query({
   args: { userId: v.id("users") },
   handler: async (ctx, args) => {
+    // Phase 6 : propriété vérifiée ; la structure d'allocation (méthode) est
+    // redactée selon les seuils — expositions/concentration < 55, breakdown < 85.
+    const user = await requireOwnedUser(ctx, args.userId);
+    const access = effectiveMethodAccess(user);
+    const showDetailed = access >= 55;
+    const showAllocation = access >= 85;
+
     const strategies = await ctx.db
       .query("strategies")
       .withIndex("by_user", (q) => q.eq("userId", args.userId))
@@ -1591,21 +1598,32 @@ export const getUserAllocation = query({
       totalNotional,
       availableCapital: Math.max(0, totalStableBalance - totalMargin),
       reservedCapital: totalMargin,
-      netExposure: longExposure - shortExposure,
-      grossExposure: longExposure + shortExposure,
-      longExposure,
-      shortExposure,
-      strategies: stratAlloc,
-      assets: assetAlloc,
-      providers: providerAlloc,
-      concentration: {
-        maxStrategyPct: maxStratPct,
-        maxAssetPct: maxAssetPct,
-        maxProviderPct: maxProvPct,
-        hhi,
-        isConcentrated: hhi > 0.25 || maxStratPct > 40 || maxAssetPct > 50,
-        warningLevel,
-      },
+      // < 55 : expositions et concentration neutralisées
+      netExposure: showDetailed ? longExposure - shortExposure : 0,
+      grossExposure: showDetailed ? longExposure + shortExposure : 0,
+      longExposure: showDetailed ? longExposure : 0,
+      shortExposure: showDetailed ? shortExposure : 0,
+      // < 85 : breakdown par stratégie / actif / provider neutralisé
+      strategies: showAllocation ? stratAlloc : [],
+      assets: showAllocation ? assetAlloc : [],
+      providers: showAllocation ? providerAlloc : [],
+      concentration: showDetailed
+        ? {
+            maxStrategyPct: maxStratPct,
+            maxAssetPct: maxAssetPct,
+            maxProviderPct: maxProvPct,
+            hhi,
+            isConcentrated: hhi > 0.25 || maxStratPct > 40 || maxAssetPct > 50,
+            warningLevel,
+          }
+        : {
+            maxStrategyPct: 0,
+            maxAssetPct: 0,
+            maxProviderPct: 0,
+            hhi: 0,
+            isConcentrated: false,
+            warningLevel: "safe",
+          },
       balanceCount: balances.length,
       positionCount: positions.length,
       strategyCount: strategies.length,
@@ -1680,6 +1698,9 @@ export const getUserPositionsByStatus = query({
 export const getUserBacktests = query({
   args: { userId: v.id("users") },
   handler: async (ctx, args) => {
+    // Phase 6 : backtests (analyse avancée) réservés aux accès ≥ 55%
+    const user = await requireOwnedUser(ctx, args.userId);
+    if (effectiveMethodAccess(user) < 55) return [];
     return await ctx.db
       .query("backtestResults")
       .withIndex("by_user", (q) => q.eq("userId", args.userId))
@@ -1716,6 +1737,9 @@ export const insertExecutionTrace = mutation({
 export const getExecutionTraces = query({
   args: { userId: v.id("users"), limit: v.optional(v.number()) },
   handler: async (ctx, args) => {
+    // Phase 6 : les étapes d'exécution (steps) révèlent la logique de décision → 85%
+    const user = await requireOwnedUser(ctx, args.userId);
+    if (effectiveMethodAccess(user) < 85) return [];
     const limit = args.limit ?? 50;
     return await ctx.db
       .query("executionTraces")

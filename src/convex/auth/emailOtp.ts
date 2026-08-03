@@ -9,7 +9,8 @@ export const emailOtp = Email({
   async generateVerificationToken() {
     const random: RandomReader = {
       read(bytes: Uint8Array) {
-        crypto.getRandomValues(bytes);
+        // TS 7 : getRandomValues exige ArrayBufferView<ArrayBuffer> — cast sûr à l'exécution
+        crypto.getRandomValues(bytes as Uint8Array<ArrayBuffer>);
       },
     };
     const alphabet = "0123456789";

@@ -20,7 +20,7 @@
  *   mono-tenant historique conservé tant qu'aucun groupe n'est configuré).
  */
 import { getAuthUserId } from "@convex-dev/auth/server";
-import type { QueryCtx, MutationCtx, ActionCtx } from "../_generated/server";
+import type { QueryCtx, MutationCtx } from "../_generated/server";
 import { Doc, Id } from "../_generated/dataModel";
 import { defaultMethodAccess, ROLES, ROLE_RANK, type Role } from "../schema";
 
@@ -266,19 +266,20 @@ export function canAccessModeration(role: Role): PermissionCheck {
  * % de méthode effectif d'un utilisateur : la valeur stockée
  * (`users.methodAccess`) prime, sinon repli sur le défaut du rôle.
  * Miroir serveur de `userMethodAccess` (src/lib/access.ts).
+ * `role` est optionnel (champ nullable sur le doc users).
  */
 export function effectiveMethodAccess(user: {
-  role: Role;
+  role?: Role | null;
   methodAccess?: number | null;
 }): number {
   return typeof user.methodAccess === "number"
     ? user.methodAccess
-    : defaultMethodAccess(user.role);
+    : defaultMethodAccess(user.role ?? ROLES.VIEWER);
 }
 
 /** L'utilisateur a-t-il accès à un niveau de méthode donné ? */
 export function canAccessMethod(
-  user: { role: Role; methodAccess?: number | null },
+  user: { role?: Role | null; methodAccess?: number | null },
   required: number,
 ): PermissionCheck {
   if (effectiveMethodAccess(user) >= required) return { allowed: true };
@@ -289,7 +290,7 @@ export function canAccessMethod(
 }
 
 export function assertCanAccessMethod(
-  user: { role: Role; methodAccess?: number | null },
+  user: { role?: Role | null; methodAccess?: number | null },
   required: number,
 ): void {
   const check = canAccessMethod(user, required);
@@ -299,10 +300,12 @@ export function assertCanAccessMethod(
 /**
  * Charge l'utilisateur authentifié et vérifie qu'il est bien le propriétaire
  * de `userId` (anti fuite cross-compte sur les endpoints à identité explicite).
- * Fonctionne en query, mutation et action (getAuthUserId le supporte).
+ *
+ * NB : réservé aux queries/mutations — les actions n'ont pas d'accès direct
+ * `ctx.db` ; elles passent par `ctx.runQuery` (voir runBacktestAction).
  */
 export async function requireOwnedUser(
-  ctx: QueryCtx | MutationCtx | ActionCtx,
+  ctx: QueryCtx | MutationCtx,
   userId: Id<"users">,
 ): Promise<Doc<"users">> {
   const authUserId = await getAuthUserId(ctx);
@@ -319,7 +322,7 @@ export async function requireOwnedUser(
 
 /** `requireOwnedUser` + vérification du seuil methodAccess. */
 export async function requireMethodUser(
-  ctx: QueryCtx | MutationCtx | ActionCtx,
+  ctx: QueryCtx | MutationCtx,
   userId: Id<"users">,
   required: number,
 ): Promise<Doc<"users">> {

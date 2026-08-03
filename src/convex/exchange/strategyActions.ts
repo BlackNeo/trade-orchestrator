@@ -47,6 +47,7 @@ import {
   type LogCategory,
 } from "../strategy/events";
 import { computeMarketState, selectConfiguration } from "../strategy/selector";
+import { assertCanAccessMethod } from "../auth/permissions";
 
 // ---- Helper: durée d'une barre de timeframe (ms) ----
 
@@ -812,6 +813,14 @@ export const runBacktestAction = action({
     limit: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
+    // Phase 6 : backtest (analyse avancée) réservé aux accès ≥ 55%, propriétaire vérifié.
+    // Les actions n'ont pas de ctx.db : on passe par currentUser (résout l'identité).
+    const me: any = await ctx.runQuery("users:currentUser" as any);
+    if (!me || me._id !== args.userId) {
+      throw new Error("Accès refusé : cet identifiant ne correspond pas à votre compte.");
+    }
+    assertCanAccessMethod(me, 55);
+
     const symbol = toExchangeSymbol(args.provider as ExchangeProvider, args.pair);
     const limit = Math.min(500, Math.max(80, args.limit ?? 400));
     const start = Date.now();
