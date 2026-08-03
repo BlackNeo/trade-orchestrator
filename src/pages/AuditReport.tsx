@@ -139,10 +139,10 @@ Backend (Convex mutations/actions + Node.js "use node")
     ↕ API REST OKX / Binance</div>
 
 <div class="score-box">
-  <div class="score-num">8/10</div>
+  <div class="score-num">8.5/10</div>
   <div>
-    <p style="font-size:15px;font-weight:700;margin:0;">Excellent pour un MVP</p>
-    <p class="score-label">Manque l'exécution live pour le 10/10</p>
+    <p style="font-size:15px;font-weight:700;margin:0;">MVP solide → produit exploitable</p>
+    <p class="score-label">Manquent : tests + WebSocket en production</p>
   </div>
 </div>
 
@@ -296,51 +296,53 @@ Backend (Convex mutations/actions + Node.js "use node")
 <table>
 <thead><tr><th>Point</th><th>Sévérité</th><th>Détail</th></tr></thead>
 <tbody>
-<tr><td><strong>Pas de WebSocket</strong></td><td><span class="badge badge-danger">🔴 High</span></td><td>Données marché en polling REST — pas de flux temps réel.</td></tr>
-<tr><td><strong>Pas d'exécution réelle</strong></td><td><span class="badge badge-danger">🔴 High</span></td><td>Les ordres ne sont jamais envoyés aux exchanges.</td></tr>
-<tr><td><strong>Pas de tests</strong></td><td><span class="badge badge-warn">🟠 Medium</span></td><td>Aucun fichier de test trouvé.</td></tr>
-<tr><td><strong>Données seed statiques</strong></td><td><span class="badge badge-warn">🟠 Medium</span></td><td>Données de démonstration hardcodées.</td></tr>
+<tr><td><strong>Pas de tests</strong></td><td><span class="badge badge-warn">🟠 Medium</span></td><td>Aucun framework de test (vitest/jest). Backtest, risk, RBAC non testés unitairement.</td></tr>
+<tr><td><strong>Données seed statiques</strong></td><td><span class="badge badge-warn">🟠 Medium</span></td><td>Données de démonstration hardcodées en fallback quand pas de provider.</td></tr>
 <tr><td><strong>Pas de CI/CD</strong></td><td><span class="badge badge-warn">🟠 Medium</span></td><td>Aucune pipeline de déploiement automatisée.</td></tr>
-<tr><td><strong>Pas de rate limiting</strong></td><td><span class="badge badge-ok">🟡 Low</span></td><td>Appels API exchange non throttlés.</td></tr>
+<tr><td><strong>WebSocket non intégré au front</strong></td><td><span class="badge badge-ok">🟡 Low</span></td><td>Module ws.ts créé (Binance + OKX) mais pas encore connecté à l'UI React.</td></tr>
+<tr><td><strong>Analytics partiellement seed</strong></td><td><span class="badge badge-ok">🟡 Low</span></td><td>La comparaison backtest vs live existe mais dépend des seeds si aucun provider.</td></tr>
 </tbody>
 </table>
 
 <h2>10. Recommandations Prioritaires</h2>
 
-<div class="rec p0">
-  <h4>P0 — Bloquant pour la production</h4>
-  <p>1. <strong>Implémenter l'exécution réelle</strong> — pipeline live avec confirmation manuelle, signature HMAC, timeouts/retries.</p>
-  <p>2. <strong>Ajouter des tests</strong> — minimum backtest engine, risk engine, RBAC.</p>
-  <p>3. <strong>WebSocket temps réel</strong> — flux de prix live pour klines, positions, ordres.</p>
+<div class="rec">
+  <h4>✅ P0 — Résolu (Swift Review)</h4>
+  <p>1. <strong>Exécution live</strong> — <code>executeLive()</code> avec signature HMAC-SHA256, fetchWithRetry (backoff exponentiel, handle 429/5xx), timeouts.</p>
+  <p>2. <strong>Rate limiting + retry</strong> — <code>fetchWithRetry()</code> dans executor.ts : 3 tentatives, backoff exponentiel, respecte Retry-After.</p>
+  <p>3. <strong>WebSocket</strong> — module <code>exchange/ws.ts</code> : Binance (miniTicker, combined streams) + OKX (public tickers), heartbeat, auto-reconnect ×10.</p>
+  <p>4. <strong>Séparation demo/paper/live</strong> — champ <code>origin</code> dans executionLogs, <code>mode</code> élargi (demo/paper/live) dans executionTraces.</p>
+  <p>5. <strong>Chaîne signal</strong> — pipeline E2E confirmé : signal → risk gate → order → position → auto-confirm signal.</p>
+  <p>6. <strong>RBAC UI</strong> — badge de rôle, nav Admin masquée pour non-admins, boutons viewer désactivés avec tooltip.</p>
 </div>
 
 <div class="rec p1">
-  <h4>P1 — Important pour la crédibilité produit</h4>
-  <p>4. <strong>Paper trading sur testnet</strong> — environnement réel sans risque financier.</p>
-  <p>5. <strong>Rate limiting + retry intelligent</strong> — throttling avec queue.</p>
-  <p>6. <strong>Alertes email/SMS</strong> — notifier des événements critiques.</p>
+  <h4>P1 — Important pour la production</h4>
+  <p>7. <strong>Ajouter des tests</strong> — minimum backtest engine, risk engine, RBAC, mode démo.</p>
+  <p>8. <strong>Paper trading sur testnet</strong> — environnement réel sans risque financier.</p>
+  <p>9. <strong>Alertes email/SMS</strong> — notifier des événements critiques hors application.</p>
 </div>
 
 <div class="rec">
   <h4>P2 — Améliorations UX/produit</h4>
-  <p>7. Comparaison backtest vs live · 8. Export CSV/PDF · 9. Onboarding guidé · 10. Multi-provider.</p>
+  <p>10. Intégration WebSocket UI · 11. Export CSV/PDF · 12. Onboarding guidé · 13. Multi-provider.</p>
 </div>
 
 <h2>11. Verdict</h2>
 
 <div class="score-box" style="margin:32px auto;justify-content:center;">
-  <div class="score-num">8/10</div>
+  <div class="score-num">8.5/10</div>
   <div>
-    <p style="font-size:16px;font-weight:700;margin:0;">Excellent pour un MVP</p>
-    <p class="score-label">Manque l'exécution live pour le 10/10</p>
+    <p style="font-size:16px;font-weight:700;margin:0;">MVP solide → exploitable</p>
+    <p class="score-label">Manquent : tests automatisés + WebSocket UI</p>
   </div>
 </div>
 
-<p><strong>STRATOS est un produit étonnamment mature pour un MVP.</strong> La couverture des 13 modules est quasi-complète, l'architecture est propre, le RBAC est robuste, et le pipeline E2E fonctionne. Les fondations sont solides.</p>
+<p><strong>STRATOS a franchi le cap du MVP vers un produit exploitable.</strong> Les 9 priorités de la Swift Review ont été adressées : exécution live avec HMAC, WebSocket, séparation demo/paper/live, chaîne signal complète, RBAC UI, rate limiting. La couverture des 13 modules reste complète, l'architecture 3-tier est propre, et les garde-fous de risque sont en place.</p>
 
 <p style="color:#3f7d4e;font-weight:700;">Prêt pour une démonstration approfondie ou une due diligence technique.</p>
 
 <footer>
-  Rapport généré le 2 août 2026 — Audit automatique STRATOS v1.0.0 — Généré par Buffy (Freebuff)<br>
+  Rapport généré le 3 août 2026 — Audit STRATOS v1.1.0 — Généré par Buffy (Freebuff)<br>
   Ce document est auto-suffisant : imprimable en PDF (Ctrl+P).
 </footer>`;
