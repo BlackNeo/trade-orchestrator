@@ -14,6 +14,7 @@ import { useOverview, type OverviewKPIs } from "@/hooks/use-overview";
 import { useSyncExchangeData } from "@/hooks/use-exchange";
 import { useDemoAccount } from "@/hooks/use-demo";
 import { useAuth } from "@/hooks/use-auth";
+import { useLiveTickers } from "@/hooks/use-live-tickers";
 import { DETAILED_ACCESS, SENSITIVE_ACCESS } from "@/lib/access";
 import { STRATEGIES, fmtUsd, fmtSigned, type Strategy } from "@/lib/trading-data";
 import { cn } from "@/lib/utils";
@@ -235,6 +236,7 @@ function OverviewEmpty() {
 export function Overview() {
   const { kpis, isLoading, hasLiveData, isDemo, dataSource } = useOverview();
   const { canAccess } = useAuth();
+  const { list: liveList, wsStatus, dominantSource } = useLiveTickers();
   // Masquage fin (Phase 5) : métriques détaillées → 55, structure de méthode → 85
   const showDetailedPerf = canAccess(DETAILED_ACCESS);
   const showAllocation = canAccess(SENSITIVE_ACCESS);
@@ -317,6 +319,50 @@ export function Overview() {
           )}
         </div>
       </div>
+
+      {/* ---- Live Market (flux public Binance → DB → démo) ---- */}
+      <TermWindow title="market://live" accent="green">
+        <div className="grid grid-cols-2 gap-2 p-2.5 sm:grid-cols-3 lg:grid-cols-5">
+          {liveList.slice(0, 5).map((t) => (
+            <div key={t.symbol} className="rounded border bg-muted/30 px-2.5 py-2">
+              <div className="flex items-center justify-between">
+                <span className="font-mono text-[10px] font-semibold text-ink">{t.symbol}</span>
+                <span
+                  className={cn(
+                    "size-1.5 rounded-full",
+                    t.source === "ws" && "bg-ok",
+                    t.source === "db" && "bg-warn",
+                    t.source === "demo" && "bg-dim",
+                  )}
+                />
+              </div>
+              <p className="mt-0.5 text-[13px] font-bold tabular-nums text-ink">
+                {t.lastPrice > 100
+                  ? t.lastPrice.toLocaleString("en-US", { maximumFractionDigits: 2 })
+                  : t.lastPrice.toLocaleString("en-US", { maximumFractionDigits: 6 })}
+              </p>
+              <p
+                className={cn(
+                  "text-[10px] font-semibold tabular-nums",
+                  t.price24hPct >= 0 ? "text-ok" : "text-danger",
+                )}
+              >
+                {t.price24hPct >= 0 ? "+" : ""}{t.price24hPct.toFixed(2)} %
+              </p>
+            </div>
+          ))}
+        </div>
+        <div className="border-t bg-muted/40 px-3.5 py-1.5 text-[10px] text-dim">
+          {wsStatus === "connected" ? "●" : wsStatus === "connecting" ? "◐" : "○"}{" "}
+          {wsStatus === "connected"
+            ? "flux public connecté"
+            : wsStatus === "connecting"
+              ? "connexion au flux public..."
+              : dominantSource === "db"
+                ? "repli sync provider"
+                : "repli données démo"}
+        </div>
+      </TermWindow>
 
       {/* ---- KPI Strip ---- */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">

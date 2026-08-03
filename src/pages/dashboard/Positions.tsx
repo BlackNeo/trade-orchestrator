@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAccountPositions } from "@/hooks/use-exchange";
 import { usePositionActions } from "@/hooks/use-business";
+import { useLiveTickers } from "@/hooks/use-live-tickers";
 import { POSITIONS, fmtNum, fmtPct, fmtPrice, fmtSigned, fmtUsd } from "@/lib/trading-data";
 import { cn } from "@/lib/utils";
 import { useMemo, useState } from "react";
@@ -101,6 +102,7 @@ function toView(p: any, i: number): PositionView {
 export function Positions() {
   const { positions: livePositions, isLoading } = useAccountPositions();
   const { updateProtection, closePosition } = usePositionActions();
+  const { tickers: liveTickers } = useLiveTickers();
   const [filter, setFilter] = useState<"open" | "closed">("open");
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [demoClosed, setDemoClosed] = useState<string[]>([]);
@@ -229,7 +231,9 @@ export function Positions() {
           </>
         }
       >
-        {visible.map((p) => (
+        {visible.map((p) => {
+          const liveMark = liveTickers.get(p.pair)?.lastPrice;
+          return (
           <TermRow key={p.key} onClick={() => selectRow(p)} className={cn(selected?.key === p.key && "bg-accent/60 hover:bg-accent/60")}>
             <TermCell className="text-dim">{p.id}</TermCell>
             <TermCell>
@@ -244,7 +248,12 @@ export function Positions() {
             </TermCell>
             <TermCell className="text-right">{fmtNum(p.size, 2)}</TermCell>
             <TermCell className="text-right text-dim">{fmtPrice(p.entry)}</TermCell>
-            <TermCell className="text-right text-dim">{fmtPrice(p.mark)}</TermCell>
+            <TermCell className="text-right text-dim">
+              {fmtPrice(liveMark ?? p.mark)}
+              {liveMark != null && liveMark !== p.mark && (
+                <span className="ml-1 text-[9px] uppercase text-ok">live</span>
+              )}
+            </TermCell>
             <TermCell className="text-right">
               <span className={cn("font-semibold tabular-nums", p.pnl >= 0 ? "text-ok" : "text-danger")}>
                 {fmtSigned(p.pnl)}
@@ -255,7 +264,8 @@ export function Positions() {
             <TermCell className="text-right text-dim">{p.takeProfit ? fmtPrice(p.takeProfit) : "—"}</TermCell>
             <TermCell className="text-right text-dim">{fmtDuration(p.holdingMs)}</TermCell>
           </TermRow>
-        ))}
+          );
+        })}
         {!isLoading && visible.length === 0 && (
           <TermRow className="hover:bg-transparent">
             <TermCell colSpan={12} className="py-8 text-center text-dim">

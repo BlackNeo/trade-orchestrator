@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useOrdersEnriched, useLogs } from "@/hooks/use-business";
 import { useAccountOrders } from "@/hooks/use-exchange";
+import { useLiveTickers } from "@/hooks/use-live-tickers";
 import { ORDERS, fmtNum, fmtPrice, type OrderStatus } from "@/lib/trading-data";
 import { cn } from "@/lib/utils";
 import {
@@ -53,6 +54,7 @@ const FILTERS = [
 ];
 
 export function Orders() {
+  const { tickers: liveTickers } = useLiveTickers();
   const { orders: liveOrders, isLoading: liveLoading } = useAccountOrders();
   const { orders: enrichedOrders, stats, isLoading: enrichedLoading } = useOrdersEnriched();
   const { logs } = useLogs("ORDER", 20);
@@ -235,7 +237,12 @@ export function Orders() {
                   </span>
                 </TermCell>
                 <TermCell className="text-right text-dim text-[11px]">{o.type}</TermCell>
-                <TermCell className="text-right text-[11px]">{fmtPrice(o.price)}</TermCell>
+                <TermCell className="text-right text-[11px]">
+                  {fmtPrice(o.price)}
+                  {liveTickers.get(o.pair)?.lastPrice != null && o.price !== liveTickers.get(o.pair)!.lastPrice && (
+                    <span className="ml-1 text-[8.5px] uppercase text-ok">live</span>
+                  )}
+                </TermCell>
                 <TermCell className="text-right text-[11px]">{fmtNum(o.qty)}</TermCell>
                 <TermCell className="text-right text-[11px]">
                   {o.filledQty > 0 ? (
