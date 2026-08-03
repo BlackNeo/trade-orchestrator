@@ -7,6 +7,7 @@ import {
   canAccessLive,
   canAccessAdmin,
   canAccessModeration,
+  isInScope,
 } from "./permissions";
 import { ROLE_RANK, type Role } from "../schema";
 
@@ -14,7 +15,7 @@ import { ROLE_RANK, type Role } from "../schema";
    Tests unitaires — RBAC Permissions (6 rôles, RBAC v3 Phase 0)
    ============================================================ */
 
-type MockUser = { role: Role; _id: any };
+type MockUser = { role: Role; _id: any; groupId?: string | null };
 
 const GOD: MockUser = { role: "god", _id: "god-1" };
 const SA: MockUser = { role: "super_admin", _id: "sa-1" };
@@ -201,5 +202,68 @@ describe("canChangePin", () => {
   it("moderator/viewer ne peuvent pas", () => {
     expect(canChangePin(MOD, VWR).allowed).toBe(false);
     expect(canChangePin(VWR, MOD).allowed).toBe(false);
+  });
+});
+
+/* ============================================================
+   Phase 2 — Scoping par groupe (groupId)
+   god voit tout ; les autres ne gèrent que les membres de leur groupe.
+   ============================================================ */
+
+describe("isInScope — périmètre groupe (Phase 2)", () => {
+  it("god est toujours dans le périmètre (global)", () => {
+    expect(
+      isInScope({ role: "god", groupId: null }, { groupId: "g1" }),
+    ).toBe(true);
+  });
+  it("même groupe => dans le périmètre", () => {
+    expect(
+      isInScope({ role: "admin", groupId: "g1" }, { groupId: "g1" }),
+    ).toBe(true);
+  });
+  it("groupe différent => hors périmètre", () => {
+    expect(
+      isInScope({ role: "admin", groupId: "g1" }, { groupId: "g2" }),
+    ).toBe(false);
+  });
+  it("deux comptes sans groupe sont dans le même périmètre implicite", () => {
+    expect(
+      isInScope({ role: "admin", groupId: undefined }, { groupId: undefined }),
+    ).toBe(true);
+  });
+  it("compte sans groupe ne voit pas les membres d'un groupe", () => {
+    expect(
+      isInScope({ role: "admin", groupId: undefined }, { groupId: "g1" }),
+    ).toBe(false);
+  });
+});
+
+describe("guards — scoping par groupe (Phase 2)", () => {
+  const ADM_G1: MockUser = { role: "admin", _id: "adm-g1", groupId: "g1" };
+  const VWR_G1: MockUser = { role: "viewer", _id: "vwr-g1", groupId: "g1" };
+  const VWR_G2: MockUser = { role: "viewer", _id: "vwr-g2", groupId: "g2" };
+  const GOD: MockUser = { role: "god", _id: "god-x" };
+
+  it("god peut tout gérer, y compris hors de tout groupe", () => {
+    expect(canEditUser(GOD, VWR_G2).allowed).toBe(true);
+    expect(canChangeRole(GOD, VWR_G2, "admin").allowed).toBe(true);
+    expect(canDeleteUser(GOD, VWR_G2).allowed).toBe(true);
+    expect(canChangePin(GOD, VWR_G2).allowed).toBe(true);
+  });
+  it("admin peut gérer les membres de SON groupe", () => {
+    expect(canEditUser(ADM_G1, VWR_G1).allowed).toBe(true);
+    expect(canChangeRole(ADM_G1, VWR_G1, "moderator").allowed).toBe(true);
+    expect(canDeleteUser(ADM_G1, VWR_G1).allowed).toBe(true);
+    expect(canChangePin(ADM_G1, VWR_G1).allowed).toBe(true);
+  });
+  it("admin NE peut PAS gérer les membres d'un AUTRE groupe", () => {
+    expect(canEditUser(ADM_G1, VWR_G2).allowed).toBe(false);
+    expect(canChangeRole(ADM_G1, VWR_G2, "moderator").allowed).toBe(false);
+    expect(canDeleteUser(ADM_G1, VWR_G2).allowed).toBe(false);
+    expect(canChangePin(ADM_G1, VWR_G2).allowed).toBe(false);
+  });
+  it("admin sans groupe ne peut pas gérer un membre d'un groupe", () => {
+    expect(canEditUser(ADM, VWR_G1).allowed).toBe(false);
+    expect(canChangePin(ADM, VWR_G1).allowed).toBe(false);
   });
 });

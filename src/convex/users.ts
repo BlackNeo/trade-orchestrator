@@ -1,7 +1,7 @@
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { mutation, query, QueryCtx } from "./_generated/server";
 import { v } from "convex/values";
-import { roleValidator, defaultMethodAccess, type Role } from "./schema";
+import { roleValidator, defaultMethodAccess, ROLES, type Role } from "./schema";
 import {
   assertCanEditUser,
   assertCanChangeRole,
@@ -44,7 +44,21 @@ export const listAllUsers = query({
     if (!actor) throw new Error("Non authentifié.");
     assertCanAccessAdmin((actor.role ?? "viewer") as Role);
 
-    const users = await ctx.db.query("users").take(args.limit ?? 50);
+    // Phase 2 — Scoping par groupe :
+    // - god voit tous les comptes (périmètre global).
+    // - les autres rôles ne voient que les membres de leur groupe
+    //   (ou les comptes sans groupe si l'acteur n'a pas de groupe).
+    const actorRole = (actor.role ?? "viewer") as Role;
+    let users;
+    if (actorRole === ROLES.GOD) {
+      users = await ctx.db.query("users").take(args.limit ?? 50);
+    } else {
+      const gid = actor.groupId ?? undefined;
+      users = await ctx.db
+        .query("users")
+        .filter((q) => q.eq(q.field("groupId"), gid))
+        .take(args.limit ?? 50);
+    }
     // Ne jamais exposer le contactEmail aux non-admins
     return users.map((u) => ({
       _id: u._id,
@@ -81,8 +95,8 @@ export const updateUserRole = mutation({
     if (!target) throw new Error("Utilisateur introuvable.");
 
     assertCanChangeRole(
-      { role: actor.role as Role, _id: actor._id },
-      { role: (target.role ?? "viewer") as Role, _id: target._id },
+      { role: actor.role as Role, _id: actor._id, groupId: actor.groupId },
+      { role: (target.role ?? "viewer") as Role, _id: target._id, groupId: target.groupId },
       args.role as Role,
     );
 
@@ -119,8 +133,8 @@ export const resetUserPin = mutation({
     if (actor._id !== target._id) {
       const { canChangePin } = await import("./auth/permissions");
       const check = canChangePin(
-        { role: (actor.role ?? "viewer") as Role, _id: actor._id },
-        { role: (target.role ?? "viewer") as Role, _id: target._id },
+        { role: (actor.role ?? "viewer") as Role, _id: actor._id, groupId: actor.groupId },
+        { role: (target.role ?? "viewer") as Role, _id: target._id, groupId: target.groupId },
       );
       if (!check.allowed) throw new Error(check.reason ?? "Accès refusé.");
     }
@@ -160,8 +174,8 @@ export const disableUser = mutation({
     if (!target) throw new Error("Utilisateur introuvable.");
 
     assertCanDeleteUser(
-      { role: actor.role as Role, _id: actor._id },
-      { role: (target.role ?? "viewer") as Role, _id: target._id },
+      { role: actor.role as Role, _id: actor._id, groupId: actor.groupId },
+      { role: (target.role ?? "viewer") as Role, _id: target._id, groupId: target.groupId },
     );
 
     await ctx.db.patch(args.userId, {
@@ -189,8 +203,8 @@ export const enableUser = mutation({
     if (!target) throw new Error("Utilisateur introuvable.");
 
     assertCanEditUser(
-      { role: actor.role as Role, _id: actor._id },
-      { role: (target.role ?? "viewer") as Role, _id: target._id },
+      { role: actor.role as Role, _id: actor._id, groupId: actor.groupId },
+      { role: (target.role ?? "viewer") as Role, _id: target._id, groupId: target.groupId },
     );
 
     await ctx.db.patch(args.userId, {

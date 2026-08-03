@@ -11,6 +11,13 @@
  *
  * Phase 0 : on ajoute god + master au modèle sans changer la sémantique
  * des 4 rôles existants (les tests existants restent verts).
+ *
+ * Phase 2 — Scoping par groupe : chaque sujet porte un `groupId` optionnel.
+ * - god voit tout (périmètre global, jamais restreint par un groupe).
+ * - Tous les autres rôles ne peuvent gérer que les membres de leur propre
+ *   groupe (groupId identique). Deux sujets sans groupe sont considérés
+ *   dans le même périmètre implicite "sans groupe" (comportement
+ *   mono-tenant historique conservé tant qu'aucun groupe n'est configuré).
  */
 import { Doc, Id } from "../_generated/dataModel";
 import { ROLES, ROLE_RANK, type Role } from "../schema";
@@ -20,6 +27,13 @@ import { ROLES, ROLE_RANK, type Role } from "../schema";
 export type PermissionCheck = {
   allowed: boolean;
   reason?: string;
+};
+
+/** Sujet RBAC : rôle + identité + groupe optionnel (scoping Phase 2). */
+export type ScopeSubject = {
+  role: Role;
+  _id: Id<"users">;
+  groupId?: string | null;
 };
 
 // ---- Helpers ----
@@ -34,6 +48,31 @@ function hasHigherRank(actor: Role, target: Role): boolean {
   return ROLE_RANK[actor] > ROLE_RANK[target];
 }
 
+/**
+ * Le target est-il dans le périmètre de l'acteur ?
+ * - god : oui, toujours (périmètre global).
+ * - sinon : uniquement si les deux partagent le même groupe
+ *   (null/undefined normalisés — deux "sans groupe" sont dans le même périmètre).
+ */
+export function isInScope(
+  actor: { role: Role; groupId?: string | null },
+  target: { groupId?: string | null },
+): boolean {
+  if (actor.role === ROLES.GOD) return true;
+  return (actor.groupId ?? null) === (target.groupId ?? null);
+}
+
+/** Refus de périmètre si le target est hors groupe (null si dans le périmètre). */
+function scopeCheck(actor: ScopeSubject, target: { groupId?: string | null }): PermissionCheck | null {
+  if (!isInScope(actor, target)) {
+    return {
+      allowed: false,
+      reason: "Hors de votre périmètre : cet utilisateur appartient à un autre groupe.",
+    };
+  }
+  return null;
+}
+
 // ---- Permission Guards ----
 
 /**
@@ -42,12 +81,15 @@ function hasHigherRank(actor: Role, target: Role): boolean {
  * - super_admin peut éditer tout le monde (y compris lui-même)
  * - admin peut éditer tout le monde sauf super_admin et god
  * - moderator/viewer ne peuvent éditer personne d'autre
+ * - Phase 2 : sauf god, on ne peut éditer que les membres de son groupe
  */
 export function canEditUser(
-  actor: { role: Role; _id: Id<"users"> },
-  target: { role: Role; _id: Id<"users"> },
+  actor: ScopeSubject,
+  target: ScopeSubject,
 ): PermissionCheck {
   if (actor._id === target._id) return { allowed: true };
+  const out = scopeCheck(actor, target);
+  if (out) return out;
   if (target.role === ROLES.GOD && actor.role !== ROLES.GOD) {
     return {
       allowed: false,
@@ -70,10 +112,11 @@ export function canEditUser(
  * - super_admin peut tout changer sauf god
  * - admin peut changer admin → moderator/viewer, moderator → viewer
  * - personne ne peut promouvoir au-dessus de son propre rang
+ * - Phase 2 : sauf god, on ne peut changer le rôle que des membres de son groupe
  */
 export function canChangeRole(
-  actor: { role: Role; _id: Id<"users"> },
-  target: { role: Role; _id: Id<"users"> },
+  actor: ScopeSubject,
+  target: ScopeSubject,
   newRole: Role,
 ): PermissionCheck {
   // Le rôle god est immuable et jamais attribuable (réservé au bootstrap "admin")
@@ -83,6 +126,9 @@ export function canChangeRole(
   if (newRole === ROLES.GOD) {
     return { allowed: false, reason: "Le rôle god ne peut être attribué que par le bootstrap." };
   }
+  // Phase 2 : périmètre groupe (god passe toujours)
+  const out = scopeCheck(actor, target);
+  if (out) return out;
   // On ne peut pas modifier le super_admin (sauf god)
   if (target.role === ROLES.SUPER_ADMIN && actor.role !== ROLES.SUPER_ADMIN && actor.role !== ROLES.GOD) {
     return { allowed: false, reason: "Le super_admin ne peut être modifié que par lui-même ou par god." };
@@ -111,10 +157,11 @@ export function canChangeRole(
  * - super_admin peut tout supprimer sauf lui-même et god
  * - admin peut supprimer moderator/viewer/admin (pas super_admin ni god)
  * - moderator/viewer ne peuvent rien supprimer
+ * - Phase 2 : sauf god, on ne peut supprimer que les membres de son groupe
  */
 export function canDeleteUser(
-  actor: { role: Role; _id: Id<"users"> },
-  target: { role: Role; _id: Id<"users"> },
+  actor: ScopeSubject,
+  target: ScopeSubject,
 ): PermissionCheck {
   if (actor._id === target._id) {
     return { allowed: false, reason: "Vous ne pouvez pas supprimer votre propre compte." };
@@ -122,6 +169,9 @@ export function canDeleteUser(
   if (target.role === ROLES.GOD) {
     return { allowed: false, reason: "Le compte god (admin) est perpétuel et ne peut jamais être supprimé." };
   }
+  // Phase 2 : périmètre groupe (god passe toujours)
+  const out = scopeCheck(actor, target);
+  if (out) return out;
   if (target.role === ROLES.SUPER_ADMIN && actor.role !== ROLES.GOD) {
     return { allowed: false, reason: "Le compte super_admin ne peut jamais être supprimé." };
   }
@@ -140,12 +190,15 @@ export function canDeleteUser(
  * - super_admin peut tout changer sauf god
  * - admin peut changer pour moderator/viewer
  * - les autres uniquement leur propre compte
+ * - Phase 2 : sauf god, on ne peut changer le PIN que des membres de son groupe
  */
 export function canChangePin(
-  actor: { role: Role; _id: Id<"users"> },
-  target: { role: Role; _id: Id<"users"> },
+  actor: ScopeSubject,
+  target: ScopeSubject,
 ): PermissionCheck {
   if (actor._id === target._id) return { allowed: true };
+  const out = scopeCheck(actor, target);
+  if (out) return out;
   if (target.role === ROLES.GOD && actor.role !== ROLES.GOD) {
     return { allowed: false, reason: "Le PIN du compte god ne peut être changé que par lui-même." };
   }
@@ -207,27 +260,17 @@ export function canAccessModeration(role: Role): PermissionCheck {
 
 // ---- Assert helpers (throw si refusé) ----
 
-export function assertCanEditUser(
-  actor: { role: Role; _id: Id<"users"> },
-  target: { role: Role; _id: Id<"users"> },
-): void {
+export function assertCanEditUser(actor: ScopeSubject, target: ScopeSubject): void {
   const check = canEditUser(actor, target);
   if (!check.allowed) throw new Error(check.reason ?? "Accès refusé.");
 }
 
-export function assertCanChangeRole(
-  actor: { role: Role; _id: Id<"users"> },
-  target: { role: Role; _id: Id<"users"> },
-  newRole: Role,
-): void {
+export function assertCanChangeRole(actor: ScopeSubject, target: ScopeSubject, newRole: Role): void {
   const check = canChangeRole(actor, target, newRole);
   if (!check.allowed) throw new Error(check.reason ?? "Accès refusé.");
 }
 
-export function assertCanDeleteUser(
-  actor: { role: Role; _id: Id<"users"> },
-  target: { role: Role; _id: Id<"users"> },
-): void {
+export function assertCanDeleteUser(actor: ScopeSubject, target: ScopeSubject): void {
   const check = canDeleteUser(actor, target);
   if (!check.allowed) throw new Error(check.reason ?? "Accès refusé.");
 }

@@ -1,6 +1,9 @@
+import { getAuthUserId } from "@convex-dev/auth/server";
 import { mutation, query } from "../_generated/server";
 import { v } from "convex/values";
 import { validateStrategyParams } from "../strategy/params";
+import { assertCanAccessAdmin } from "../auth/permissions";
+import { ROLES, type Role } from "../schema";
 
 // ---- Market data mutations ----
 
@@ -1000,29 +1003,32 @@ export const setEmergencyStop = mutation({
   },
 });
 
-// ---- Groupes ----
+// ---- Groupes (Phase 2 : scoping + synchronisation users.groupId) ----
+
+/** Résout l'utilisateur authentifié, sinon throw. */
+async function requireActor(ctx: any) {
+  const actorId = await getAuthUserId(ctx);
+  if (actorId === null) throw new Error("Non authentifié.");
+  const actor = await ctx.db.get(actorId);
+  if (!actor) throw new Error("Utilisateur introuvable.");
+  return { actor, actorId };
+}
 
 export const createGroup = mutation({
   args: { ownerId: v.id("users"), name: v.string(), memberIds: v.array(v.id("users")) },
   handler: async (ctx, args) => {
     const now = Date.now();
+    const { actor, actorId } = await requireActor(ctx);
+    if (actorId !== args.ownerId) {
+      throw new Error("Vous ne pouvez créer un groupe que pour votre propre compte.");
+    }
+    assertCanAccessAdmin((actor.role ?? "viewer") as Role);
 
-    // Contrainte : un admin ne peut être membre que d'un seul groupe
+    // Contrainte : un membre ne peut appartenir qu'à un seul groupe
     for (const memberId of args.memberIds) {
-      const existingMemberships = await ctx.db
-        .query("userGroups")
-        .withIndex("by_member", (q) => q.eq("memberIds", [memberId]))
-        .collect();
-      
-      // Filtrer manuellement (index array contient peut contenir des faux positifs)
-      const realMemberships = existingMemberships.filter(g => 
-        g.memberIds.some((mid: any) => mid.toString() === memberId.toString())
-      );
-      
-      if (realMemberships.length > 0) {
-        throw new Error(
-          `Un utilisateur ne peut appartenir qu'à un seul groupe. L'utilisateur ${memberId} est déjà dans "${realMemberships[0].name}".`
-        );
+      const member = await ctx.db.get(memberId);
+      if (member && member.groupId) {
+        throw new Error("Un utilisateur ne peut appartenir qu'à un seul groupe.");
       }
     }
 
@@ -1033,6 +1039,12 @@ export const createGroup = mutation({
       createdAt: now,
       updatedAt: now,
     });
+
+    // Phase 2 — synchronisation : chaque membre (et le propriétaire) rejoint le groupe
+    for (const memberId of args.memberIds) {
+      await ctx.db.patch(memberId, { groupId });
+    }
+    await ctx.db.patch(args.ownerId, { groupId });
 
     // Log
     await ctx.db.insert("executionLogs", {
@@ -1061,6 +1073,34 @@ export const getUserGroups = query({
 export const updateGroupMembers = mutation({
   args: { groupId: v.id("userGroups"), memberIds: v.array(v.id("users")) },
   handler: async (ctx, args) => {
+    const { actor, actorId } = await requireActor(ctx);
+    const group = await ctx.db.get(args.groupId);
+    if (!group) throw new Error("Groupe introuvable.");
+
+    // Seul le propriétaire (ou god) peut modifier les membres du groupe
+    const isOwner = group.ownerId === actorId;
+    const isGod = (actor.role ?? "viewer") === ROLES.GOD;
+    if (!isOwner && !isGod) {
+      throw new Error("Seul le propriétaire du groupe peut modifier ses membres.");
+    }
+
+    // Retire les membres sortants (si leur groupe est bien celui-ci)
+    for (const oldId of group.memberIds) {
+      if (!args.memberIds.some((id) => id.toString() === oldId.toString())) {
+        const m = await ctx.db.get(oldId);
+        if (m && m.groupId?.toString() === args.groupId.toString()) {
+          await ctx.db.patch(oldId, { groupId: undefined });
+        }
+      }
+    }
+    // Ajoute les nouveaux membres (un seul groupe par utilisateur)
+    for (const newId of args.memberIds) {
+      const m = await ctx.db.get(newId);
+      if (m && !m.groupId) {
+        await ctx.db.patch(newId, { groupId: args.groupId });
+      }
+    }
+
     await ctx.db.patch(args.groupId, { memberIds: args.memberIds, updatedAt: Date.now() });
   },
 });
@@ -1068,6 +1108,28 @@ export const updateGroupMembers = mutation({
 export const deleteGroup = mutation({
   args: { groupId: v.id("userGroups") },
   handler: async (ctx, args) => {
+    const { actor, actorId } = await requireActor(ctx);
+    const group = await ctx.db.get(args.groupId);
+    if (!group) throw new Error("Groupe introuvable.");
+
+    const isOwner = group.ownerId === actorId;
+    const isGod = (actor.role ?? "viewer") === ROLES.GOD;
+    if (!isOwner && !isGod) {
+      throw new Error("Seul le propriétaire du groupe peut le supprimer.");
+    }
+
+    // Libère les membres (et le propriétaire si membre du groupe)
+    for (const memberId of group.memberIds) {
+      const m = await ctx.db.get(memberId);
+      if (m && m.groupId?.toString() === args.groupId.toString()) {
+        await ctx.db.patch(memberId, { groupId: undefined });
+      }
+    }
+    const owner = await ctx.db.get(group.ownerId);
+    if (owner && owner.groupId?.toString() === args.groupId.toString()) {
+      await ctx.db.patch(group.ownerId, { groupId: undefined });
+    }
+
     await ctx.db.delete(args.groupId);
   },
 });
@@ -1111,9 +1173,12 @@ export const resetCurrentSession = mutation({
 export const resetGroup = mutation({
   args: { userId: v.id("users"), groupId: v.id("userGroups") },
   handler: async (ctx, args) => {
+    const { actor } = await requireActor(ctx);
     const group = await ctx.db.get(args.groupId);
     if (!group) throw new Error("Groupe introuvable");
-    if (group.ownerId !== args.userId) throw new Error("Seul le propriétaire du groupe peut le reset");
+    const isOwner = group.ownerId === args.userId;
+    const isGod = (actor.role ?? "viewer") === ROLES.GOD;
+    if (!isOwner && !isGod) throw new Error("Seul le propriétaire du groupe peut le reset");
 
     let totalLogs = 0;
     for (const memberId of group.memberIds) {
