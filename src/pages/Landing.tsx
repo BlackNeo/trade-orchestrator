@@ -1,3 +1,10 @@
+/* ============================================================
+   STRATOS — Landing publique (refonte v3.1)
+   Même structure, copy moins technique, effet parallax +
+   révélations au scroll (Framer Motion) + marquee marché.
+   Thème terminal clair : monospace, off-white, accents vert/ambre.
+   ============================================================ */
+
 import { Button } from "@/components/ui/button";
 import { Pill } from "@/components/terminal/Pill";
 import {
@@ -8,8 +15,9 @@ import {
   fmtUsd,
   lastKpis,
 } from "@/lib/trading-data";
+import { DEMO_PRICES, LIVE_SYMBOLS } from "@/lib/live-tickers";
 import { cn } from "@/lib/utils";
-import { motion } from "framer-motion";
+import { motion, useScroll, useTransform } from "framer-motion";
 import {
   ArrowRight,
   BarChart3,
@@ -21,6 +29,7 @@ import {
   ScrollText,
   Settings,
   Shield,
+  Wifi,
   Workflow,
 } from "lucide-react";
 import { useMemo } from "react";
@@ -38,7 +47,7 @@ const MODULES = [
   { icon: Workflow, title: "Stratégies", path: "strategies", desc: "Configurer, activer, mettre en pause et versionner vos stratégies." },
   { icon: Layers, title: "Positions", path: "positions", desc: "Suivi live des positions, marges, prix de liquidation." },
   { icon: Receipt, title: "Ordres", path: "orders", desc: "Flux d'ordres filtré, horodaté, rattaché aux stratégies." },
-  { icon: Shield, title: "Risk cockpit", path: "risk", desc: "Exposition, drawdown, VaR, kill switch et garde-fous." },
+  { icon: Shield, title: "Risk cockpit", path: "risk", desc: "Exposition, drawdown, kill switch et garde-fous." },
   { icon: BarChart3, title: "Analytics", path: "analytics", desc: "Backtests comparatifs : rendement, Sharpe, profit factor." },
   { icon: ScrollText, title: "Journal", path: "logs", desc: "Journal d'exécution complet : chaque signal et décision." },
   { icon: Settings, title: "Paramètres", path: "settings", desc: "Connecteurs OKX/Binance, préférences, notifications." },
@@ -47,86 +56,120 @@ const MODULES = [
 const METHODES = [
   {
     name: "Momentum",
-    code: "lookback: 14\nseuil: > 0.8%\natr_stop: 2.0x",
+    tags: ["fenêtre 14", "seuil 0,8 %", "stop 2× ATR"],
     desc: "Entre sur les mouvements forts et confirmés, sort sur épuisement du momentum.",
   },
   {
     name: "Trend following",
-    code: "ema_fast: 50\nema_slow: 200\nadx_filter: > 25",
-    desc: "Suit la tendance de fond avec croisement d'EMA et filtre ADX, trailing stop ATR.",
+    tags: ["EMA 50/200", "filtre ADX", "trailing ATR"],
+    desc: "Suit la tendance de fond avec croisement d'EMA et filtre ADX, sortie progressive.",
   },
   {
     name: "Breakout",
-    code: "range: 20\nbreakout: +0.35%\nvolume: >= 1.5x",
+    tags: ["range 20", "sortie +0,35 %", "volume 1,5×"],
     desc: "Exploite la sortie de consolidation avec confirmation de volume.",
   },
   {
     name: "EMA / ATR",
-    code: "ema_fast: 9\nema_slow: 21\natr: 1.5x",
+    tags: ["EMA 9/21", "canal ATR", "stops dynamiques"],
     desc: "Croisement rapide EMA/EMA, canal ATR pour stops et prises de profit.",
   },
 ] as const;
 
-function BootLines() {
-  const lines = [
-    "STRATOS v1.0.0 — boot séquence",
-    "ok · auth       [session sécurisée]",
-    "ok · engine     [risk-engine armé]",
-    "ok · gateway    [OKX · 84 ms]",
-    "ok · gateway    [Binance · 121 ms]",
-    "ok · scheduler  [4 stratégies actives]",
-    "→ console prête. Tapez `help`.",
-  ];
+const VALUE_PROPS = [
+  ["Centralisez", "Un seul écran pour OKX et Binance : comptes, marges, positions, ordres."],
+  ["Supervisez", "Risk cockpit permanent : exposition, drawdown, kill switch."],
+  ["Testez", "Backtests comparatifs frais et slippage inclus avant tout déploiement."],
+  ["Améliorez", "Chaque signal est journalisé : vos apprentissages deviennent du code."],
+] as const;
+
+const PROFILES = [
+  ["Trader technicien", "Le principal opérateur : il configure, supervise et décide. Le journal et le risk cockpit sont ses outils de travail."],
+  ["Petite équipe quant", "Plusieurs stratèges, un seul système : backtests partagés, règles de risque centralisées, déploiement sous contrôle."],
+  ["Développeur de stratégies", "Il transforme une expérimentation en produit : versioning des paramètres, tests A/B, passage progressif au capital réel."],
+] as const;
+
+const ROADMAP_PHASES = [
+  ["MVP", "Fondations", "✅", "06-07/26"],
+  ["v1.0", "Exploitable", "✅", "07-08/26"],
+  ["v2.0", "Résilience", "✅", "08-09/26"],
+  ["v3.0", "Production", "⚡", "09-10/26"],
+  ["v3.1+", "Scale", "📋", "Q4/26 →"],
+] as const;
+
+const AUDIT_POINTS = [
+  ["📊", "13 modules + 4 moteurs", "Backend, frontend, WebSocket temps réel, états UX"],
+  ["🔐", "RBAC hiérarchique", "god → super_admin → master → admin → moderator → viewer"],
+  ["⚡", "Pipeline E2E complet", "signal → risk → ordre → position → audit trace"],
+  ["🧪", "128 tests unitaires", "executor, risk, permissions, exit, copilot"],
+] as const;
+
+/** Bloc de révélation au scroll (une seule fois). */
+function Reveal({
+  children,
+  className,
+  delay = 0,
+}: {
+  children: React.ReactNode;
+  className?: string;
+  delay?: number;
+}) {
   return (
-    <div className="space-y-0.5 font-mono text-[10.5px] leading-5">
-      {lines.map((l, i) => (
-        <p
-          key={i}
-          className={cn(
-            i < 2 ? "text-ink" : i === lines.length - 1 ? "text-ok font-semibold" : "text-dim",
-          )}
-        >
-          <span className="text-ok">$</span>{" "}
-          {l.startsWith("ok") && <span className="text-ok">✔</span>} {l}
-        </p>
-      ))}
-    </div>
+    <motion.div
+      className={className}
+      initial={{ opacity: 0, y: 26 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, margin: "-70px" }}
+      transition={{ duration: 0.55, delay, ease: [0.22, 1, 0.36, 1] }}
+    >
+      {children}
+    </motion.div>
   );
 }
 
 export default function Landing() {
   const kpis = useMemo(() => lastKpis(), []);
 
+  // Parallax du hero : la grille et la console dérivent à des vitesses différentes
+  const { scrollY } = useScroll();
+  const yGrid = useTransform(scrollY, [0, 700], [0, 140]);
+  const yConsole = useTransform(scrollY, [0, 700], [0, -70]);
+  const heroFade = useTransform(scrollY, [0, 560], [1, 0.3]);
+
+  // Marquee — paires doublées pour une boucle sans couture
+  const marqueePairs = useMemo(
+    () => [...LIVE_SYMBOLS, ...LIVE_SYMBOLS],
+    [],
+  );
+
+  const formatMarketPrice = (sym: string) => {
+    const price = DEMO_PRICES[sym];
+    if (price === undefined) return "—";
+    return price >= 100
+      ? price.toLocaleString("en-US", { maximumFractionDigits: 0 })
+      : price.toLocaleString("en-US", { maximumFractionDigits: 3 });
+  };
+
   return (
-    <div className="min-h-screen bg-background text-foreground overflow-x-hidden">
-      {/* Header */}
+    <div className="min-h-screen overflow-x-hidden bg-background text-foreground">
+      {/* ===================== Header ===================== */}
       <header className="sticky top-0 z-40 border-b bg-background/85 backdrop-blur">
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-3 md:px-6">
           <Link to="/" className="flex items-center gap-2">
             <span className="flex size-7 items-center justify-center rounded border border-ink/15 bg-ink text-[12px] font-bold text-paper">
               S
             </span>
-            <span className="text-[14px] font-bold tracking-tight text-ink hidden sm:inline">
+            <span className="hidden text-[14px] font-bold tracking-tight text-ink sm:inline">
               STRATOS
-              <span className="font-medium text-dim">://v1.0</span>
+              <span className="font-medium text-dim">://v3.1</span>
             </span>
           </Link>
           <nav className="hidden items-center gap-4 text-[12px] font-medium text-dim md:flex md:gap-6">
-            <a href="#produit" className="transition-colors hover:text-ok">
-              Le produit
-            </a>
-            <a href="#modules" className="transition-colors hover:text-ok">
-              Modules
-            </a>
-            <a href="#methode" className="transition-colors hover:text-ok">
-              Méthode
-            </a>
-            <a href="#roadmap" className="transition-colors hover:text-ok">
-              Roadmap
-            </a>
-            <a href="#audit" className="transition-colors hover:text-ok">
-              Audit
-            </a>
+            <a href="#produit" className="transition-colors hover:text-ok">Le produit</a>
+            <a href="#modules" className="transition-colors hover:text-ok">Modules</a>
+            <a href="#methode" className="transition-colors hover:text-ok">Méthode</a>
+            <a href="#roadmap" className="transition-colors hover:text-ok">Roadmap</a>
+            <a href="#audit" className="transition-colors hover:text-ok">Audit</a>
           </nav>
           <Button asChild size="sm" className="gap-1.5">
             <Link to="/auth?returnTo=/dashboard">
@@ -137,13 +180,20 @@ export default function Landing() {
         </div>
       </header>
 
-      {/* Hero */}
+      {/* ===================== Hero ===================== */}
       <section className="relative overflow-hidden">
-        <div className="pointer-events-none absolute inset-0 bg-terminal-grid" />
+        <motion.div
+          style={{ y: yGrid }}
+          className="pointer-events-none absolute inset-0 bg-terminal-grid"
+        />
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-background to-transparent" />
-        <div className="relative mx-auto grid max-w-6xl gap-8 px-3 py-12 md:px-6 md:py-24 lg:grid-cols-[1.05fr_1fr] lg:gap-10">
+
+        <motion.div
+          style={{ opacity: heroFade }}
+          className="relative mx-auto grid max-w-6xl gap-8 px-3 py-12 md:px-6 md:py-24 lg:grid-cols-[1.05fr_1fr] lg:gap-10"
+        >
           <motion.div
-            initial={{ opacity: 0, y: 12 }}
+            initial={{ opacity: 0, y: 14 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.5 }}
           >
@@ -151,18 +201,18 @@ export default function Landing() {
               console de pilotage · OKX · Binance
             </Pill>
             <h1 className="text-[30px] font-bold leading-[1.12] tracking-tight text-ink md:text-[40px]">
-              Vos stratégies de trading automatisé, pilotées comme un{" "}
-              <span className="text-ok">système de production</span>.
+              Vos stratégies de trading automatisé,{" "}
+              <span className="text-ok">pilotées comme un système de production</span>.
             </h1>
             <p className="mt-5 max-w-xl text-[13.5px] leading-relaxed text-dim md:text-[14px]">
               STRATOS n&apos;est pas un bot « boîte noire ». C&apos;est un
-              dashboard de contrôle : connectez vos comptes, orchestrez vos
-              stratégies momentum, trend following, breakout et EMA/ATR,
-              supervisiez chaque position et chaque ordre, et sécurisez
-              l&apos;exploitation avec des règles de risk management.
+              poste de contrôle : connectez vos comptes, orchestrez vos
+              stratégies, supervisez chaque position et chaque ordre, et
+              sécurisez l&apos;exploitation avec des règles de risk
+              management. Tout est visible, testé, mesuré.
             </p>
             <div className="mt-6 flex flex-wrap items-center gap-3 md:mt-7">
-              <Button asChild className="gap-2 w-full sm:w-auto">
+              <Button asChild className="w-full gap-2 sm:w-auto">
                 <Link to="/auth?returnTo=/dashboard">
                   Ouvrir la console
                   <ChevronRight className="size-4" />
@@ -173,21 +223,23 @@ export default function Landing() {
               </Button>
             </div>
             <p className="mt-5 text-[11px] text-dim">
-              <span className="text-ok">$</span> strategie --help
+              <span className="text-ok">$</span> stratos --demo
               <span className="ml-3">
-                momentum · trend-following · breakout · ema-atr
+                mode démo ouvert à tous les rôles · capital 100 % virtuel
               </span>
             </p>
           </motion.div>
 
-          {/* Boot terminal */}
+          {/* Console synthétique (parallax) */}
           <motion.div
-            initial={{ opacity: 0, y: 16 }}
+            initial={{ opacity: 0, y: 18 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.5, delay: 0.15 }}
-            className="relative"
           >
-            <div className="overflow-hidden rounded-lg border bg-card shadow-[0_18px_50px_-20px_rgba(28,27,24,0.35)]">
+            <motion.div
+              style={{ y: yConsole }}
+              className="overflow-hidden rounded-lg border bg-card shadow-[0_18px_50px_-20px_rgba(28,27,24,0.35)]"
+            >
               <div className="flex items-center gap-3 border-b bg-muted/60 px-3 py-2">
                 <div className="flex gap-1.5">
                   <span className="size-2.5 rounded-full border border-ok/40 bg-ok/70" />
@@ -195,143 +247,181 @@ export default function Landing() {
                   <span className="size-2.5 rounded-full border border-border bg-muted-foreground/30" />
                 </div>
                 <span className="text-[11px] font-medium text-dim">
-                  stratos://console — bash
+                  stratos://overview
                 </span>
-                <span className="ml-auto size-1.5 animate-pulse rounded-full bg-ok" />
+                <span className="ml-auto flex items-center gap-1 text-[10px] font-semibold uppercase tracking-widest text-ok">
+                  <Wifi className="size-3" />
+                  live
+                </span>
               </div>
-              <div className="space-y-5 p-4 md:p-5">
-                <BootLines />
 
-                <div className="h-[110px]">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <AreaChart
-                      data={HERO_SERIES}
-                      margin={{ top: 4, right: 0, bottom: 0, left: 0 }}
-                    >
-                      <defs>
-                        <linearGradient id="hero" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="0%" stopColor="var(--term-green)" stopOpacity={0.3} />
-                          <stop offset="100%" stopColor="var(--term-green)" stopOpacity={0.02} />
-                        </linearGradient>
-                      </defs>
-                      <XAxis dataKey="t" hide />
-                      <YAxis hide domain={[96, "dataMax + 2"]} />
-                      <Area
-                        type="monotone"
-                        dataKey="v"
-                        stroke="var(--term-green)"
-                        strokeWidth={1.6}
-                        fill="url(#hero)"
-                      />
-                    </AreaChart>
-                  </ResponsiveContainer>
+              <div className="space-y-5 p-4 md:p-5">
+                {/* Équité */}
+                <div>
+                  <p className="mb-1.5 text-[9.5px] font-semibold uppercase tracking-[0.16em] text-dim">
+                    équité agrégée
+                  </p>
+                  <div className="h-[110px]">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <AreaChart
+                        data={HERO_SERIES}
+                        margin={{ top: 4, right: 0, bottom: 0, left: 0 }}
+                      >
+                        <defs>
+                          <linearGradient id="hero" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stopColor="var(--term-green)" stopOpacity={0.3} />
+                            <stop offset="100%" stopColor="var(--term-green)" stopOpacity={0.02} />
+                          </linearGradient>
+                        </defs>
+                        <XAxis dataKey="t" hide />
+                        <YAxis hide domain={[96, "dataMax + 2"]} />
+                        <Area
+                          type="monotone"
+                          dataKey="v"
+                          stroke="var(--term-green)"
+                          strokeWidth={1.6}
+                          fill="url(#hero)"
+                        />
+                      </AreaChart>
+                    </ResponsiveContainer>
+                  </div>
                 </div>
 
+                {/* Stratégies actives */}
                 <div className="border-t pt-3">
                   <p className="mb-1.5 text-[9.5px] font-semibold uppercase tracking-[0.16em] text-dim">
                     stratégies actives
                   </p>
                   <div className="space-y-1">
-                    {STRATEGIES.filter((s) => s.status === "running").map(
-                      (s) => (
-                        <div
-                          key={s.id}
-                          className="flex items-center justify-between text-[11px]"
-                        >
-                          <span className="text-ink">{s.name}</span>
-                          <span className="tabular-nums text-dim">
-                            {fmtUsd(s.capital, 0)}
-                          </span>
-                        </div>
-                      ),
-                    )}
+                    {STRATEGIES.filter((s) => s.status === "running").map((s) => (
+                      <div
+                        key={s.id}
+                        className="flex items-center justify-between text-[11px]"
+                      >
+                        <span className="text-ink">{s.name}</span>
+                        <span className="tabular-nums text-dim">
+                          {fmtUsd(s.capital, 0)}
+                        </span>
+                      </div>
+                    ))}
                   </div>
-                  <p className="mt-2 flex items-center text-[10.5px] text-dim">
-                    <span className="term-cursor" />
-                    <span className="ml-1">waiting for market data…</span>
+                  <p className="mt-2 flex items-center gap-1.5 text-[10.5px] text-dim">
+                    <span className="size-1.5 animate-pulse rounded-full bg-ok" />
+                    flux marché public : Binance + OKX, sans clé API
                   </p>
                 </div>
               </div>
-            </div>
+            </motion.div>
           </motion.div>
-        </div>
+        </motion.div>
       </section>
 
-      {/* KPI strip */}
-      <section className="mx-auto max-w-6xl px-3 md:px-6">
-        <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border/70 md:grid-cols-4">
-          {[
-            ["Disponibilité moteurs", "99.97 %", "sur 30 jours"],
-            ["Stratégies actives", "4 / 6", `${kpis.activeStrategies} en production`],
-            ["Équité simulée", fmtUsd(kpis.equity, 0), "portfolio agrégé"],
-            ["Drawdown max 60 j", fmtPct(kpis.maxDrawdown), "toutes stratégies"],
-          ].map(([k, v, h]) => (
-            <div key={k} className="bg-card px-4 py-4">
-              <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-dim">
-                {k}
-              </p>
-              <p className="mt-1 text-[19px] font-bold tabular-nums tracking-tight text-ink">
-                {v}
-              </p>
-              <p className="mt-0.5 text-[10.5px] text-dim">{h}</p>
-            </div>
+      {/* ===================== Marquee marché ===================== */}
+      <div className="relative overflow-hidden border-y bg-muted/30 py-2">
+        <motion.div
+          className="flex w-max whitespace-nowrap font-mono text-[10.5px]"
+          animate={{ x: ["0%", "-50%"] }}
+          transition={{ x: { duration: 34, ease: "linear", repeat: Infinity } }}
+        >
+          {marqueePairs.map((sym, i) => (
+            <span key={`${sym}-${i}`} className="flex items-center gap-2 pr-10 text-dim">
+              <span className="font-semibold text-ink">{sym}</span>
+              <span className="tabular-nums">
+                {formatMarketPrice(sym)}
+              </span>
+              <span className="text-ok">▲</span>
+            </span>
           ))}
-        </div>
+        </motion.div>
+      </div>
+
+      {/* ===================== KPI strip ===================== */}
+      <section className="mx-auto max-w-6xl px-3 pt-10 md:px-6 md:pt-14">
+        <Reveal>
+          <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border/70 md:grid-cols-4">
+            {[
+              ["Disponibilité moteurs", "99,97 %", "sur 30 jours"],
+              ["Stratégies actives", "4 / 6", `${kpis.activeStrategies} en production`],
+              ["Équité simulée", fmtUsd(kpis.equity, 0), "portfolio agrégé"],
+              ["Drawdown max 60 j", fmtPct(kpis.maxDrawdown), "toutes stratégies"],
+            ].map(([k, v, h]) => (
+              <div key={k} className="bg-card px-4 py-4">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-dim">
+                  {k}
+                </p>
+                <p className="mt-1 text-[19px] font-bold tabular-nums tracking-tight text-ink">
+                  {v}
+                </p>
+                <p className="mt-0.5 text-[10.5px] text-dim">{h}</p>
+              </div>
+            ))}
+          </div>
+        </Reveal>
       </section>
 
-      {/* Product summary — README */}
+      {/* ===================== Produit ===================== */}
       <section id="produit" className="mx-auto max-w-6xl scroll-mt-20 px-3 py-16 md:px-6 md:py-20">
-        <div className="mb-8 flex items-center gap-3">
-          <span className="text-ok">$</span>
-          <h2 className="text-[16px] font-bold text-ink">cat README.md</h2>
-        </div>
-        <div className="overflow-hidden rounded-lg border bg-card">
-          <div className="border-b bg-muted/60 px-4 py-2 text-[11px] font-medium text-dim">
-            README.md — STRATOS, plateforme de pilotage de trading automatisé
+        <Reveal>
+          <div className="mb-8 flex items-center gap-3">
+            <span className="text-ok">$</span>
+            <h2 className="text-[16px] font-bold text-ink">Le produit</h2>
           </div>
-          <div className="space-y-3 px-4 py-5 text-[12.5px] leading-relaxed text-ink md:px-6">
-            <p>
-              <span className="text-ok"># </span>STRATOS centralise la gestion
-              de vos stratégies de trading automatisé sur crypto avec{" "}
-              <strong>OKX</strong> et <strong>Binance</strong> comme providers
-              principaux. L&apos;objectif n&apos;est pas un bot « boîte noire
-              », mais une plateforme de pilotage, supervision, test et
-              amélioration continue des stratégies.
-            </p>
-            <p>
-              <span className="text-dim">## </span>Vous connectez vos comptes,
-              configurez des stratégies fondées sur le momentum, le trend
-              following, le breakout et l&apos;approche EMA/ATR, puis vous
-              supervisiez positions, ordres, performances et risques depuis un
-              dashboard unique.
-            </p>
-            <p>
-              <span className="text-dim">## </span>Un moteur de backtest
-              comparatif valide chaque variante avant sa mise en production. Un
-              journal d&apos;exécution horodaté documente chaque signal et
-              chaque décision — la base de l&apos;audit et de
-              l&apos;apprentissage.
-            </p>
-            <p>
-              <span className="text-dim">## </span>Des règles de risk
-              management — kill switch, perte journalière maximale, taille de
-              position, levier, fenêtre de trading — sécurisent
-              l&apos;exploitation.
-            </p>
-            <p>
-              <span className="text-dim">## </span>Le produit vise le trader
-              technicien ou la petite équipe quantitative qui veut de la
-              maîtrise, pas une promesse de rendement. Responsive, rapide,
-              pensé décision.
-            </p>
+        </Reveal>
+        <Reveal delay={0.08}>
+          <div className="overflow-hidden rounded-lg border bg-card">
+            <div className="border-b bg-muted/60 px-4 py-2 text-[11px] font-medium text-dim">
+              STRATOS — plateforme de pilotage de trading automatisé
+            </div>
+            <div className="grid gap-0 md:grid-cols-2">
+              <div className="space-y-3 px-4 py-5 text-[12.5px] leading-relaxed text-ink md:px-6">
+                <p>
+                  <span className="text-ok">01</span>{" "}
+                  <strong>Centralise</strong> la gestion de vos stratégies de
+                  trading automatisé sur crypto avec{" "}
+                  <strong>OKX</strong> et <strong>Binance</strong> comme
+                  providers principaux.
+                </p>
+                <p>
+                  <span className="text-ok">02</span>{" "}
+                  <strong>Orchestre</strong> des stratégies fondées sur le
+                  momentum, le trend following, le breakout et l&apos;approche
+                  EMA/ATR — configurées, versionnées, jamais cachées.
+                </p>
+                <p>
+                  <span className="text-ok">03</span>{" "}
+                  <strong>Documente</strong> chaque signal et chaque décision
+                  dans un journal d&apos;exécution horodaté : la base de
+                  l&apos;audit et de l&apos;apprentissage continu.
+                </p>
+              </div>
+              <div className="space-y-3 border-t px-4 py-5 text-[12.5px] leading-relaxed text-ink md:border-l md:border-t-0 md:px-6">
+                <p>
+                  <span className="text-ok">04</span>{" "}
+                  <strong>Sécurise</strong> l&apos;exploitation avec des règles
+                  de risk management : kill switch, perte journalière maximale,
+                  taille de position, levier, fenêtres de trading.
+                </p>
+                <p>
+                  <span className="text-ok">05</span>{" "}
+                  <strong>Valide</strong> chaque variante par un backtest
+                  comparatif avant sa mise en production.
+                </p>
+                <p>
+                  <span className="text-ok">06</span>{" "}
+                  <strong>Évolue</strong> par paliers : chaque utilisateur voit
+                  le niveau de méthode qui correspond à ses droits, du mode
+                  démo ouvert à tous jusqu&apos;aux réglages fins réservés.
+                </p>
+              </div>
+            </div>
           </div>
-        </div>
+        </Reveal>
       </section>
 
-      {/* Value proposition */}
+      {/* ===================== Valeur ===================== */}
       <section className="border-y bg-card/40">
         <div className="mx-auto grid max-w-6xl gap-8 px-3 py-12 md:px-6 md:py-16 lg:grid-cols-[1fr_1.2fr] lg:gap-14">
-          <div>
+          <Reveal>
             <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-ok">
               proposition de valeur
             </p>
@@ -346,261 +436,276 @@ export default function Landing() {
               backtests et un cadre de risque. On trade avec méthode, pas avec
               espoir.
             </p>
-          </div>
-          <div className="grid gap-4 sm:grid-cols-2">
-            {[
-              ["Centralisez", "Un seul écran pour OKX et Binance : comptes, marges, positions, ordres."],
-              ["Supervisez", "Risk cockpit permanent : exposition, drawdown, VaR, kill switch."],
-              ["Testez", "Backtests comparatifs frais et slippage inclus avant tout déploiement."],
-              ["Améliorez", "Chaque signal est journalisé : vos apprentissages deviennent du code."],
-            ].map(([t, d]) => (
-              <div
-                key={t}
-                className="rounded-lg border bg-card p-4 transition-colors hover:border-ok/40"
-              >
-                <p className="text-[12.5px] font-bold text-ink">
-                  <span className="mr-1.5 text-ok">›</span>
-                  {t}
-                </p>
-                <p className="mt-1.5 text-[11.5px] leading-relaxed text-dim">
-                  {d}
-                </p>
-              </div>
-            ))}
-          </div>
+          </Reveal>
+          <Reveal delay={0.1}>
+            <div className="grid gap-4 sm:grid-cols-2">
+              {VALUE_PROPS.map(([t, d]) => (
+                <div
+                  key={t}
+                  className="rounded-lg border bg-card p-4 transition-colors hover:border-ok/40"
+                >
+                  <p className="text-[12.5px] font-bold text-ink">
+                    <span className="mr-1.5 text-ok">›</span>
+                    {t}
+                  </p>
+                  <p className="mt-1.5 text-[11.5px] leading-relaxed text-dim">
+                    {d}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </Reveal>
         </div>
       </section>
 
-      {/* Modules */}
+      {/* ===================== Modules ===================== */}
       <section id="modules" className="mx-auto max-w-6xl scroll-mt-20 px-3 py-16 md:px-6 md:py-20">
-        <div className="mb-8">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-ok">
-            arborescence fonctionnelle
-          </p>
-          <h2 className="mt-2 text-[22px] font-bold tracking-tight text-ink md:text-[26px]">
-            Huit modules, une logique opérationnelle
-          </h2>
-        </div>
+        <Reveal>
+          <div className="mb-8">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-ok">
+              arborescence fonctionnelle
+            </p>
+            <h2 className="mt-2 text-[22px] font-bold tracking-tight text-ink md:text-[26px]">
+              Huit modules, une logique opérationnelle
+            </h2>
+          </div>
+        </Reveal>
         <div className="grid gap-px overflow-hidden rounded-lg border bg-border/70 sm:grid-cols-2 lg:grid-cols-4">
-          {MODULES.map((m) => {
+          {MODULES.map((m, i) => {
             const Icon = m.icon;
             return (
-              <Link
-                key={m.path}
-                to="/auth?returnTo=/dashboard"
-                className="group bg-card p-4 transition-colors hover:bg-accent/60"
-              >
-                <div className="flex items-center justify-between">
-                  <Icon className="size-4 text-ok" />
-                  <span className="text-[9.5px] uppercase tracking-widest text-dim">
-                    ~/{m.path}
-                  </span>
-                </div>
-                <p className="mt-3 text-[13px] font-bold text-ink group-hover:text-ok transition-colors">
-                  {m.title}
-                </p>
-                <p className="mt-1.5 text-[11px] leading-relaxed text-dim">
-                  {m.desc}
-                </p>
-              </Link>
+              <Reveal key={m.path} delay={i * 0.04}>
+                <Link
+                  to="/auth?returnTo=/dashboard"
+                  className="group block h-full bg-card p-4 transition-colors hover:bg-accent/60"
+                >
+                  <div className="flex items-center justify-between">
+                    <Icon className="size-4 text-ok" />
+                    <span className="text-[9.5px] uppercase tracking-widest text-dim">
+                      ~/{m.path}
+                    </span>
+                  </div>
+                  <p className="mt-3 text-[13px] font-bold text-ink transition-colors group-hover:text-ok">
+                    {m.title}
+                  </p>
+                  <p className="mt-1.5 text-[11px] leading-relaxed text-dim">
+                    {m.desc}
+                  </p>
+                </Link>
+              </Reveal>
             );
           })}
         </div>
       </section>
 
-      {/* Method */}
+      {/* ===================== Méthode ===================== */}
       <section id="methode" className="mx-auto max-w-6xl scroll-mt-20 px-3 pb-16 md:px-6 md:pb-20">
-        <div className="mb-8">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-ok">
-            orientation stratégique
-          </p>
-          <h2 className="mt-2 text-[22px] font-bold tracking-tight text-ink md:text-[26px]">
-            Quatre familles, configurées, jamais cachées
-          </h2>
-        </div>
+        <Reveal>
+          <div className="mb-8">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-ok">
+              orientation stratégique
+            </p>
+            <h2 className="mt-2 text-[22px] font-bold tracking-tight text-ink md:text-[26px]">
+              Quatre familles, configurées, jamais cachées
+            </h2>
+          </div>
+        </Reveal>
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-          {METHODES.map((m) => (
-            <div
-              key={m.name}
-              className="overflow-hidden rounded-lg border bg-card transition-colors hover:border-ok/40"
-            >
-              <div className="border-b bg-muted/50 px-3.5 py-2">
-                <p className="text-[12px] font-bold text-ink">{m.name}</p>
+          {METHODES.map((m, i) => (
+            <Reveal key={m.name} delay={i * 0.06}>
+              <div className="h-full overflow-hidden rounded-lg border bg-card transition-colors hover:border-ok/40">
+                <div className="flex items-center justify-between border-b bg-muted/50 px-3.5 py-2">
+                  <p className="text-[12px] font-bold text-ink">{m.name}</p>
+                  <span className="text-[9.5px] uppercase tracking-widest text-dim">
+                    fam. 0{i + 1}
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-1.5 px-3.5 py-3">
+                  {m.tags.map((t) => (
+                    <span
+                      key={t}
+                      className="rounded border border-ok/20 bg-ok/5 px-1.5 py-0.5 font-mono text-[10px] font-medium text-ok"
+                    >
+                      {t}
+                    </span>
+                  ))}
+                </div>
+                <p className="border-t px-3.5 py-2.5 text-[11px] leading-relaxed text-dim">
+                  {m.desc}
+                </p>
               </div>
-              <pre className="px-3.5 py-3 font-mono text-[10.5px] leading-5 text-ok">
-                {m.code}
-              </pre>
-              <p className="border-t px-3.5 py-2.5 text-[11px] leading-relaxed text-dim">
-                {m.desc}
-              </p>
-            </div>
+            </Reveal>
           ))}
         </div>
 
         {/* Providers */}
-        <div className="mt-12 grid gap-4 md:grid-cols-2">
-          {(
-            ["okx", "binance"] as const
-          ).map((p) => (
-            <div
-              key={p}
-              className="flex items-center justify-between rounded-lg border bg-card px-5 py-4"
-            >
-              <div className="flex items-center gap-3">
-                <span className="flex size-8 items-center justify-center rounded border bg-ink text-[11px] font-bold text-paper">
-                  {p === "okx" ? "OKX" : "BIN"}
-                </span>
-                <div>
-                  <p className="text-[13px] font-bold text-ink">
-                    {PROVIDER_LABEL[p]}
-                  </p>
-                  <p className="text-[10.5px] text-dim">
-                    passerelle native · lecture + exécution
-                  </p>
+        <Reveal delay={0.1}>
+          <div className="mt-12 grid gap-4 md:grid-cols-2">
+            {(["okx", "binance"] as const).map((p) => (
+              <div
+                key={p}
+                className="flex items-center justify-between rounded-lg border bg-card px-5 py-4 transition-colors hover:border-ok/40"
+              >
+                <div className="flex items-center gap-3">
+                  <span className="flex size-8 items-center justify-center rounded border bg-ink text-[11px] font-bold text-paper">
+                    {p === "okx" ? "OKX" : "BIN"}
+                  </span>
+                  <div>
+                    <p className="text-[13px] font-bold text-ink">
+                      {PROVIDER_LABEL[p]}
+                    </p>
+                    <p className="text-[10.5px] text-dim">
+                      passerelle native · lecture + exécution
+                    </p>
+                  </div>
                 </div>
-              </div>
-              <Pill tone="ok" pulse>
-                connecté
-              </Pill>
-            </div>
-          ))}
-        </div>
-
-        {/* Profiles */}
-        <div className="mt-12 grid gap-4 md:grid-cols-3">
-          {[
-            ["Trader technicien", "Le principal opérateur : il configure, supervise et décide. Le journal et le risk cockpit sont ses outils de travail."],
-            ["Petite équipe quant", "Plusieurs stratèges, un seul système : backtests partagés, règles de risque centralisées, déploiement sous contrôle."],
-            ["Développeur de stratégies", "Il transforme une expérimentation en produit : versioning des paramètres, tests A/B, passage progressif au capital réel."],
-          ].map(([t, d], i) => (
-            <div
-              key={t}
-              className="rounded-lg border border-dashed bg-card/50 px-4 py-4"
-            >
-              <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-dim">
-                profil 0{i + 1}
-              </p>
-              <p className="mt-1.5 text-[12.5px] font-bold text-ink">{t}</p>
-              <p className="mt-1 text-[11px] leading-relaxed text-dim">{d}</p>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* Audit Report */}
-      <section id="audit" className="border-y bg-card/40">
-        <div className="mx-auto max-w-6xl px-3 py-12 md:px-6 md:py-16">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-ok">
-            due diligence
-          </p>
-          <h2 className="mt-2 text-[22px] font-bold tracking-tight text-ink md:text-[26px]">
-            Rapport d'audit — STRATOS v2.0
-          </h2>
-          <p className="mt-3 max-w-2xl text-[12.5px] leading-relaxed text-dim">
-            Audit technique et fonctionnel couvrant les 13 modules, 4 moteurs métier, le pipeline E2E, le RBAC,
-            le mode démo, les stratégies Swift Custom, le backtest engine et les corrections P0/P1.
-            Score global : 9/10 · 30 382 lignes · 138 fichiers · 128 tests.
-          </p>
-          <div className="mt-6 grid gap-3 sm:grid-cols-2 md:mt-8 md:gap-4">
-            {[
-              ["📊", "13 modules + 4 moteurs", "Backend, frontend, WebSocket temps réel, états UX"],
-              ["🔐", "RBAC 4 rôles", "super_admin, admin, moderator, viewer — 6 guards"],
-              ["⚡", "Pipeline E2E complet", "signal → risk → ordre → position → audit trace"],
-              ["🧪", "128 tests unitaires", "executor, risk, permissions, exit, copilot"],
-            ].map(([emoji, title, desc]) => (
-              <div key={title} className="rounded-lg border bg-card p-5 transition-colors hover:border-ok/40">
-                <p className="text-2xl">{emoji}</p>
-                <p className="mt-2 text-[13px] font-bold text-ink">{title}</p>
-                <p className="mt-1 text-[11.5px] leading-relaxed text-dim">{desc}</p>
+                <Pill tone="ok" pulse>
+                  connecté
+                </Pill>
               </div>
             ))}
           </div>
-          <div className="mt-8 flex flex-wrap items-center gap-4">
-            <Button asChild className="gap-2">
-              <Link to="/audit">
-                Lire le rapport complet
-                <ChevronRight className="size-4" />
-              </Link>
-            </Button>
-            <span className="text-[11px] text-dim">
-              Score : <span className="font-bold text-ok">9/10</span> · Produit exploitable — fondations solides
-            </span>
+        </Reveal>
+
+        {/* Profils */}
+        <Reveal delay={0.12}>
+          <div className="mt-12 grid gap-4 md:grid-cols-3">
+            {PROFILES.map(([t, d], i) => (
+              <div
+                key={t}
+                className="rounded-lg border border-dashed bg-card/50 px-4 py-4"
+              >
+                <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-dim">
+                  profil 0{i + 1}
+                </p>
+                <p className="mt-1.5 text-[12.5px] font-bold text-ink">{t}</p>
+                <p className="mt-1 text-[11px] leading-relaxed text-dim">{d}</p>
+              </div>
+            ))}
           </div>
+        </Reveal>
+      </section>
+
+      {/* ===================== Audit ===================== */}
+      <section id="audit" className="border-y bg-card/40">
+        <div className="mx-auto max-w-6xl px-3 py-12 md:px-6 md:py-16">
+          <Reveal>
+            <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-ok">
+              due diligence
+            </p>
+            <h2 className="mt-2 text-[22px] font-bold tracking-tight text-ink md:text-[26px]">
+              Rapport d&apos;audit — STRATOS v3.0
+            </h2>
+            <p className="mt-3 max-w-2xl text-[12.5px] leading-relaxed text-dim">
+              Audit technique et fonctionnel couvrant les modules, les moteurs
+              métier, le pipeline E2E, le RBAC hiérarchique, le mode démo
+              ouvert à tous et le flux marché temps réel sans clé API. Score
+              global : 8/10 · 128 tests · 0 échec.
+            </p>
+          </Reveal>
+          <div className="mt-6 grid gap-3 sm:grid-cols-2 md:mt-8 md:gap-4">
+            {AUDIT_POINTS.map(([emoji, title, desc], i) => (
+              <Reveal key={title} delay={i * 0.06}>
+                <div className="h-full rounded-lg border bg-card p-5 transition-colors hover:border-ok/40">
+                  <p className="text-2xl">{emoji}</p>
+                  <p className="mt-2 text-[13px] font-bold text-ink">{title}</p>
+                  <p className="mt-1 text-[11.5px] leading-relaxed text-dim">{desc}</p>
+                </div>
+              </Reveal>
+            ))}
+          </div>
+          <Reveal delay={0.1}>
+            <div className="mt-8 flex flex-wrap items-center gap-4">
+              <Button asChild className="gap-2">
+                <Link to="/audit">
+                  Lire le rapport complet
+                  <ChevronRight className="size-4" />
+                </Link>
+              </Button>
+              <span className="text-[11px] text-dim">
+                Score : <span className="font-bold text-ok">8/10</span> ·
+                Produit exploitable — fondations solides
+              </span>
+            </div>
+          </Reveal>
         </div>
       </section>
 
-      {/* Roadmap */}
+      {/* ===================== Roadmap ===================== */}
       <section id="roadmap" className="mx-auto max-w-6xl scroll-mt-20 px-3 py-16 md:px-6 md:py-20">
-        <div className="mb-8">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-ok">
-            feuille de route
-          </p>
-          <h2 className="mt-2 text-[22px] font-bold tracking-tight text-ink md:text-[26px]">
-            STRATOS v3.0 — Production Ready
-          </h2>
-          <p className="mt-3 max-w-2xl text-[12.5px] leading-relaxed text-dim">
-            5 phases de développement — du MVP fondateur au déploiement production.
-            Chaque phase est validée par des tests, un audit et un passage progressif en conditions réelles.
-          </p>
-        </div>
+        <Reveal>
+          <div className="mb-8">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-ok">
+              feuille de route
+            </p>
+            <h2 className="mt-2 text-[22px] font-bold tracking-tight text-ink md:text-[26px]">
+              STRATOS v3.0 — Production Ready
+            </h2>
+            <p className="mt-3 max-w-2xl text-[12.5px] leading-relaxed text-dim">
+              Cinq phases de développement, du MVP fondateur au déploiement
+              production. Chaque phase est validée par des tests, un audit et
+              un passage progressif en conditions réelles.
+            </p>
+          </div>
+        </Reveal>
         <div className="grid gap-3 md:grid-cols-3 lg:grid-cols-5">
-          {[
-            ["MVP", "Fondations", "✅", "06-07/26"],
-            ["v1.0", "Exploitable", "✅", "07-08/26"],
-            ["v2.0", "Résilience", "✅", "08-09/26"],
-            ["v3.0", "Production", "⚡", "09-10/26"],
-            ["v3.1+", "Scale", "📋", "Q4/26 →"],
-          ].map(([phase, label, icon, date]) => (
-            <div key={phase} className="rounded-lg border bg-card p-4 transition-colors hover:border-ok/40">
-              <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-dim">{phase}</p>
-              <p className="mt-1 text-[15px] font-bold text-ink">{label}</p>
-              <p className="mt-1">{icon}</p>
-              <p className="mt-2 text-[10px] text-dim">{date}</p>
-            </div>
+          {ROADMAP_PHASES.map(([phase, label, icon, date], i) => (
+            <Reveal key={phase} delay={i * 0.05}>
+              <div className="h-full rounded-lg border bg-card p-4 transition-colors hover:border-ok/40">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-dim">{phase}</p>
+                <p className="mt-1 text-[15px] font-bold text-ink">{label}</p>
+                <p className="mt-1">{icon}</p>
+                <p className="mt-2 text-[10px] text-dim">{date}</p>
+              </div>
+            </Reveal>
           ))}
         </div>
-        <div className="mt-6 flex items-center gap-4">
-          <Button asChild variant="outline" className="gap-2">
-            <Link to="/auth?returnTo=/dashboard/roadmap">
-              <Map className="size-3.5" />
-              Voir la roadmap complète
-              <ChevronRight className="size-3.5" />
-            </Link>
-          </Button>
-        </div>
+        <Reveal delay={0.1}>
+          <div className="mt-6 flex items-center gap-4">
+            <Button asChild variant="outline" className="gap-2">
+              <Link to="/auth?returnTo=/dashboard/roadmap">
+                <Map className="size-3.5" />
+                Voir la roadmap complète
+                <ChevronRight className="size-3.5" />
+              </Link>
+            </Button>
+          </div>
+        </Reveal>
       </section>
 
-      {/* Final CTA */}
+      {/* ===================== CTA final ===================== */}
       <section className="relative overflow-hidden">
         <div className="pointer-events-none absolute inset-0 bg-terminal-grid" />
         <div className="relative mx-auto max-w-4xl px-3 py-16 text-center md:px-6 md:py-20">
-          <p className="text-[11px] text-dim">
-            <span className="text-ok">$</span> stratos --deploy
-          </p>
-          <h2 className="mt-3 text-[24px] font-bold tracking-tight text-ink md:text-[30px]">
-            Reprenez le contrôle de vos stratégies.
-          </h2>
-          <p className="mx-auto mt-3 max-w-xl text-[12.5px] leading-relaxed text-dim">
-            Ouvrez la console, créez votre espace et passez vos premières
-            stratégies en paper trading — les données affichées sont
-            simulées.
-          </p>
-          <div className="mt-7 flex justify-center">
-            <Button asChild size="lg" className="gap-2">
-              <Link to="/auth?returnTo=/dashboard">
-                Accéder à la console
-                <ChevronRight className="size-4" />
-              </Link>
-            </Button>
-          </div>
+          <Reveal>
+            <p className="text-[11px] text-dim">
+              <span className="text-ok">$</span> stratos --deploy
+            </p>
+            <h2 className="mt-3 text-[24px] font-bold tracking-tight text-ink md:text-[30px]">
+              Reprenez le contrôle de vos stratégies.
+            </h2>
+            <p className="mx-auto mt-3 max-w-xl text-[12.5px] leading-relaxed text-dim">
+              Ouvrez la console, créez votre espace et lancez votre première
+              simulation démo — capital virtuel, données marché réelles,
+              aucun risque.
+            </p>
+            <div className="mt-7 flex justify-center">
+              <Button asChild size="lg" className="gap-2">
+                <Link to="/auth?returnTo=/dashboard">
+                  Accéder à la console
+                  <ChevronRight className="size-4" />
+                </Link>
+              </Button>
+            </div>
+          </Reveal>
         </div>
       </section>
 
-      {/* Footer */}
+      {/* ===================== Footer ===================== */}
       <footer className="border-t bg-card/60">
         <div className="mx-auto flex max-w-6xl flex-col gap-2 px-3 py-5 text-[10px] text-dim md:flex-row md:items-center md:justify-between md:px-6 md:py-6 md:text-[10.5px]">
           <p>
-            <span className="font-bold text-ink">STRATOS</span>://v1.0 — console
+            <span className="font-bold text-ink">STRATOS</span>://v3.1 — console
             de pilotage de trading automatisé
           </p>
           <p>

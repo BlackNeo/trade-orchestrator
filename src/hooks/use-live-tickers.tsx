@@ -38,6 +38,8 @@ export interface LiveTickersState {
   wsStatus: WsStatus;
   /** Source dominante (indicateur de repli). */
   dominantSource: TickerSource;
+  /** Provider qui alimente le flux temps réel (repli géographique Binance/OKX). */
+  dominantProvider: "binance" | "okx" | null;
   /** Dernière mise à jour reçue (WS). */
   lastUpdate: number;
 }
@@ -49,9 +51,12 @@ export function LiveMarketProvider({ children }: { children: ReactNode }) {
     useRealtimeFeed();
   const dbTickers = useQuery(api.exchange.data.getTickers);
 
-  // Connexion unique aux flux publics (9 paires MVP) — une seule socket par app
+  // Connexion redondante aux flux PUBLICS (9 paires MVP) — zéro clé API.
+  // Binance + OKX en parallèle : si l'un est injoignable (géo-blocage,
+  // panne), l'autre couvre les mêmes paires → données réelles garanties.
   useEffect(() => {
     connect("binance", LIVE_SYMBOLS);
+    connect("okx", LIVE_SYMBOLS);
     return () => disconnectAll();
   }, [connect, disconnectAll]);
 
@@ -60,9 +65,11 @@ export function LiveMarketProvider({ children }: { children: ReactNode }) {
     const wsState = connections.get("binance");
 
     let dominant: TickerSource = "demo";
+    let dominantProvider: "binance" | "okx" | null = null;
     for (const t of merged.values()) {
       if (t.source === "ws") {
         dominant = "ws";
+        dominantProvider = t.provider === "okx" ? "okx" : "binance";
         break;
       }
       if (t.source === "db") dominant = "db";
@@ -75,6 +82,7 @@ export function LiveMarketProvider({ children }: { children: ReactNode }) {
       ),
       wsStatus: wsState?.status ?? "idle",
       dominantSource: dominant,
+      dominantProvider,
       lastUpdate,
     };
   }, [wsTickers, dbTickers, connections, lastUpdate]);

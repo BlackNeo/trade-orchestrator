@@ -13,6 +13,7 @@ import { TermWindow } from "@/components/terminal/TermWindow";
 import { useOverview, type OverviewKPIs } from "@/hooks/use-overview";
 import { useSyncExchangeData } from "@/hooks/use-exchange";
 import { useDemoAccount } from "@/hooks/use-demo";
+import { DemoLauncher } from "@/components/demo/DemoLauncher";
 import { useAuth } from "@/hooks/use-auth";
 import { useLiveTickers } from "@/hooks/use-live-tickers";
 import { DETAILED_ACCESS, SENSITIVE_ACCESS } from "@/lib/access";
@@ -213,16 +214,22 @@ function OverviewEmpty() {
           Vue d&apos;ensemble
         </h1>
       </div>
-      <div className="rounded-lg border border-dashed border-border p-12 text-center">
-        <Activity className="mx-auto size-8 text-dim/40" />
-        <p className="mt-3 text-[13px] font-semibold text-ink">Aucune donnée disponible</p>
-        <p className="mt-1 text-[12px] text-dim">
-          Connectez une clé API Binance ou OKX dans Settings pour commencer.
+      <DemoLauncher />
+
+      <div className="rounded-lg border border-dashed border-border p-8 text-center">
+        <Activity className="mx-auto size-7 text-dim/40" />
+        <p className="mt-3 text-[12.5px] font-semibold text-ink">
+          Aucun provider connecté
+        </p>
+        <p className="mt-1 text-[11.5px] text-dim">
+          Pour passer en données live (clés API Binance ou OKX), configurez un
+          connecteur dans Settings.
         </p>
         <Button
           size="sm"
+          variant="outline"
           className="mt-4 gap-1.5 font-mono"
-          onClick={() => window.location.href = "/dashboard/settings"}
+          onClick={() => (window.location.href = "/dashboard/settings")}
         >
           Configurer un provider
         </Button>
@@ -319,6 +326,9 @@ export function Overview() {
           )}
         </div>
       </div>
+
+      {/* ---- Mode démo — ouvert à tous les rôles (P0) ---- */}
+      <DemoLauncher />
 
       {/* ---- Live Market (flux public Binance → DB → démo) ---- */}
       <TermWindow title="market://live" accent="green">

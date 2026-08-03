@@ -1,6 +1,6 @@
 import { Pill, type PillTone } from "@/components/terminal/Pill";
 import { useAuth } from "@/hooks/use-auth";
-import { LiveMarketProvider } from "@/hooks/use-live-tickers";
+import { LiveMarketProvider, useLiveTickers } from "@/hooks/use-live-tickers";
 import { useOverview } from "@/hooks/use-overview";
 import { cn } from "@/lib/utils";
 import { CONNECTORS } from "@/lib/trading-data";
@@ -188,6 +188,7 @@ export default function Dashboard() {
   const { user, signOut } = useAuth();
   const navigate = useNavigate();
   const section = useSection();
+  const { wsStatus, dominantProvider } = useLiveTickers();
   const { session, setActiveModule } = useSession();
   const emergencyStop = useEmergencyStop();
   const { settings } = useSettings();
@@ -352,6 +353,7 @@ export default function Dashboard() {
   );
 
   return (
+    <LiveMarketProvider>
     <div className="flex min-h-screen bg-background text-foreground">
       {/* ---- Mobile Sidebar (Sheet) ---- */}
       {mobileMenuOpen && (
@@ -441,6 +443,12 @@ export default function Dashboard() {
             )}>
               {kpis.dataFreshness === "real" ? "● live" : "○ estimé"}
             </span>
+            {wsStatus === "connected" && dominantProvider && (
+              <span className="flex shrink-0 items-center gap-1 rounded-full border border-ok/20 bg-ok/5 px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-[0.06em] text-ok">
+                <span className="size-1.5 animate-pulse rounded-full bg-ok" />
+                ws·{dominantProvider.toUpperCase()}
+              </span>
+            )}
             <div className="flex-1" />
             <span className={cn(
               "hidden shrink-0 items-center gap-1 rounded px-1.5 py-0.5 font-mono text-[10px] lg:flex",
@@ -462,7 +470,7 @@ export default function Dashboard() {
 
         {/* Content */}
         <main className="w-full max-w-full flex-1 px-3 py-4 md:px-6 md:py-6">
-          <LiveMarketProvider>{module}</LiveMarketProvider>
+          {module}
         </main>
 
         <footer className="border-t px-3 py-3 text-[10px] text-dim md:px-6 md:text-[10.5px]">
@@ -470,5 +478,6 @@ export default function Dashboard() {
         </footer>
       </div>
     </div>
+    </LiveMarketProvider>
   );
 }
