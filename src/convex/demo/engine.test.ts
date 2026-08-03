@@ -8,11 +8,12 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
    Le risk gate lui-même est couvert par risk.test.ts.
    ============================================================ */
 
-const mocks = vi.hoisted(() => ({
+// Références partagées pour les factories de mock (compatibles vitest & bun test).
+const mocks = {
   binanceFetchKlines: vi.fn(),
   okxFetchKlines: vi.fn(),
   riskGate: vi.fn(),
-}));
+};
 
 vi.mock("../exchange/binance", () => ({
   fetchKlines: mocks.binanceFetchKlines,
@@ -20,10 +21,12 @@ vi.mock("../exchange/binance", () => ({
 vi.mock("../exchange/okx", () => ({
   fetchKlines: mocks.okxFetchKlines,
 }));
-vi.mock("../strategy/risk", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../strategy/risk")>();
-  return { ...actual, evaluateFullRiskGate: mocks.riskGate };
-});
+// Seuls les exports utilisés par le moteur sont fournis — le risk gate est
+// déjà couvert par risk.test.ts.
+vi.mock("../strategy/risk", () => ({
+  evaluateFullRiskGate: mocks.riskGate,
+  DEFAULT_EXTENDED_RISK_CONFIG: {},
+}));
 
 import { runDemoPipeline, runDemoCycle, closeDemoPosition } from "./engine";
 import type { Kline } from "../strategy/schema";
@@ -124,7 +127,11 @@ function makeCtx(
 }
 
 type AnyHandler = (ctx: any, args: any) => Promise<any>;
-const handlerOf = (fn: unknown): AnyHandler => (fn as any).handler;
+// Le wrapper Convex expose le handler brut sous `_handler`.
+const handlerOf = (fn: unknown): AnyHandler => {
+  const f = fn as any;
+  return f._handler ?? f.handler;
+};
 
 beforeEach(() => {
   vi.clearAllMocks();

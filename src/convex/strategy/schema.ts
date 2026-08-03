@@ -417,8 +417,9 @@ export function swiftCustomSignal(klines: Kline[], params: Record<string, string
   const emaSlowP = parseInt(p.ema_slow ?? "20", 10);
   const minGapAtr = parseFloat(p.min_gap_atr ?? "0.4");
   const minMomAtr = parseFloat(p.min_momentum_atr ?? "0.7");
-  const volFloor = parseFloat(p.vol_floor_pct ?? "0.5") / 100;
-  const volCeiling = parseFloat(p.vol_ceiling_pct ?? "4.5") / 100;
+  // Bande de volatilité exprimée en % (même unité que atrPct ci-dessous)
+  const volFloor = parseFloat(p.vol_floor_pct ?? "0.5");
+  const volCeiling = parseFloat(p.vol_ceiling_pct ?? "4.5");
   const adxMin = parseFloat(p.adx_min ?? "0");
   const volumeMult = parseFloat(p.volume_mult ?? "0");
 
