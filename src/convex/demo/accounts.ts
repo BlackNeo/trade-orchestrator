@@ -22,16 +22,25 @@ export const activateDemo = mutation({
     dailyLossLimit: v.number(),
   },
   handler: async (ctx, args) => {
+    // Normaliser : l'utilisateur saisit des valeurs positives (ex: 20, 5)
+    // On les convertit en négatives en interne.
+    const maxDrawdownPct = args.maxDrawdownPct > 0 ? -args.maxDrawdownPct : args.maxDrawdownPct;
+    const dailyLossLimit = args.dailyLossLimit > 0 ? -args.dailyLossLimit : args.dailyLossLimit;
+
     if (args.initialCapital < MIN_DEMO_CAPITAL || args.initialCapital > MAX_DEMO_CAPITAL) {
       throw new Error(
         `Capital démo hors limites (${MIN_DEMO_CAPITAL} – ${MAX_DEMO_CAPITAL} USDT)`,
       );
     }
-    if (args.maxDrawdownPct > 0 || args.maxDrawdownPct < -100) {
-      throw new Error("Drawdown max doit être entre −100 % et 0 %");
+    if (maxDrawdownPct > 0 || maxDrawdownPct < -100) {
+      throw new Error(
+        `Drawdown max doit être entre 0 % et 100 %`,
+      );
     }
-    if (args.dailyLossLimit > 0 || args.dailyLossLimit < -50) {
-      throw new Error("Perte journalière max doit être entre −50 % et 0 %");
+    if (dailyLossLimit > 0 || dailyLossLimit < -50) {
+      throw new Error(
+        `Perte journalière max doit être entre 0 % et 50 %`,
+      );
     }
 
     // Désactiver tout ancien compte démo actif pour cet utilisateur
@@ -63,8 +72,8 @@ export const activateDemo = mutation({
       winningTrades: 0,
       losingTrades: 0,
       isActive: true,
-      maxDrawdownLimit: args.maxDrawdownPct,
-      dailyLossLimit: args.dailyLossLimit,
+      maxDrawdownLimit: maxDrawdownPct,
+      dailyLossLimit: dailyLossLimit,
       autoStopTriggered: false,
       createdAt: now,
       updatedAt: now,
@@ -93,8 +102,8 @@ export const activateDemo = mutation({
         demoConfig: {
           accountId,
           initialCapital: args.initialCapital,
-          maxDrawdownPct: args.maxDrawdownPct,
-          dailyLossLimit: args.dailyLossLimit,
+          maxDrawdownPct: maxDrawdownPct,
+          dailyLossLimit: dailyLossLimit,
         },
         updatedAt: now,
       });
@@ -105,8 +114,8 @@ export const activateDemo = mutation({
         demoConfig: {
           accountId,
           initialCapital: args.initialCapital,
-          maxDrawdownPct: args.maxDrawdownPct,
-          dailyLossLimit: args.dailyLossLimit,
+          maxDrawdownPct: maxDrawdownPct,
+          dailyLossLimit: dailyLossLimit,
         },
         updatedAt: now,
       });

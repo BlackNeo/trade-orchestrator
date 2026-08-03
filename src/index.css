@@ -54,9 +54,9 @@
   --color-dim: var(--term-dim);
   --color-terminal: var(--term-green);
 
-  /* Monospace-first typography */
-  --font-sans: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas,
-    "Liberation Mono", monospace;
+  /* Typography: sans-serif for UI, mono for data */
+  --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas,
     "Liberation Mono", monospace;
 }
@@ -75,7 +75,7 @@
   --term-ink-soft: oklch(0.44 0.01 80);
   --term-paper: oklch(0.976 0.005 85);
   --term-paper-strong: oklch(0.992 0.003 85);
-  --term-dim: oklch(0.52 0.01 80);
+  --term-dim: oklch(0.42 0.01 80);
 
   --background: var(--term-paper);
   --foreground: var(--term-ink);
@@ -117,13 +117,13 @@
   --term-green-soft: oklch(0.22 0.04 150);
   --term-amber: oklch(0.72 0.14 72);
   --term-amber-soft: oklch(0.22 0.04 80);
-  --term-red: oklch(0.6 0.2 27);
+  --term-red: oklch(0.64 0.19 27);
   --term-red-soft: oklch(0.22 0.04 27);
   --term-ink: oklch(0.92 0.005 85);
-  --term-ink-soft: oklch(0.62 0.01 80);
-  --term-paper: oklch(0.15 0.005 85);
-  --term-paper-strong: oklch(0.18 0.003 85);
-  --term-dim: oklch(0.56 0.01 80);
+  --term-ink-soft: oklch(0.68 0.01 80);
+  --term-paper: oklch(0.14 0.004 85);
+  --term-paper-strong: oklch(0.17 0.003 85);
+  --term-dim: oklch(0.68 0.01 80);
 
   --background: var(--term-paper);
   --foreground: var(--term-ink);
@@ -167,9 +167,9 @@
   }
   body {
     @apply bg-background text-foreground;
-    font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo,
-      Consolas, "Liberation Mono", monospace;
-    font-feature-settings: "calt" 1, "liga" 1, "tnum" 1;
+    font-family: "Inter", system-ui, -apple-system, "Segoe UI", Roboto,
+      "Helvetica Neue", Arial, sans-serif;
+    font-feature-settings: "calt" 0, "liga" 1, "tnum" 1;
     -webkit-font-smoothing: antialiased;
   }
   button:not([disabled]),

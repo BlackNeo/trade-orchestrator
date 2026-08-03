@@ -31,7 +31,7 @@ export function TermWindow({
           <span className="size-2.5 rounded-full border border-warn/40 bg-warn/60" />
           <span className="size-2.5 rounded-full border border-border bg-muted-foreground/30" />
         </div>
-        <span className="truncate text-[11px] font-medium text-dim">
+        <span className="truncate font-mono text-[11px] font-medium text-dim">
           {title}
         </span>
         <span className={cn("ml-auto size-1.5 rounded-full", dot)} />

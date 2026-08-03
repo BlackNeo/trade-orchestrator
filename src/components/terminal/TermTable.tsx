@@ -47,7 +47,7 @@ export function TermHead({
   return (
     <TableHead
       className={cn(
-        "h-9 border-b border-border/80 bg-muted/50 px-3 text-[10px] font-semibold uppercase tracking-[0.13em] text-dim whitespace-nowrap",
+        "h-9 border-b border-border/80 bg-muted/50 px-3 font-mono text-[10px] font-semibold uppercase tracking-[0.13em] text-dim whitespace-nowrap",
         className,
       )}
     >
@@ -72,7 +72,7 @@ export function TermCell({
       onClick={onClick}
       colSpan={colSpan}
       className={cn(
-        "px-3 py-2 text-[12.5px] tabular-nums whitespace-nowrap",
+        "px-3 py-2 font-mono text-[12.5px] tabular-nums whitespace-nowrap",
         className,
       )}
     >

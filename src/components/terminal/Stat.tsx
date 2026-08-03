@@ -27,7 +27,7 @@ export function Stat({
   return (
     <div
       className={cn(
-        "relative rounded-lg border bg-card p-3.5 transition-colors hover:border-ok/40",
+        "relative rounded-lg border bg-card p-3.5 font-mono transition-colors hover:border-ok/40",
         className,
       )}
     >
@@ -38,7 +38,7 @@ export function Stat({
         {icon && <span className="text-dim">{icon}</span>}
       </div>
       <div className="mt-2 flex items-baseline gap-2">
-        <span className="font-semibold tabular-nums tracking-tight text-foreground text-xl">
+        <span className="font-semibold tabular-nums tracking-tight text-foreground font-mono text-xl">
           {value}
         </span>
         {delta && (
