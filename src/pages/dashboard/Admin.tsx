@@ -23,19 +23,23 @@ import {
 import { useAdmin } from "@/hooks/use-admin";
 import { useResetFactory, useResetCurrentSession, useResetGroup, useGroups, useDeleteAllLogs } from "@/hooks/use-business";
 import { cn } from "@/lib/utils";
-import { ShieldAlert, ShieldCheck, ShieldOff, ShieldQuestion, Trash2, KeyRound, UserPlus, RefreshCw, UserX, Factory, Users, Group } from "lucide-react";
+import { ShieldAlert, ShieldCheck, ShieldOff, ShieldQuestion, Trash2, KeyRound, UserPlus, RefreshCw, UserX, Factory, Users, Group, Crown } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
 const ROLE_ICON: Record<string, typeof ShieldCheck> = {
+  god: Crown,
   super_admin: ShieldAlert,
+  master: ShieldCheck,
   admin: ShieldCheck,
   moderator: ShieldOff,
   viewer: ShieldQuestion,
 };
 
 const ROLE_COLOR: Record<string, string> = {
+  god: "text-danger",
   super_admin: "text-danger",
+  master: "text-warn",
   admin: "text-warn",
   moderator: "text-ok",
   viewer: "text-dim",
@@ -244,6 +248,7 @@ export function Admin() {
                           <SelectItem value="viewer">viewer</SelectItem>
                           <SelectItem value="moderator">moderator</SelectItem>
                           <SelectItem value="admin">admin</SelectItem>
+                          <SelectItem value="master">master</SelectItem>
                           <SelectItem value="super_admin">super_admin</SelectItem>
                         </SelectContent>
                       </Select>
@@ -422,7 +427,7 @@ export function Admin() {
       )}
 
       <div className="rounded-lg border border-warn/30 bg-warn/[0.04] px-3.5 py-3 text-[11px] text-dim">
-        <p><span className="font-semibold text-warn">Rappel :</span> Le compte super_admin ne peut jamais être supprimé. Les nouveaux inscrits reçoivent le rôle viewer (démo uniquement). Pour changer le rôle d&apos;un utilisateur, utilisez le sélecteur ci-dessus.</p>
+        <p><span className="font-semibold text-warn">Rappel :</span> Le compte god (admin) est perpétuel et le rôle god n&apos;est jamais attribuable. Le compte super_admin ne peut être supprimé que par god. Les nouveaux inscrits reçoivent le rôle viewer (démo uniquement). Pour changer le rôle d&apos;un utilisateur, utilisez le sélecteur ci-dessus.</p>
       </div>
     </div>
   );

@@ -14,8 +14,12 @@ export function useAdmin() {
   const disableUser = useMutation(api.users.disableUser);
   const enableUser = useMutation(api.users.enableUser);
 
-  const isAdmin = user?.role === "super_admin" || user?.role === "admin";
-  const isSuperAdmin = user?.role === "super_admin";
+  const isAdmin =
+    user?.role === "god" ||
+    user?.role === "super_admin" ||
+    user?.role === "master" ||
+    user?.role === "admin";
+  const isSuperAdmin = user?.role === "god" || user?.role === "super_admin";
 
   const handleUpdateRole = useCallback(
     async (userId: string, role: string) => {

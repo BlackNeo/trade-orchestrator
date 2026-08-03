@@ -11,21 +11,87 @@ import {
 import { ROLE_RANK, type Role } from "../schema";
 
 /* ============================================================
-   Tests unitaires — RBAC Permissions (4 rôles)
+   Tests unitaires — RBAC Permissions (6 rôles, RBAC v3 Phase 0)
    ============================================================ */
 
 type MockUser = { role: Role; _id: any };
 
+const GOD: MockUser = { role: "god", _id: "god-1" };
 const SA: MockUser = { role: "super_admin", _id: "sa-1" };
+const MST: MockUser = { role: "master", _id: "mst-1" };
 const ADM: MockUser = { role: "admin", _id: "adm-1" };
 const MOD: MockUser = { role: "moderator", _id: "mod-1" };
 const VWR: MockUser = { role: "viewer", _id: "vwr-1" };
 
 describe("ROLE_RANK — hiérarchie", () => {
-  it("super_admin au sommet", () => {
-    expect(ROLE_RANK.super_admin).toBeGreaterThan(ROLE_RANK.admin);
+  it("god au sommet, puis super_admin > master > admin > moderator > viewer", () => {
+    expect(ROLE_RANK.god).toBeGreaterThan(ROLE_RANK.super_admin);
+    expect(ROLE_RANK.super_admin).toBeGreaterThan(ROLE_RANK.master);
+    expect(ROLE_RANK.master).toBeGreaterThan(ROLE_RANK.admin);
     expect(ROLE_RANK.admin).toBeGreaterThan(ROLE_RANK.moderator);
     expect(ROLE_RANK.moderator).toBeGreaterThan(ROLE_RANK.viewer);
+  });
+});
+
+describe("god — compte racine", () => {
+  it("god peut éditer tout le monde (y compris super_admin)", () => {
+    expect(canEditUser(GOD, SA).allowed).toBe(true);
+    expect(canEditUser(GOD, VWR).allowed).toBe(true);
+  });
+  it("personne ne peut éditer god (sauf god lui-même)", () => {
+    expect(canEditUser(SA, GOD).allowed).toBe(false);
+    expect(canEditUser(ADM, GOD).allowed).toBe(false);
+    expect(canEditUser(GOD, GOD).allowed).toBe(true);
+  });
+  it("god peut changer le rôle de n'importe qui", () => {
+    expect(canChangeRole(GOD, SA, "master").allowed).toBe(true);
+    expect(canChangeRole(GOD, ADM, "moderator").allowed).toBe(true);
+  });
+  it("le rôle god est immuable : ni attribué, ni modifié", () => {
+    expect(canChangeRole(GOD, SA, "god").allowed).toBe(false);
+    expect(canChangeRole(SA, GOD, "admin").allowed).toBe(false);
+    expect(canChangeRole(GOD, GOD, "admin").allowed).toBe(false);
+  });
+  it("god peut supprimer tout le monde sauf lui-même", () => {
+    expect(canDeleteUser(GOD, SA).allowed).toBe(true);
+    expect(canDeleteUser(GOD, ADM).allowed).toBe(true);
+    expect(canDeleteUser(GOD, GOD).allowed).toBe(false);
+  });
+  it("personne ne peut supprimer god", () => {
+    expect(canDeleteUser(SA, GOD).allowed).toBe(false);
+    expect(canDeleteUser(ADM, GOD).allowed).toBe(false);
+  });
+  it("god peut changer le PIN de n'importe qui (sauf god par un autre)", () => {
+    expect(canChangePin(GOD, SA).allowed).toBe(true);
+    expect(canChangePin(SA, GOD).allowed).toBe(false);
+    expect(canChangePin(GOD, GOD).allowed).toBe(true);
+  });
+  it("god passe tous les accès", () => {
+    expect(canAccessLive("god").allowed).toBe(true);
+    expect(canAccessAdmin("god").allowed).toBe(true);
+    expect(canAccessModeration("god").allowed).toBe(true);
+  });
+});
+
+describe("master — rang intermédiaire", () => {
+  it("master est au-dessus d'admin et en-dessous de super_admin", () => {
+    expect(ROLE_RANK.master).toBeGreaterThan(ROLE_RANK.admin);
+    expect(ROLE_RANK.super_admin).toBeGreaterThan(ROLE_RANK.master);
+  });
+  it("master ne peut pas modifier super_admin ni god", () => {
+    expect(canEditUser(MST, SA).allowed).toBe(false);
+    expect(canEditUser(MST, GOD).allowed).toBe(false);
+  });
+  it("super_admin peut nommer un master", () => {
+    expect(canChangeRole(SA, ADM, "master").allowed).toBe(true);
+  });
+  it("master ne peut pas attribuer le rôle god", () => {
+    expect(canChangeRole(MST, VWR, "god").allowed).toBe(false);
+  });
+  it("master accède aux panneaux live/admin/moderation", () => {
+    expect(canAccessLive("master").allowed).toBe(true);
+    expect(canAccessAdmin("master").allowed).toBe(true);
+    expect(canAccessModeration("master").allowed).toBe(true);
   });
 });
 

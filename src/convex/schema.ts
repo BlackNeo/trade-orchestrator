@@ -2,16 +2,22 @@ import { authTables } from "@convex-dev/auth/server";
 import { defineSchema, defineTable } from "convex/server";
 import { Infer, v } from "convex/values";
 
-// Hiérarchie des rôles : super_admin > admin > moderator > viewer
+// Hiérarchie des rôles (RBAC v3) :
+//   god (global, compte 0 "admin") > super_admin (groupe) > master > admin > moderator > viewer
+// Les rangs 2 (guest) et 1 (disabled) seront ajoutés dans les phases suivantes.
 export const ROLES = {
+  GOD: "god",
   SUPER_ADMIN: "super_admin",
+  MASTER: "master",
   ADMIN: "admin",
   MODERATOR: "moderator",
   VIEWER: "viewer",
 } as const;
 
 export const roleValidator = v.union(
+  v.literal(ROLES.GOD),
   v.literal(ROLES.SUPER_ADMIN),
+  v.literal(ROLES.MASTER),
   v.literal(ROLES.ADMIN),
   v.literal(ROLES.MODERATOR),
   v.literal(ROLES.VIEWER),
@@ -20,10 +26,12 @@ export type Role = Infer<typeof roleValidator>;
 
 // Rang numérique pour comparer les rôles (plus grand = plus puissant)
 export const ROLE_RANK: Record<Role, number> = {
-  super_admin: 4,
-  admin: 3,
-  moderator: 2,
-  viewer: 1,
+  god: 8,
+  super_admin: 7,
+  master: 6,
+  admin: 5,
+  moderator: 4,
+  viewer: 3,
 };
 
 const schema = defineSchema(
@@ -41,6 +49,9 @@ const schema = defineSchema(
       username: v.optional(v.string()), // username for PIN auth. do not remove
 
       role: v.optional(roleValidator), // role of the user. do not remove
+      groupId: v.optional(v.id("userGroups")), // groupe (scoping) du user
+      nominatedBy: v.optional(v.id("users")), // qui a nommé / promu ce compte
+      methodAccess: v.optional(v.number()), // % de méthode exposé (20/30/40/55/100)
       contactEmail: v.optional(v.string()), // admin contact (hidden from viewer signup)
       disabledAt: v.optional(v.number()), // soft-delete timestamp
       disabledBy: v.optional(v.id("users")), // who disabled this user

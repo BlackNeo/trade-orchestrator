@@ -9,9 +9,12 @@ import { internal } from "../_generated/api";
  * Le PIN est haché en base (Scrypt).
  *
  * Règles :
- * - Bootstrap super admin : premier sign-in avec les credentials configurés
- *   crée un compte super_admin (identifiants par défaut : admin / 24862684).
- * - Toute nouvelle inscription (compte inexistant, PIN différent du super admin)
+ * - Bootstrap god mode : premier sign-in avec les credentials configurés
+ *   crée le compte 0 "admin" avec le rôle `god` (identifiants par défaut : admin / 24862684).
+ *   Ce compte est global, perpétuel et ne peut jamais être supprimé.
+ * - Migration auto : si le compte admin existe déjà (hérité super_admin),
+ *   une mutation interne le fait passer en `god` (self-heal à chaque connexion).
+ * - Toute nouvelle inscription (compte inexistant, PIN différent du god)
  *   crée un compte avec le rôle `viewer` et un `contactEmail` caché.
  * - Une session unique est créée à chaque connexion (invalide l'ancienne).
  */
@@ -62,6 +65,10 @@ export const pinAuth = ConvexCredentials({
 
     if (retrieved !== null) {
       // Compte existant — connexion normale
+      // Migration auto : le compte 0 "admin" hérité super_admin devient god
+      if (username === ADMIN_USERNAME) {
+        await ctx.scheduler.runAfter(0, internal.auth.god.ensureGodRole, {});
+      }
       // Créer une session (invalide l'ancienne)
       await ctx.scheduler.runAfter(0, internal.auth.sessions.createSession, {
         userId: retrieved.user._id,
@@ -72,15 +79,16 @@ export const pinAuth = ConvexCredentials({
 
     // ── Inscription : le compte n'existe pas ──
 
-    // Bootstrap super_admin : premier compte configuré
+    // Bootstrap god mode : compte 0 "admin" (global, perpétuel)
     if (username === ADMIN_USERNAME && pin === ADMIN_PIN) {
       const created = await createAccount(ctx, {
         provider: PROVIDER_ID,
         account: { id: username, secret: pin },
         profile: {
           username,
-          name: "Super Admin",
-          role: "super_admin",
+          name: "God Mode",
+          role: "god",
+          methodAccess: 100,
           contactEmail: ADMIN_CONTACT,
         },
       });

@@ -10,8 +10,10 @@ export function useAuth() {
   const isLoading = isAuthLoading || user === undefined;
 
   const role = (user?.role ?? "viewer") as string;
-  const isSuperAdmin = role === "super_admin";
-  const isAdmin = isSuperAdmin || role === "admin";
+  const isGod = role === "god";
+  const isSuperAdmin = isGod || role === "super_admin";
+  const isMaster = role === "master";
+  const isAdmin = isSuperAdmin || isMaster || role === "admin";
   const isModerator = isAdmin || role === "moderator";
   const isViewer = role === "viewer";
 
@@ -23,7 +25,9 @@ export function useAuth() {
     signOut,
     // Role helpers
     role,
+    isGod,
     isSuperAdmin,
+    isMaster,
     isAdmin,
     isModerator,
     isViewer,

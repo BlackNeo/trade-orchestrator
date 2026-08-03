@@ -1,13 +1,16 @@
 /**
  * Module de permissions RBAC.
  *
- * Hiérarchie : super_admin (4) > admin (3) > moderator (2) > viewer (1)
+ * Hiérarchie (RBAC v3, Phase 0) :
+ *   god (8) > super_admin (7) > master (6) > admin (5) > moderator (4) > viewer (3)
  *
  * Règles :
- * - super_admin : tout peut tout faire, jamais supprimable
- * - admin : gère tous les users sauf super_admin
- * - moderator : lecture + modération, pas de gestion de rôles
- * - viewer : lecture seule, démo uniquement
+ * - god : compte racine (username "admin"), pouvoir global, jamais modifiable/supprimable
+ * - super_admin : tout dans son périmètre, jamais supprimable (sauf par god)
+ * - master / admin / moderator / viewer : gérés dans les phases suivantes (scoping groupe)
+ *
+ * Phase 0 : on ajoute god + master au modèle sans changer la sémantique
+ * des 4 rôles existants (les tests existants restent verts).
  */
 import { Doc, Id } from "../_generated/dataModel";
 import { ROLES, ROLE_RANK, type Role } from "../schema";
@@ -35,8 +38,9 @@ function hasHigherRank(actor: Role, target: Role): boolean {
 
 /**
  * Un utilisateur peut-il éditer le profil d'un autre ?
+ * - god peut éditer tout le monde (sauf changer le rôle god lui-même)
  * - super_admin peut éditer tout le monde (y compris lui-même)
- * - admin peut éditer tout le monde sauf super_admin
+ * - admin peut éditer tout le monde sauf super_admin et god
  * - moderator/viewer ne peuvent éditer personne d'autre
  */
 export function canEditUser(
@@ -44,6 +48,13 @@ export function canEditUser(
   target: { role: Role; _id: Id<"users"> },
 ): PermissionCheck {
   if (actor._id === target._id) return { allowed: true };
+  if (target.role === ROLES.GOD && actor.role !== ROLES.GOD) {
+    return {
+      allowed: false,
+      reason: "Le compte god (admin) ne peut être modifié que par lui-même.",
+    };
+  }
+  if (actor.role === ROLES.GOD) return { allowed: true };
   if (actor.role === ROLES.SUPER_ADMIN) return { allowed: true };
   if (actor.role === ROLES.ADMIN && target.role !== ROLES.SUPER_ADMIN)
     return { allowed: true };
@@ -55,7 +66,8 @@ export function canEditUser(
 
 /**
  * Un utilisateur peut-il changer le rôle d'un autre ?
- * - super_admin peut tout changer
+ * - god peut tout changer sauf le rôle god (immuable, réservé au compte 0 "admin")
+ * - super_admin peut tout changer sauf god
  * - admin peut changer admin → moderator/viewer, moderator → viewer
  * - personne ne peut promouvoir au-dessus de son propre rang
  */
@@ -64,9 +76,16 @@ export function canChangeRole(
   target: { role: Role; _id: Id<"users"> },
   newRole: Role,
 ): PermissionCheck {
-  // On ne peut pas modifier le super_admin
-  if (target.role === ROLES.SUPER_ADMIN && actor.role !== ROLES.SUPER_ADMIN) {
-    return { allowed: false, reason: "Le super_admin ne peut être modifié que par lui-même." };
+  // Le rôle god est immuable et jamais attribuable (réservé au bootstrap "admin")
+  if (target.role === ROLES.GOD) {
+    return { allowed: false, reason: "Le rôle god est immuable (compte 0 \"admin\")." };
+  }
+  if (newRole === ROLES.GOD) {
+    return { allowed: false, reason: "Le rôle god ne peut être attribué que par le bootstrap." };
+  }
+  // On ne peut pas modifier le super_admin (sauf god)
+  if (target.role === ROLES.SUPER_ADMIN && actor.role !== ROLES.SUPER_ADMIN && actor.role !== ROLES.GOD) {
+    return { allowed: false, reason: "Le super_admin ne peut être modifié que par lui-même ou par god." };
   }
   // On ne peut pas promouvoir au-dessus de son propre rang
   if (!hasMinRank(actor.role, newRole)) {
@@ -87,8 +106,10 @@ export function canChangeRole(
 
 /**
  * Un utilisateur peut-il supprimer/désactiver un autre ?
- * - super_admin peut tout supprimer sauf lui-même
- * - admin peut supprimer moderator/viewer/admin (pas super_admin)
+ * - god ne peut jamais être supprimé (compte perpétuel)
+ * - god peut tout supprimer sauf lui-même et god
+ * - super_admin peut tout supprimer sauf lui-même et god
+ * - admin peut supprimer moderator/viewer/admin (pas super_admin ni god)
  * - moderator/viewer ne peuvent rien supprimer
  */
 export function canDeleteUser(
@@ -98,20 +119,25 @@ export function canDeleteUser(
   if (actor._id === target._id) {
     return { allowed: false, reason: "Vous ne pouvez pas supprimer votre propre compte." };
   }
-  if (target.role === ROLES.SUPER_ADMIN) {
+  if (target.role === ROLES.GOD) {
+    return { allowed: false, reason: "Le compte god (admin) est perpétuel et ne peut jamais être supprimé." };
+  }
+  if (target.role === ROLES.SUPER_ADMIN && actor.role !== ROLES.GOD) {
     return { allowed: false, reason: "Le compte super_admin ne peut jamais être supprimé." };
   }
+  if (actor.role === ROLES.GOD) return { allowed: true };
   if (actor.role === ROLES.SUPER_ADMIN) return { allowed: true };
   if (actor.role === ROLES.ADMIN) return { allowed: true };
   return {
     allowed: false,
-    reason: "Seuls admin et super_admin peuvent supprimer des comptes.",
+    reason: "Seuls admin, super_admin et god peuvent supprimer des comptes.",
   };
 }
 
 /**
  * Un utilisateur peut-il changer le PIN/mot de passe d'un autre ?
- * - super_admin peut tout
+ * - god peut tout changer (sauf le PIN de god par un autre que god)
+ * - super_admin peut tout changer sauf god
  * - admin peut changer pour moderator/viewer
  * - les autres uniquement leur propre compte
  */
@@ -120,6 +146,10 @@ export function canChangePin(
   target: { role: Role; _id: Id<"users"> },
 ): PermissionCheck {
   if (actor._id === target._id) return { allowed: true };
+  if (target.role === ROLES.GOD && actor.role !== ROLES.GOD) {
+    return { allowed: false, reason: "Le PIN du compte god ne peut être changé que par lui-même." };
+  }
+  if (actor.role === ROLES.GOD) return { allowed: true };
   if (actor.role === ROLES.SUPER_ADMIN) return { allowed: true };
   if (actor.role === ROLES.ADMIN && target.role !== ROLES.SUPER_ADMIN)
     return { allowed: true };

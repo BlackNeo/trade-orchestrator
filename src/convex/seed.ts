@@ -2,13 +2,16 @@ import { createAccount } from "@convex-dev/auth/server";
 import { action, mutation, query } from "./_generated/server";
 
 /**
- * Provisionnement du compte super admin.
+ * Provisionnement du compte god (compte 0 "admin").
  *
  * - `cleanupLegacy` : supprime l'ancien compte "papaours" (et son
  *   utilisateur s'il n'a pas d'autre compte) — demandé par l'opérateur.
- * - `seedSuperAdmin` : crée le compte super admin configuré s'il
- *   n'existe pas encore (action → peut utiliser createAccount de Convex
- *   Auth, qui gère le hachage Scrypt du PIN).
+ * - `ensureGodRole` : migration idempotente — le compte admin existant
+ *   (hérité `super_admin`) est promu en `god`. Appelé en self-heal à
+ *   chaque connexion du compte admin (voir auth/pin.ts).
+ * - `seedSuperAdmin` : crée le compte god configuré s'il n'existe pas
+ *   encore (action → peut utiliser createAccount de Convex Auth, qui
+ *   gère le hachage Scrypt du PIN).
  * - `adminStatus` : vérification publique (n'expose aucun secret).
  *
  * Identifiants par défaut : admin / 24862684.
@@ -54,25 +57,44 @@ export const cleanupLegacy = mutation({
   },
 });
 
-/** Crée (ou retourne) le compte super admin configuré. */
+/**
+ * Crée le compte god configuré (rôle `god`, compte 0 "admin").
+ *
+ * Note : la migration d'un compte admin hérité super_admin vers god est
+ * gérée en self-heal par `auth/god.ts:ensureGodRole` (déclenché à chaque
+ * connexion du compte admin, voir auth/pin.ts) — pas besoin de logique
+ * idempotente ici. Si le compte existe déjà, createAccount échoue et on
+ * le signale proprement.
+ */
 export const seedSuperAdmin = action({
   args: {},
   handler: async (ctx) => {
-    const created = await createAccount(ctx, {
-      provider: PROVIDER_ID,
-      account: { id: ADMIN_USERNAME, secret: ADMIN_PIN },
-      profile: {
+    try {
+      const created = await createAccount(ctx, {
+        provider: PROVIDER_ID,
+        account: { id: ADMIN_USERNAME, secret: ADMIN_PIN },
+        profile: {
+          username: ADMIN_USERNAME,
+          name: "God Mode",
+          role: "god",
+          methodAccess: 100,
+        },
+      });
+      return {
+        ok: true,
+        existed: false,
         username: ADMIN_USERNAME,
-        name: "Super Admin",
-        role: "super_admin",
-      },
-    });
-    return {
-      ok: true,
-      username: ADMIN_USERNAME,
-      userId: created.user._id,
-      role: created.user.role,
-    };
+        userId: created.user._id,
+        role: created.user.role,
+      };
+    } catch (e) {
+      return {
+        ok: false,
+        existed: true,
+        username: ADMIN_USERNAME,
+        error: e instanceof Error ? e.message : String(e),
+      };
+    }
   },
 });
 
