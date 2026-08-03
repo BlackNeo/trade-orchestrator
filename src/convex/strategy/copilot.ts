@@ -1,0 +1,608 @@
+/* ============================================================
+   STRATOS — Strategy Copilot
+   IA rules-based gratuite : diagnostique, valide, recommande.
+   N'exécute jamais — l'utilisateur garde le contrôle.
+   3 modes : strict · équilibré · agressif.
+   3 niveaux : diagnostic → proposition → validation.
+   ============================================================ */
+
+import type { StrategyParamValue, ParamValidation } from "./params";
+import { validateStrategyParams } from "./params";
+import type { StrategyType } from "./schema";
+import {
+  type StrategyFamily,
+  type PairConstants,
+  type ResolvedConstants,
+  toStrategyFamily,
+  resolveConstants,
+} from "./constants";
+import type { MacroRegime, RegimeResult } from "./regime";
+import type { Provider, TradeHorizon } from "../../lib/trading-data";
+import { MVP_PAIRS, HORIZON_LABEL } from "../../lib/trading-data";
+
+// ====================================================================
+// TYPES
+// ====================================================================
+
+/** Mode de filtrage du copilote. */
+export type CopilotMode = "strict" | "balanced" | "aggressive";
+
+/** Niveau de sévérité d'une observation. */
+export type Severity = "info" | "warning" | "critical";
+
+/** Statut global d'une stratégie selon le copilote. */
+export type StrategyHealth = "valid" | "watch" | "correct" | "disable";
+
+/** Une observation / recommandation émise par le copilote. */
+export interface CopilotFinding {
+  id: string;
+  severity: Severity;
+  category: "params" | "risk" | "regime" | "performance" | "coherence";
+  title: string;
+  detail: string;
+  /** Paramètre concerné, si applicable. */
+  paramKey?: string;
+  /** Valeur actuelle. */
+  currentValue?: string;
+  /** Valeur recommandée (si différente). */
+  recommendedValue?: string;
+  /** Raison de la recommandation. */
+  rationale: string;
+  /** Niveau de confiance (0-1). */
+  confidence: number;
+  /** Action suggérée. */
+  action: "keep" | "adjust" | "test" | "disable" | "monitor";
+}
+
+/** Résultat complet de l'analyse copilote. */
+export interface CopilotReport {
+  /** Identifiant de la stratégie. */
+  strategyId: string;
+  strategyName: string;
+  /** Timestamp de l'analyse. */
+  timestamp: number;
+  /** Mode utilisé. */
+  mode: CopilotMode;
+  /** Santé globale. */
+  health: StrategyHealth;
+  /** Score global (0 = critique, 100 = parfait). */
+  score: number;
+  /** Liste des observations. */
+  findings: CopilotFinding[];
+  /** Résumé en langage naturel. */
+  summary: string;
+  /** Résumé des actions recommandées. */
+  actionItems: string[];
+  /** Paramètres recommandés (reflète les ajustements proposés). */
+  recommendedParams?: StrategyParamValue[];
+  /** Régime détecté. */
+  regime?: MacroRegime;
+  /** Constantes de référence. */
+  referenceConstants?: ResolvedConstants;
+}
+
+/** Contexte fourni au copilote. */
+export interface CopilotContext {
+  // Stratégie
+  strategyId: string;
+  strategyName: string;
+  type: StrategyType;
+  params: StrategyParamValue[];
+  pair: string;
+  horizon: TradeHorizon;
+  provider: Provider;
+  timeframe: string;
+  mode: "paper" | "live";
+  // Performance
+  winRate?: number;       // % (0-100)
+  sharpe?: number;
+  maxDrawdown?: number;   // % (négatif)
+  trades30d?: number;
+  pnl30dPct?: number;
+  // Marché
+  regime?: MacroRegime;
+  regimeConfidence?: number;
+  atrPct?: number;
+  adx?: number;
+  // Contraintes
+  capital: number;
+  leverage: number;
+}
+
+// ====================================================================
+// CONFIG
+// ====================================================================
+
+/** Seuils par mode de filtrage. */
+const MODE_THRESHOLDS: Record<CopilotMode, {
+  minConfidence: number;
+  maxRiskPerTrade: number;
+  maxDailyLoss: number;
+  stopMinMult: number;
+  stopMaxMult: number;
+  cooldownMin: number;
+  preferAction: "keep" | "adjust";
+}> = {
+  strict: {
+    minConfidence: 0.7,
+    maxRiskPerTrade: 0.5,
+    maxDailyLoss: 2.0,
+    stopMinMult: 2.0,
+    stopMaxMult: 4.0,
+    cooldownMin: 8,
+    preferAction: "keep",
+  },
+  balanced: {
+    minConfidence: 0.5,
+    maxRiskPerTrade: 1.0,
+    maxDailyLoss: 3.0,
+    stopMinMult: 1.5,
+    stopMaxMult: 3.0,
+    cooldownMin: 4,
+    preferAction: "adjust",
+  },
+  aggressive: {
+    minConfidence: 0.35,
+    maxRiskPerTrade: 2.0,
+    maxDailyLoss: 5.0,
+    stopMinMult: 1.0,
+    stopMaxMult: 2.5,
+    cooldownMin: 2,
+    preferAction: "adjust",
+  },
+};
+
+// ====================================================================
+// Noyau d'analyse
+// ====================================================================
+
+let findingCounter = 0;
+function fid(): string { return `copilot-${++findingCounter}`; }
+
+/** Point d'entrée principal. */
+export function analyzeStrategy(
+  ctx: CopilotContext,
+  mode: CopilotMode = "balanced",
+): CopilotReport {
+  findingCounter = 0;
+  const findings: CopilotFinding[] = [];
+  const th = MODE_THRESHOLDS[mode];
+
+  // ---- NIVEAU 1 : Diagnostic ----
+
+  // 1a. Validation des paramètres (bornes, contraintes)
+  const validation = validateStrategyParams(ctx.type, ctx.params);
+  for (const err of validation.errors) {
+    findings.push({
+      id: fid(), severity: "critical", category: "params",
+      title: "Paramètre invalide",
+      detail: err,
+      rationale: "Ce paramètre ne respecte pas les bornes ou contraintes de validation.",
+      confidence: 1.0, action: "adjust",
+    });
+  }
+  for (const warn of validation.warnings) {
+    findings.push({
+      id: fid(), severity: "warning", category: "params",
+      title: "Avertissement paramètre",
+      detail: warn,
+      rationale: "Ce paramètre est techniquement valide mais peut poser problème.",
+      confidence: 0.85, action: "monitor",
+    });
+  }
+
+  // 1b. Résolution des constantes de référence
+  const family = toStrategyFamily(ctx.type);
+  const effectiveRegime = (ctx.regime && ctx.regime !== "transition") ? ctx.regime as "bull" | "bear" | "neutral" : "neutral";
+  const ref = resolveConstants(ctx.pair, family, ctx.horizon, ctx.provider, effectiveRegime);
+
+  // 1c. Comparaison des paramètres utilisateur vs constantes de référence
+  const paramRec = new Map(ctx.params.map((p) => [p.key, p.value.trim()]));
+  findings.push(...compareParamsToRef(paramRec, ref, ctx.type, th));
+
+  // 1d. Cohérence paire × horizon × stratégie
+  findings.push(...checkCoherence(ctx, ref));
+
+  // 1e. Analyse du risque spécifique
+  findings.push(...checkRiskParams(paramRec, th, ctx));
+
+  // ---- NIVEAU 2 : Proposition d'ajustement ----
+
+  const regimeFindings = checkRegimeAlignment(ctx, ref, th);
+  findings.push(...regimeFindings);
+
+  // Performance
+  const perfFindings = checkPerformance(ctx, th);
+  findings.push(...perfFindings);
+
+  // ---- NIVEAU 3 : Score & Santé ----
+
+  const health = computeHealth(findings);
+  const score = computeScore(findings, health);
+
+  // Paramètres recommandés (fusion des ajustements proposés)
+  const recommendedParams = buildRecommendedParams(ctx.params, findings, ref);
+
+  // Résumé
+  const summary = buildSummary(health, score, findings, ctx);
+
+  return {
+    strategyId: ctx.strategyId,
+    strategyName: ctx.strategyName,
+    timestamp: Date.now(),
+    mode,
+    health,
+    score,
+    findings,
+    summary,
+    actionItems: findings
+      .filter((f) => f.action === "adjust" || f.action === "disable")
+      .map((f) => f.title),
+    recommendedParams,
+    regime: ctx.regime,
+    referenceConstants: ref,
+  };
+}
+
+// ====================================================================
+// NIVEAU 1 — DIAGNOSTIC
+// ====================================================================
+
+function compareParamsToRef(
+  user: Map<string, string>,
+  ref: ResolvedConstants,
+  type: StrategyType,
+  th: typeof MODE_THRESHOLDS["balanced"],
+): CopilotFinding[] {
+  const f: CopilotFinding[] = [];
+
+  // EMA fast
+  const emaFast = Number(user.get("ema_fast"));
+  if (Number.isFinite(emaFast)) {
+    const delta = Math.abs(emaFast - ref.emaFast) / ref.emaFast;
+    if (type === "trend-following" && emaFast < 20) {
+      f.push(warn("ema_fast", `${emaFast}`, `${ref.emaFast}`,
+        "EMA rapide très courte pour du trend following — faux signaux probables.",
+        "En trend following, l'EMA rapide doit être suffisamment lente (≥ 20) pour filtrer le bruit.", "adjust"));
+    } else if (type === "momentum" && emaFast > 20) {
+      f.push(warn("ema_fast", `${emaFast}`, `${ref.emaFast}`,
+        "EMA rapide trop lente pour du momentum — retard de signal.",
+        "Le momentum nécessite une EMA rapide courte (5-12) pour capter les impulsions.", "adjust"));
+    } else if (delta > 0.5) {
+      f.push(info("ema_fast", `${emaFast}`, `${ref.emaFast}`,
+        `EMA rapide éloignée de la référence (${(delta * 100).toFixed(0)}% d'écart).`,
+        "Vérifier que l'écart est intentionnel et soutenu par le backtest.", "monitor"));
+    }
+  }
+
+  // EMA slow
+  const emaSlow = Number(user.get("ema_slow"));
+  if (Number.isFinite(emaSlow)) {
+    const delta = Math.abs(emaSlow - ref.emaSlow) / ref.emaSlow;
+    if (type === "momentum" && emaSlow > 50) {
+      f.push(warn("ema_slow", `${emaSlow}`, `21-30`,
+        "EMA lente très élevée pour du momentum — le filtre de tendance est trop strict.",
+        "En momentum court terme, une EMA lente ≤ 30 suffit comme filtre directionnel.", "adjust"));
+    } else if (delta > 0.6 && type !== "trend-following") {
+      f.push(info("ema_slow", `${emaSlow}`, `${ref.emaSlow}`,
+        `EMA lente significativement différente de la référence.`,
+        "Impact direct sur la sensibilité du filtre de tendance.", "monitor"));
+    }
+  }
+
+  // Stop loss
+  const stop = Number(user.get("stop") ?? user.get("atr_stop") ?? user.get("stop_atr"));
+  if (Number.isFinite(stop)) {
+    if (stop < th.stopMinMult) {
+      f.push(crit("stop / atr_stop", `${stop}`, `${th.stopMinMult.toFixed(1)}`,
+        `Stop trop serré (${stop}×ATR < ${th.stopMinMult}×ATR) — risque de sorties prématurées.`,
+        `Le mode ${th === MODE_THRESHOLDS.strict ? "strict" : th === MODE_THRESHOLDS.aggressive ? "agressif" : "équilibré"} recommande un stop ≥ ${th.stopMinMult}×ATR.`, "adjust"));
+    } else if (stop > th.stopMaxMult) {
+      f.push(info("stop / atr_stop", `${stop}`, `${th.stopMaxMult.toFixed(1)}`,
+        `Stop large (${stop}×ATR > ${th.stopMaxMult}×ATR) — le risque par trade est élevé.`,
+        "Vérifier que le sizing compense ce stop large.", "monitor"));
+    }
+  }
+
+  // Take profit vs stop ratio
+  const tp = Number(user.get("take_profit") ?? user.get("take_profit_atr"));
+  if (Number.isFinite(stop) && Number.isFinite(tp) && tp <= stop) {
+    f.push(warn("take_profit", `${tp}`, `> ${stop}`,
+      "Take profit ≤ stop loss : ratio risque/rendement défavorable (< 1:1).",
+      "Un take profit doit être supérieur au stop pour un ratio R:R positif.", "adjust"));
+  }
+
+  // Cooldown
+  const cd = Number(user.get("cooldown_bars"));
+  if (Number.isFinite(cd) && cd < th.cooldownMin) {
+    f.push(warn("cooldown_bars", `${cd}`, `${th.cooldownMin}`,
+      `Cooldown trop court (${cd} barres) — risque de ré-entrées précipitées.`,
+      "Un cooldown plus long laisse le temps au signal de se confirmer.", "adjust"));
+  }
+
+  // Min confidence
+  const minConf = Number(user.get("min_confidence"));
+  if (Number.isFinite(minConf) && minConf < th.minConfidence) {
+    f.push(warn("min_confidence", `${minConf}`, `${th.minConfidence}`,
+      `Seuil de confiance très bas (${minConf} < ${th.minConfidence}) — accepte des signaux faibles.`,
+      "Relever le seuil réduit le nombre de faux signaux.", "adjust"));
+  }
+
+  return f;
+}
+
+function checkCoherence(
+  ctx: CopilotContext,
+  ref: ResolvedConstants,
+): CopilotFinding[] {
+  const f: CopilotFinding[] = [];
+  const mvp = MVP_PAIRS.find((p) => p.symbol === ctx.pair);
+
+  // Paire hors périmètre MVP
+  if (!mvp) {
+    f.push(info("pair", ctx.pair, "périmètre MVP",
+      "Cette paire ne fait pas partie du périmètre MVP. Liquidité et données non garanties.",
+      "Les paires MVP sont validées pour la liquidité et la disponibilité des données.", "monitor"));
+  }
+
+  // Timeframe incohérent avec l'horizon
+  if (ctx.horizon === "court" && ctx.timeframe.includes("d")) {
+    f.push(warn("timeframe", ctx.timeframe, "15m–1h",
+      "Timeframe journalier sur un horizon court : incohérent.",
+      "L'horizon court nécessite des timeframes 15m–1h pour la réactivité.", "adjust"));
+  }
+  if (ctx.horizon === "long" && (ctx.timeframe.includes("m") && !ctx.timeframe.includes("h"))) {
+    f.push(info("timeframe", ctx.timeframe, "4h–1d",
+      "Timeframe très court pour du long terme — plus de bruit que de signal.",
+      "L'horizon long gagne en robustesse sur des timeframes 4h ou daily.", "monitor"));
+  }
+
+  // Momentum sur USDC long terme
+  if (ctx.type === "momentum" && ctx.pair.includes("USDC") && ctx.horizon === "long") {
+    f.push(warn("type", ctx.type, "trend-following / ema-atr",
+      "Momentum sur paire USDC long terme : la stabilité de l'USDC réduit les impulsions exploitables.",
+      "Sur USDC long terme, privilégier le trend following ou l'EMA/ATR.", "adjust"));
+  }
+
+  // Trend following sur 15m
+  if (ctx.type === "trend-following" && ctx.timeframe === "15m") {
+    f.push(info("type", ctx.type, "momentum / breakout",
+      "Trend following sur 15m génère beaucoup de bruit — les croisements d'EMA sont fréquents.",
+      "Sur 15m, le momentum ou le breakout sont plus adaptés.", "monitor"));
+  }
+
+  return f;
+}
+
+function checkRiskParams(
+  paramRec: Map<string, string>,
+  th: typeof MODE_THRESHOLDS["balanced"],
+  ctx: CopilotContext,
+): CopilotFinding[] {
+  const f: CopilotFinding[] = [];
+
+  const riskPct = Number(paramRec.get("risk_per_trade_pct") ?? "1.0");
+  if (Number.isFinite(riskPct) && riskPct > th.maxRiskPerTrade) {
+    f.push(crit("risk_per_trade_pct", `${riskPct}`, `${th.maxRiskPerTrade}`,
+      `Risque par trade (${riskPct}%) > seuil ${th.maxRiskPerTrade}% — trop agressif.`,
+      `Réduire le risque par trade protège le capital sur une série de pertes.`, "adjust"));
+  }
+
+  const maxLev = Number(paramRec.get("max_leverage") ?? "3");
+  if (Number.isFinite(maxLev) && maxLev > 5) {
+    f.push(crit("max_leverage", `${maxLev}`, "≤ 5",
+      "Levier > 5× : risque de liquidation rapide, notamment avec des stops ATR serrés.",
+      "Réduire le levier améliore la robustesse sans sacrifier significativement le rendement.", "adjust"));
+  }
+
+  // Capital trop faible pour la paire
+  if (ctx.capital < 500 && ctx.pair.startsWith("BTC")) {
+    f.push(info("capital", `${ctx.capital} USD`, "≥ 3000 USD",
+      "Capital très faible pour trader BTC — la taille de position sera microscopique.",
+      "Sur BTC, un capital minimum de 3000 USD permet un sizing cohérent.", "monitor"));
+  }
+
+  return f;
+}
+
+// ====================================================================
+// NIVEAU 2 — PROPOSITIONS
+// ====================================================================
+
+function checkRegimeAlignment(
+  ctx: CopilotContext,
+  ref: ResolvedConstants,
+  th: typeof MODE_THRESHOLDS["balanced"],
+): CopilotFinding[] {
+  const f: CopilotFinding[] = [];
+  if (!ctx.regime || ctx.regime === "neutral") return f;
+
+  const paramRec = new Map(ctx.params.map((p) => [p.key, p.value.trim()]));
+  const stop = Number(paramRec.get("stop") ?? paramRec.get("atr_stop") ?? paramRec.get("stop_atr") ?? 2);
+
+  if (ctx.regime === "bull" && stop > 2.5) {
+    f.push(info("stop", `${stop}`, "1.5–2.0",
+      "Marché haussier : un stop trop large réduit le rendement. Resserrer à 1.5–2.0×ATR.",
+      "En marché haussier, la volatilité est généralement plus faible et directionnelle.", "adjust"));
+  }
+
+  if (ctx.regime === "bear" && stop < 2.0) {
+    f.push(crit("stop", `${stop}`, "2.5–3.0",
+      "Marché baissier : stop trop serré. Élargir à 2.5–3.0×ATR pour éviter les stop-outs.",
+      "En marché baissier, la volatilité augmente et les faux retournements sont fréquents.", "adjust"));
+  }
+
+  // Sizing selon régime
+  const rp = Number(paramRec.get("risk_per_trade_pct") ?? "1.0");
+  if (ctx.regime === "bull" && rp < 0.75) {
+    f.push(info("risk_per_trade_pct", `${rp}`, "0.75–1.0",
+      "Marché haussier : sizing conservateur. Possibilité d'augmenter légèrement le risque par trade.",
+      "En tendance haussière confirmée, le risk/reward est favorable.", "monitor"));
+  }
+  if (ctx.regime === "bear" && rp > 0.75) {
+    f.push(warn("risk_per_trade_pct", `${rp}`, "0.5",
+      "Marché baissier : réduire le risque par trade à 0.5% pour protéger le capital.",
+      "Les marchés baissiers sont plus erratiques et les faux signaux plus fréquents.", "adjust"));
+  }
+
+  return f;
+}
+
+function checkPerformance(
+  ctx: CopilotContext,
+  th: typeof MODE_THRESHOLDS["balanced"],
+): CopilotFinding[] {
+  const f: CopilotFinding[] = [];
+
+  // Win rate
+  if (ctx.winRate !== undefined && ctx.trades30d !== undefined) {
+    if (ctx.trades30d >= 10 && ctx.winRate < 35) {
+      f.push(crit("win_rate", `${ctx.winRate.toFixed(1)}%`, "≥ 40%",
+        `Win rate très bas (${ctx.winRate.toFixed(1)}%) sur ${ctx.trades30d} trades — la stratégie sous-performe.`,
+        "Envisager un backtest complémentaire ou une révision des paramètres d'entrée.", "test"));
+    } else if (ctx.trades30d >= 10 && ctx.winRate < 45) {
+      f.push(warn("win_rate", `${ctx.winRate.toFixed(1)}%`, "≥ 45%",
+        "Win rate sous la moyenne — à surveiller.",
+        "Vérifier si le profit factor compense le faible win rate.", "monitor"));
+    }
+  }
+
+  // Drawdown
+  if (ctx.maxDrawdown !== undefined) {
+    if (ctx.maxDrawdown <= -20) {
+      f.push(crit("max_drawdown", `${ctx.maxDrawdown.toFixed(1)}%`, "> -15%",
+        `Drawdown excessif (${ctx.maxDrawdown.toFixed(1)}%) — le capital est en danger.`,
+        "Désactiver ou réduire drastiquement l'exposition.", "disable"));
+    } else if (ctx.maxDrawdown <= -12) {
+      f.push(warn("max_drawdown", `${ctx.maxDrawdown.toFixed(1)}%`, "> -10%",
+        "Drawdown élevé — approche du seuil critique.",
+        "Réduire le sizing ou augmenter les stops.", "adjust"));
+    }
+  }
+
+  // Trades insuffisants
+  if (ctx.trades30d !== undefined && ctx.trades30d < 5) {
+    f.push(info("trades_30d", `${ctx.trades30d}`, "≥ 10",
+      "Moins de 5 trades en 30 jours — échantillon insuffisant pour juger la performance.",
+      "Laisser la stratégie tourner en paper jusqu'à avoir ≥ 20 trades.", "monitor"));
+  }
+
+  // PnL négatif soutenu
+  if (ctx.pnl30dPct !== undefined && ctx.pnl30dPct < -5) {
+    f.push(warn("pnl_30d", `${ctx.pnl30dPct.toFixed(1)}%`, "> -3%",
+      "PnL 30j négatif significatif — la stratégie perd de l'argent.",
+      "Vérifier l'alignement avec le régime de marché et les paramètres de stop.", "adjust"));
+  }
+
+  return f;
+}
+
+// ====================================================================
+// NIVEAU 3 — SCORE & SANTÉ
+// ====================================================================
+
+function computeHealth(findings: CopilotFinding[]): StrategyHealth {
+  const criticals = findings.filter((f) => f.severity === "critical").length;
+  const warnings = findings.filter((f) => f.severity === "warning").length;
+
+  if (criticals >= 3 || findings.some((f) => f.action === "disable")) return "disable";
+  if (criticals >= 1 || warnings >= 4) return "correct";
+  if (warnings >= 2) return "watch";
+  return "valid";
+}
+
+function computeScore(findings: CopilotFinding[], health: StrategyHealth): number {
+  const baseScore = health === "valid" ? 90 : health === "watch" ? 70 : health === "correct" ? 45 : 20;
+  const penalties = findings.reduce((sum, f) => {
+    if (f.severity === "critical") return sum + 15;
+    if (f.severity === "warning") return sum + 5;
+    return sum + 2;
+  }, 0);
+  return Math.max(0, Math.min(100, baseScore - penalties));
+}
+
+function buildSummary(
+  health: StrategyHealth,
+  score: number,
+  findings: CopilotFinding[],
+  ctx: CopilotContext,
+): string {
+  const critCount = findings.filter((f) => f.severity === "critical").length;
+  const warnCount = findings.filter((f) => f.severity === "warning").length;
+  const infoCount = findings.filter((f) => f.severity === "info").length;
+
+  const healthLabel: Record<StrategyHealth, string> = {
+    valid: "✅ Stratégie valide",
+    watch: "⚠️ Stratégie à surveiller",
+    correct: "🔧 Corrections recommandées",
+    disable: "🛑 Désactivation conseillée",
+  };
+
+  return [
+    `${healthLabel[health]} — Score Copilot : ${score}/100`,
+    `${ctx.strategyName} · ${ctx.pair} · ${ctx.timeframe} · mode ${ctx.mode}`,
+    ctx.regime ? `Régime : ${ctx.regime} (confiance ${((ctx.regimeConfidence ?? 0) * 100).toFixed(0)}%)` : "",
+    `${critCount} critique(s) · ${warnCount} avertissement(s) · ${infoCount} information(s)`,
+    findings.length === 0 ? "Aucun problème détecté. La stratégie semble bien configurée." : "",
+  ].filter(Boolean).join("\n");
+}
+
+function buildRecommendedParams(
+  current: StrategyParamValue[],
+  findings: CopilotFinding[],
+  ref: ResolvedConstants,
+): StrategyParamValue[] {
+  const result = new Map(current.map((p) => [p.key, p.value]));
+  const adjustments = findings.filter((f) => f.action === "adjust" && f.paramKey && f.recommendedValue);
+
+  for (const adj of adjustments) {
+    if (adj.paramKey && adj.recommendedValue) {
+      // Ne remplace que si le paramètre existe déjà
+      if (result.has(adj.paramKey)) {
+        result.set(adj.paramKey, adj.recommendedValue);
+      }
+    }
+  }
+
+  return Array.from(result.entries()).map(([key, value]) => ({ key, value }));
+}
+
+// ====================================================================
+// HELPERS
+// ====================================================================
+
+function crit(
+  paramKey: string, currentValue: string, recommendedValue: string,
+  detail: string, rationale: string, action: CopilotFinding["action"],
+): CopilotFinding {
+  return {
+    id: fid(), severity: "critical", category: "params",
+    title: `${paramKey} : ${currentValue} → ${recommendedValue}`,
+    detail, rationale, paramKey, currentValue, recommendedValue,
+    confidence: 0.9, action,
+  };
+}
+
+function warn(
+  paramKey: string, currentValue: string, recommendedValue: string,
+  detail: string, rationale: string, action: CopilotFinding["action"],
+): CopilotFinding {
+  return {
+    id: fid(), severity: "warning", category: "params",
+    title: `${paramKey} : ${currentValue} → ${recommendedValue}`,
+    detail, rationale, paramKey, currentValue, recommendedValue,
+    confidence: 0.75, action,
+  };
+}
+
+function info(
+  paramKey: string, currentValue: string, recommendedValue: string,
+  detail: string, rationale: string, action: CopilotFinding["action"],
+): CopilotFinding {
+  return {
+    id: fid(), severity: "info", category: "coherence",
+    title: `${paramKey} : ${currentValue} → ${recommendedValue}`,
+    detail, rationale, paramKey, currentValue, recommendedValue,
+    confidence: 0.6, action,
+  };
+}
