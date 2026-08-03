@@ -23,7 +23,8 @@ import {
 } from "@/components/ui/select";
 import { validateStrategyParams } from "@/convex/strategy/params";
 import { SWIFT_PRESETS } from "@/convex/strategy/schema";
-import { useMarketTickers, useSyncExchangeData } from "@/hooks/use-exchange";
+import { useSyncExchangeData } from "@/hooks/use-exchange";
+import { useLiveTickers } from "@/hooks/use-live-tickers";
 import { useAuth } from "@/hooks/use-auth";
 import { useStrategies, useStrategyExecution, useStrategyVersions } from "@/hooks/use-business";
 import { useDemoExecution, useDemoAccount } from "@/hooks/use-demo";
@@ -542,7 +543,7 @@ function SwiftSelectorPanel({ strategy }: { strategy: any }) {
 
 export function Strategies() {
   const { strategies, isLoading, add, toggleStatus, updateParams, duplicate, autoDisable, remove } = useStrategies();
-  const { tickers, isLoading: tickersLoading } = useMarketTickers();
+  const { tickers: liveTickers, list: liveList } = useLiveTickers();
   const { syncMarketData, isSyncing } = useSyncExchangeData();
   const { isViewer, canAccess } = useAuth();
   const revealSensitive = canAccess(SENSITIVE_ACCESS);
@@ -569,10 +570,6 @@ export function Strategies() {
   }, [isLoading, strategies.length, add]);
 
   const pairToSymbol = (pair: string) => pair.replace("/", "").toUpperCase();
-  const tickerFor = (pair: string) => {
-    const symbol = pairToSymbol(pair);
-    return tickers.find((t) => t.symbol.toUpperCase().includes(symbol.replace("USDT", "")));
-  };
 
   const handleSyncTickers = useCallback(async () => {
     const symbols = [...new Set(strategies.map((s) => pairToSymbol(s.pair)))];
@@ -702,19 +699,17 @@ export function Strategies() {
         </div>
       </div>
 
-      {tickersLoading ? null : tickers.length > 0 ? (
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          {tickers.slice(0, 4).map((t) => (
-            <Stat
-              key={`${t.provider}-${t.symbol}`}
-              label={t.symbol}
-              value={t.lastPrice > 100 ? t.lastPrice.toLocaleString("en-US", { maximumFractionDigits: 2 }) : t.lastPrice.toLocaleString("en-US", { maximumFractionDigits: 6 })}
-              delta={`${t.price24hPct >= 0 ? "+" : ""}${t.price24hPct.toFixed(2)} %`}
-              hint={`${t.provider} · vol 24h ${(t.volume24h / 1e6).toFixed(1)}M`}
-            />
-          ))}
-        </div>
-      ) : null}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {liveList.slice(0, 4).map((t) => (
+          <Stat
+            key={`${t.source}-${t.symbol}`}
+            label={t.symbol}
+            value={t.lastPrice > 100 ? t.lastPrice.toLocaleString("en-US", { maximumFractionDigits: 2 }) : t.lastPrice.toLocaleString("en-US", { maximumFractionDigits: 6 })}
+            delta={`${t.price24hPct >= 0 ? "+" : ""}${t.price24hPct.toFixed(2)} %`}
+            hint={`${t.source === "ws" ? "flux public" : t.source === "db" ? "sync provider" : "démo"} · vol 24h ${(t.volume24h / 1e6).toFixed(1)}M`}
+          />
+        ))}
+      </div>
 
       {/* ---- MVP Pairs Panel — 3 horizons ---- */}
       <SectionHeading marker="paires_mvp" title="Paires MVP" right={`${MVP_PAIRS.length} paires · 2 stratégies max/paire · ${[...new Set(MVP_PAIRS.map((p) => p.horizon))].length} horizons`} />

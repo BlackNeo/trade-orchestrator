@@ -1,5 +1,6 @@
 import { Pill, type PillTone } from "@/components/terminal/Pill";
 import { useAuth } from "@/hooks/use-auth";
+import { LiveMarketProvider } from "@/hooks/use-live-tickers";
 import { useOverview } from "@/hooks/use-overview";
 import { cn } from "@/lib/utils";
 import { CONNECTORS } from "@/lib/trading-data";
@@ -461,7 +462,7 @@ export default function Dashboard() {
 
         {/* Content */}
         <main className="w-full max-w-full flex-1 px-3 py-4 md:px-6 md:py-6">
-          {module}
+          <LiveMarketProvider>{module}</LiveMarketProvider>
         </main>
 
         <footer className="border-t px-3 py-3 text-[10px] text-dim md:px-6 md:text-[10.5px]">
