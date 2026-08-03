@@ -93,7 +93,7 @@ const ROADMAP_PHASES = [
   ["MVP", "Fondations", "✅", "06-07/26"],
   ["v1.0", "Exploitable", "✅", "07-08/26"],
   ["v2.0", "Résilience", "✅", "08-09/26"],
-  ["v3.0", "Production", "⚡", "09-10/26"],
+  ["AVA", "Lancement", "⚡", "08/26"],
   ["v3.1+", "Scale", "📋", "Q4/26 →"],
 ] as const;
 
