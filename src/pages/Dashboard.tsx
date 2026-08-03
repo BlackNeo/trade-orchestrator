@@ -6,6 +6,8 @@ import { CONNECTORS } from "@/lib/trading-data";
 import {
   BarChart3,
   Bell,
+  Bot,
+  Cog,
   Gauge,
   Hash,
   Layers,
@@ -18,8 +20,10 @@ import {
   HelpCircle,
   Shield,
   ShieldAlert,
+  SlidersHorizontal,
   TestTube2,
-  Skull,
+  Thermometer,
+  Wrench,
   Workflow,
 } from "lucide-react";
 import { useEffect, useLayoutEffect, useState, lazy, Suspense } from "react";
@@ -28,23 +32,27 @@ import { useSession } from "@/hooks/use-session";
 import { useEmergencyStop, useSettings } from "@/hooks/use-business";
 import { toast } from "sonner";
 
-// Lazy-load all 15 dashboard modules for optimal code splitting
+// Lazy-load all 19 dashboard modules for optimal code splitting
 // Named exports → wrapped as default for React.lazy
 const Admin = lazy(() => import("./dashboard/Admin").then(m => ({ default: m.Admin })));
 const Analytics = lazy(() => import("./dashboard/Analytics").then(m => ({ default: m.Analytics })));
 const Readme = lazy(() => import("./dashboard/Readme").then(m => ({ default: m.Readme })));
 const Backtests = lazy(() => import("./dashboard/Backtests").then(m => ({ default: m.Backtests })));
+const ConstantsEngine = lazy(() => import("./dashboard/ConstantsEngine").then(m => ({ default: m.ConstantsEngine })));
 const Logs = lazy(() => import("./dashboard/Logs").then(m => ({ default: m.Logs })));
+const MaintenanceJob = lazy(() => import("./dashboard/MaintenanceJob").then(m => ({ default: m.MaintenanceJob })));
 const Notifications = lazy(() => import("./dashboard/Notifications").then(m => ({ default: m.Notifications })));
 const Orders = lazy(() => import("./dashboard/Orders").then(m => ({ default: m.Orders })));
 const Overview = lazy(() => import("./dashboard/Overview").then(m => ({ default: m.Overview })));
 const Portfolio = lazy(() => import("./dashboard/Portfolio").then(m => ({ default: m.Portfolio })));
 const Positions = lazy(() => import("./dashboard/Positions").then(m => ({ default: m.Positions })));
 const Providers = lazy(() => import("./dashboard/Providers").then(m => ({ default: m.Providers })));
+const RegimeDetector = lazy(() => import("./dashboard/RegimeDetector").then(m => ({ default: m.RegimeDetector })));
 const Risk = lazy(() => import("./dashboard/Risk").then(m => ({ default: m.Risk })));
 const SettingsModule = lazy(() => import("./dashboard/SettingsModule").then(m => ({ default: m.SettingsModule })));
 const SignalJournal = lazy(() => import("./dashboard/SignalJournal").then(m => ({ default: m.SignalJournal })));
 const Strategies = lazy(() => import("./dashboard/Strategies").then(m => ({ default: m.Strategies })));
+const StrategyCopilot = lazy(() => import("./dashboard/StrategyCopilot").then(m => ({ default: m.StrategyCopilot })));
 
 function ModuleFallback() {
   return (
@@ -75,6 +83,15 @@ const NAV_GROUPS = [
     items: [
       { path: "backtests", label: "Backtests", icon: TestTube2 },
       { path: "analytics", label: "Analytics", icon: BarChart3 },
+      { path: "regime", label: "Regime Detector", icon: Thermometer },
+    ],
+  },
+  {
+    title: "MOTEURS",
+    items: [
+      { path: "constants", label: "Constants Engine", icon: SlidersHorizontal },
+      { path: "maintenance", label: "Maintenance Job", icon: Wrench },
+      { path: "copilot", label: "Strategy Copilot", icon: Bot },
     ],
   },
   {
@@ -214,6 +231,14 @@ export default function Dashboard() {
         return <Admin />;
       case "readme":
         return <Readme />;
+      case "regime":
+        return <RegimeDetector />;
+      case "constants":
+        return <ConstantsEngine />;
+      case "maintenance":
+        return <MaintenanceJob />;
+      case "copilot":
+        return <StrategyCopilot />;
       default:
         return <Overview />;
     }
