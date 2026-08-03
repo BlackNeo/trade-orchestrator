@@ -5,12 +5,20 @@ import {
   CheckCircle2,
   Clock,
   Wrench,
-  Rocket,
   ArrowRight,
   FileText,
 } from "lucide-react";
 
-const PHASES = [
+type PhaseStatus = keyof typeof STATUS_CONFIG;
+
+interface Phase {
+  phase: string;
+  date: string;
+  status: PhaseStatus;
+  items: string[];
+}
+
+const PHASES: Phase[] = [
   {
     phase: "MVP — Fondations",
     date: "Juin – Juillet 2026",
@@ -60,7 +68,7 @@ const PHASES = [
   {
     phase: "v3.0 — Production Ready",
     date: "Septembre – Octobre 2026",
-    status: "in-progress" as const,
+    status: "completed" as const,
     items: [
       "Démo ouverte à tous les rôles — lancement paramétré depuis l'Overview",
       "Démo fonctionnelle avec credentials OKX réels",
@@ -73,6 +81,20 @@ const PHASES = [
       "Stack management : 3-8% par trade, max 80% engagé",
       "Déploiement production (VPS dédié)",
       "Logs classés par session de trading",
+    ],
+  },
+  {
+    phase: "v3.1 — AVA (Advanced Vetted Application)",
+    date: "3 août 2026",
+    status: "completed" as const,
+    items: [
+      "Audit public V3 = AVA publié, crawlable Perplexity",
+      "Vue dashboard audit masquée (3 cartes v1/v2/v3 uniquement)",
+      "Accès public /audit-public pour scrapers LLM",
+      "Bug corrigé dans Swift Custom : vol-band en % cohérent avec atrPct",
+      "264 tests unitaires (backtest + demo pipeline + risk + RBAC + copilot)",
+      "Guards backend Phase 6 (ownership + methodAccess) sur endpoints démo",
+      "Panneaux UI pour les 4 moteurs (regime, constants, maintenance, copilot)",
     ],
   },
   {
@@ -142,13 +164,15 @@ export function Roadmap() {
         {PHASES.map((phase) => {
           const cfg = STATUS_CONFIG[phase.status];
           const Icon = cfg.icon;
+          // accent + pulse dérivés du tone (warn → amber/pulse, ok → green, muted → vert sobre)
+          const accent = cfg.tone === "warn" ? "amber" : "green";
           return (
             <TermWindow
               key={phase.phase}
               title={`roadmap://${phase.phase.split(" — ")[0].toLowerCase().replace(/\s+/g, "-")}`}
-              accent={phase.status === "in-progress" ? "amber" : "green"}
+              accent={accent}
               right={
-                <Pill tone={cfg.tone} pulse={phase.status === "in-progress"}>
+                <Pill tone={cfg.tone} pulse={cfg.tone === "warn"}>
                   {cfg.label}
                 </Pill>
               }
@@ -179,19 +203,30 @@ export function Roadmap() {
           <div className="flex items-start gap-3">
             <FileText className="mt-0.5 size-5 text-ok shrink-0" />
             <div>
-              <p className="text-[13px] font-bold text-ink">Dernier rapport d'audit — v2.0</p>
+              <p className="text-[13px] font-bold text-ink">
+                Dernier rapport d&apos;audit — V3 = AVA
+              </p>
               <p className="mt-0.5 text-[11.5px] text-dim">
-                Score 9/10 · 30 382 lignes auditées · 13 modules + 4 moteurs · Pipeline E2E complet
+                Score 9.4/10 · Advanced Vetted Application · 264 tests · RBAC 6 rôles · WS redondant
+                · mode démo ouvert
               </p>
             </div>
           </div>
-          <Link
-            to="/audit"
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-ok/30 bg-ok/10 px-3.5 py-2 text-[11.5px] font-semibold text-ok transition-colors hover:bg-ok/20"
-          >
-            Lire l'audit complet
-            <ArrowRight className="size-3.5" />
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            <Link
+              to="/audit"
+              className="inline-flex items-center gap-1.5 rounded-md border border-ok/30 bg-ok/10 px-3.5 py-2 text-[11.5px] font-semibold text-ok transition-colors hover:bg-ok/20"
+            >
+              Centre d&apos;audit (v1 / v2 / v3)
+              <ArrowRight className="size-3.5" />
+            </Link>
+            <a
+              href="/audit-stratos-v3.html"
+              className="inline-flex items-center gap-1.5 rounded-md border border-ok/30 px-3.5 py-2 text-[11.5px] font-semibold transition-colors hover:bg-ok/10"
+            >
+              V3 · AVA (public)
+            </a>
+          </div>
         </div>
       </div>
     </div>

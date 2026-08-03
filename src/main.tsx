@@ -16,6 +16,7 @@ const Landing = lazy(() => import("./pages/Landing.tsx"));
 const AuthPage = lazy(() => import("./pages/Auth.tsx"));
 const Dashboard = lazy(() => import("./pages/Dashboard.tsx"));
 const AuditReport = lazy(() => import("./pages/AuditReport.tsx"));
+const PublicAuditReport = lazy(() => import("./pages/PublicAuditReport.tsx"));
 const NotFound = lazy(() => import("./pages/NotFound.tsx"));
 
 function RouteLoading() {
@@ -105,14 +106,20 @@ createRoot(document.getElementById("root")!).render(
               {/* Unprefixed (defaults to fr) */}
               <Route path="/" element={<Landing />} />
               <Route path="/audit" element={<AuditReport />} />
+              <Route path="/audit-v3" element={<AuditReport />} />
               <Route path="/audit-stratos.html" element={<AuditReport />} />
+              <Route path="/audit-stratos-v3.html" element={<AuditReport />} />
+              <Route path="/audit-public" element={<PublicAuditReport />} />
               <Route path="/auth" element={<AuthPage redirectAfterAuth="/dashboard" />} />
               <Route path="/dashboard/*" element={<RequireAuth><Dashboard /></RequireAuth>} />
 
               {/* i18n-prefixed routes (en, es, fr) */}
               <Route path="/:lang(en|es|fr)" element={<Landing />} />
               <Route path="/:lang(en|es|fr)/audit" element={<AuditReport />} />
+              <Route path="/:lang(en|es|fr)/audit-v3" element={<AuditReport />} />
               <Route path="/:lang(en|es|fr)/audit-stratos.html" element={<AuditReport />} />
+              <Route path="/:lang(en|es|fr)/audit-stratos-v3.html" element={<AuditReport />} />
+              <Route path="/:lang(en|es|fr)/audit-public" element={<PublicAuditReport />} />
               <Route path="/:lang(en|es|fr)/auth" element={<AuthPage redirectAfterAuth="/dashboard" />} />
               <Route path="/:lang(en|es|fr)/dashboard/*" element={<RequireAuth><Dashboard /></RequireAuth>} />
 
