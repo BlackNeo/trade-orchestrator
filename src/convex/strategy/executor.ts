@@ -65,6 +65,35 @@ export interface LiveCredentials {
   passphrase?: string; // OKX only
 }
 
+// ---- Idempotency ----
+
+/** Génère une clé d'idempotence unique pour éviter les ordres en double.
+ *  Format : stratos-{randomUUID} */
+export function generateIdempotencyKey(): string {
+  return `stratos-${crypto.randomUUID()}`;
+}
+
+/** Vérifie si un ordre avec cette clé a déjà été traité (simple in-memory). */
+const idempotencyCache = new Map<string, OrderResult>();
+const IDEMPOTENCY_TTL_MS = 60_000; // 1 minute
+
+export function checkIdempotency(key: string): OrderResult | null {
+  const cached = idempotencyCache.get(key);
+  if (cached && Date.now() - cached.timestamp < IDEMPOTENCY_TTL_MS) {
+    return cached;
+  }
+  idempotencyCache.delete(key);
+  return null;
+}
+
+function storeIdempotency(key: string, result: OrderResult): void {
+  idempotencyCache.set(key, result);
+  // Nettoyage des entrées expirées
+  for (const [k, v] of idempotencyCache) {
+    if (Date.now() - v.timestamp > IDEMPOTENCY_TTL_MS) idempotencyCache.delete(k);
+  }
+}
+
 // ---- Paper Trading Simulation ----
 
 const PAPER_SLIPPAGE_BPS = 5;
@@ -217,7 +246,15 @@ export async function executeLive(
   order: ExecOrder,
   provider: "binance" | "okx",
   credentials: LiveCredentials,
+  idempotencyKey?: string,
 ): Promise<OrderResult> {
+  // Vérifier l'idempotence : éviter les ordres en double
+  const idemKey = idempotencyKey ?? generateIdempotencyKey();
+  const duplicate = checkIdempotency(idemKey);
+  if (duplicate) {
+    return { ...duplicate, orderId: `${duplicate.orderId}-idem` };
+  }
+
   const startTime = Date.now();
 
   try {
@@ -225,8 +262,12 @@ export async function executeLive(
 
     if (provider === "binance") {
       const req = buildBinanceOrder(order);
-      const signature = signBinance(req.body, credentials.apiSecret);
-      const url = `${req.url}?${req.body}&signature=${signature}`;
+      // Ajouter la clé d'idempotence comme newClientOrderId (Binance)
+      const params = new URLSearchParams(req.body);
+      params.append("newClientOrderId", idemKey);
+      const bodyWithIdem = params.toString();
+      const signature = signBinance(bodyWithIdem, credentials.apiSecret);
+      const url = `${req.url}?${bodyWithIdem}&signature=${signature}`;
 
       response = await fetchWithRetry(url, {
         method: "POST",
@@ -236,11 +277,16 @@ export async function executeLive(
       const req = buildOkxOrder(order);
       const timestamp = new Date().toISOString();
       const path = "/api/v5/trade/order";
+      const bodyObjWithIdem: Record<string, string> = {
+        ...JSON.parse(req.body),
+        clOrdId: idemKey,
+      };
+      const body = JSON.stringify(bodyObjWithIdem);
       const signature = signOkx(
         timestamp,
         "POST",
         path,
-        req.body,
+        body,
         credentials.apiSecret,
       );
 
@@ -253,7 +299,7 @@ export async function executeLive(
           "OK-ACCESS-PASSPHRASE": credentials.passphrase ?? "",
           "Content-Type": "application/json",
         },
-        body: req.body,
+        body,
       });
     }
 
@@ -261,7 +307,7 @@ export async function executeLive(
     const data: any = await response.json();
 
     if (!response.ok) {
-      return {
+      const errResult: OrderResult = {
         orderId: `err-${Date.now().toString(36)}`,
         provider,
         status: "rejected",
@@ -272,6 +318,8 @@ export async function executeLive(
         timestamp: Date.now(),
         error: data?.msg ?? `HTTP ${response.status}`,
       };
+      // Ne pas cacher les erreurs en idempotence
+      return errResult;
     }
 
     const fillPrice =
@@ -294,7 +342,7 @@ export async function executeLive(
           ? "open"
           : "filled";
 
-    return {
+    const result: OrderResult = {
       orderId:
         data?.orderId?.toString() ??
         data?.data?.[0]?.ordId ??
@@ -307,6 +355,10 @@ export async function executeLive(
       latencyMs,
       timestamp: Date.now(),
     };
+
+    // Cacher le résultat pour idempotence
+    storeIdempotency(idemKey, result);
+    return result;
   } catch (err: any) {
     const latencyMs = Date.now() - startTime;
     return {
@@ -321,6 +373,12 @@ export async function executeLive(
       error: err.message ?? "Erreur réseau",
     };
   }
+}
+
+// ---- Export des helpers d'idempotence pour les tests ----
+
+export function _resetIdempotencyCache(): void {
+  idempotencyCache.clear();
 }
 
 // ---- Validation before execution ----

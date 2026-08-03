@@ -1,5 +1,6 @@
-import { Pill } from "@/components/terminal/Pill";
+import { Pill, type PillTone } from "@/components/terminal/Pill";
 import { useAuth } from "@/hooks/use-auth";
+import { useOverview } from "@/hooks/use-overview";
 import { cn } from "@/lib/utils";
 import { CONNECTORS } from "@/lib/trading-data";
 import {
@@ -137,6 +138,7 @@ export default function Dashboard() {
     navigate("/");
   };
 
+  const { dataSource, isDemo, kpis } = useOverview();
   const connectors = CONNECTORS.filter((c) => c.status === "connected");
   const active = ALL_NAV.find((n: { path: string; label: string }) => n.path === section) ?? ALL_NAV[0];
 
@@ -348,6 +350,61 @@ export default function Dashboard() {
             <Clock />
           </div>
         </header>
+
+        {/* Status Bar */}
+        <div className="border-b bg-muted/30 px-4 py-1.5 md:px-6">
+          <div className="mx-auto flex max-w-[1200px] items-center gap-3 text-[10.5px]">
+            {/* Source de données */}
+            <span className={cn(
+              "flex items-center gap-1.5 rounded-full border px-2 py-0.5 font-mono font-semibold uppercase tracking-[0.06em]",
+              dataSource === "live" && "border-ok/30 bg-ok/10 text-ok",
+              dataSource === "demo" && "border-warn/30 bg-warn/5 text-warn",
+            )}>
+              <span className={cn(
+                "size-1.5 rounded-full",
+                dataSource === "live" ? "bg-ok" : "bg-warn",
+              )} />
+              {dataSource === "live" ? "LIVE" : "DEMO"}
+            </span>
+
+            {/* Fraîcheur des données */}
+            <span className={cn(
+              "flex items-center gap-1 text-dim",
+              kpis.dataFreshness === "real" && "text-ok",
+              kpis.dataFreshness === "stale" && "text-warn",
+            )}>
+              {kpis.dataFreshness === "real" ? "● données réelles" : "○ données estimées"}
+            </span>
+
+            {/* Dernière activité */}
+            {kpis.lastSignalTime && (
+              <span className="text-dim hidden sm:inline">
+                dernier signal: {kpis.lastSignalTime}
+              </span>
+            )}
+
+            <div className="flex-1" />
+
+            {/* Risque */}
+            <span className={cn(
+              "hidden items-center gap-1 rounded px-1.5 py-0.5 font-mono text-[10px] lg:flex",
+              kpis.riskLevel === "critical" && "border border-danger/30 bg-danger/10 text-danger",
+              kpis.riskLevel === "high" && "border border-warn/30 bg-warn/5 text-warn",
+              kpis.riskLevel === "medium" && "border border-dim/30 bg-muted text-dim",
+              kpis.riskLevel === "low" && "border border-ok/20 bg-ok/5 text-ok",
+            )}>
+              RISK: {kpis.riskLevel.toUpperCase()}
+            </span>
+
+            {/* Positions */}
+            <span className="hidden items-center gap-1 text-dim md:flex">
+              <span className="text-ok">{kpis.longCount}L</span>
+              <span className="text-dim">/</span>
+              <span className="text-danger">{kpis.shortCount}S</span>
+              {kpis.openPositions > 0 && ` · ${kpis.openPositions} pos.`}
+            </span>
+          </div>
+        </div>
 
         {/* Content */}
         <main className="mx-auto w-full max-w-[1200px] flex-1 px-4 py-6 md:px-6">
