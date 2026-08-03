@@ -49,7 +49,7 @@ import {
   type TradeHorizon,
 } from "@/lib/trading-data";
 import { cn } from "@/lib/utils";
-import { SENSITIVE_ACCESS } from "@/lib/access";
+import { SENSITIVE_ACCESS, GUARDRAIL_ACCESS } from "@/lib/access";
 import { Pause, Play, Plus, RefreshCw, Settings2, ShieldAlert, Copy, GitBranch, PlayCircle, Loader2, Activity, TestTube, TrendingUp, Clock, Calendar, Target, Info } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -84,6 +84,7 @@ type CreateOpts = {
 function NewStrategyDialog({ onAdd, disabled }: { onAdd: (o: CreateOpts) => Promise<unknown>; disabled?: boolean }) {
   const { canAccess } = useAuth();
   const revealSensitive = canAccess(SENSITIVE_ACCESS);
+  const revealGuardrails = canAccess(GUARDRAIL_ACCESS);
   const [open, setOpen] = useState(false);
   const [type, setType] = useState<StrategyType>("momentum");
   const [provider, setProvider] = useState<Provider>("okx");
@@ -144,7 +145,7 @@ function NewStrategyDialog({ onAdd, disabled }: { onAdd: (o: CreateOpts) => Prom
     }
   };
 
-  const fields = visibleParamFields(type, { revealSensitive });
+  const fields = visibleParamFields(type, { revealSensitive, revealGuardrails });
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -277,6 +278,7 @@ function EditParamsDialog({
 }) {
   const { canAccess } = useAuth();
   const revealSensitive = canAccess(SENSITIVE_ACCESS);
+  const revealGuardrails = canAccess(GUARDRAIL_ACCESS);
   const [open, setOpen] = useState(false);
   const [params, setParams] = useState<StrategyParam[]>(strategy.params ?? []);
   const [note, setNote] = useState("");
@@ -299,7 +301,7 @@ function EditParamsDialog({
   };
 
   const validation = validateStrategyParams(strategy.type, params);
-  const fields = visibleParamFields(strategy.type as StrategyType, { revealSensitive });
+  const fields = visibleParamFields(strategy.type as StrategyType, { revealSensitive, revealGuardrails });
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -448,8 +450,13 @@ function AutoDisableDialog({ strategy, onDisable }: { strategy: any; onDisable: 
 function RiskRules({ strategy }: { strategy: any }) {
   const rec = new Map((strategy.params ?? []).map((p: any) => [p.key, p.value]));
   const stop = rec.get("stop") ?? rec.get("atr_stop") ?? "—";
-  const tp = rec.get("take_profit") ?? "—";
-  const trailing = rec.get("trailing_stop");
+  const tp = rec.get("take_profit") ?? rec.get("take_profit_atr") ?? "—";
+  const trailing = rec.get("trailing_stop") ?? rec.get("trail_distance_atr");
+  const be = rec.get("breakeven_after_r");
+  const ichi = rec.get("ichimoku_enabled");
+  const euCap = rec.get("euphoria_cap_atr");
+  const calmAdx = rec.get("calm_adx_floor");
+  const calmAtr = rec.get("calm_atr_floor_pct");
   const rules = [
     `Stop global : ${stop} × ATR(14)`,
     `Take profit : ${tp} × ATR(14)`,
@@ -459,16 +466,36 @@ function RiskRules({ strategy }: { strategy: any }) {
     "Kill switch : perte journalière −3 %",
   ].filter(Boolean) as string[];
 
+  const zenRules = [
+    ichi === "on" ? "Ichimoku : LONG au-dessus / SHORT sous le nuage" : null,
+    be ? `Breakeven : SL → entrée après ${be}R` : null,
+    euCap ? `Euphorie : taille réduite au-delà de ${euCap}×ATR` : null,
+    calmAdx ? `Calme : pas de trade sous ADX ${calmAdx}` : null,
+    calmAtr ? `Calme : pas de trade sous ATR ${calmAtr} %` : null,
+    "Cible : 10–15 % très bon score · 20–30 % bonus de régime",
+  ].filter(Boolean) as string[];
+
   return (
-    <TermWindow title="risk://regles" accent="amber">
-      <ul className="divide-y divide-border/60 px-3.5">
-        {rules.map((r) => (
-          <li key={r} className="flex items-center gap-2 py-2 text-[11.5px] text-ink">
-            <span className="text-ok">✔</span> {r}
-          </li>
-        ))}
-      </ul>
-    </TermWindow>
+    <div className="grid gap-4 lg:grid-cols-2">
+      <TermWindow title="risk://regles" accent="amber">
+        <ul className="divide-y divide-border/60 px-3.5">
+          {rules.map((r) => (
+            <li key={r} className="flex items-center gap-2 py-2 text-[11.5px] text-ink">
+              <span className="text-ok">✔</span> {r}
+            </li>
+          ))}
+        </ul>
+      </TermWindow>
+      <TermWindow title="gestion://zen" accent="green" right={<Activity className="size-3.5 text-dim" />}>
+        <ul className="divide-y divide-border/60 px-3.5">
+          {zenRules.map((r) => (
+            <li key={r} className="flex items-center gap-2 py-2 text-[11.5px] text-ink">
+              <span className="text-ok">◑</span> {r}
+            </li>
+          ))}
+        </ul>
+      </TermWindow>
+    </div>
   );
 }
 
@@ -547,6 +574,7 @@ export function Strategies() {
   const { syncMarketData, isSyncing } = useSyncExchangeData();
   const { isViewer, canAccess } = useAuth();
   const revealSensitive = canAccess(SENSITIVE_ACCESS);
+  const revealGuardrails = canAccess(GUARDRAIL_ACCESS);
   const { execute } = useStrategyExecution();
   const { execute: executeDemo, runAll: runDemoAll } = useDemoExecution();
   const { isActive: isDemoActive } = useDemoAccount();
@@ -833,7 +861,7 @@ export function Strategies() {
             <TermWindow title={`config://parametres (v${selected.version ?? 1})`} right={<Settings2 className="size-3.5 text-dim" />}>
               <div className="grid gap-px bg-border/60 sm:grid-cols-2">
                 {(selected.params ?? [])
-                  .filter((p: StrategyParam) => !(STRATEGY_PARAM_FIELDS[selected.type as StrategyType] ?? []).some((f) => f.key === p.key && (f.hidden || (f.sensitive && !revealSensitive))))
+                  .filter((p: StrategyParam) => !(STRATEGY_PARAM_FIELDS[selected.type as StrategyType] ?? []).some((f) => f.key === p.key && (f.hidden || (f.sensitive && !revealSensitive) || (f.guardrail && !revealGuardrails))))
                   .map((p: StrategyParam, i: number) => (
                   <div key={i} className="flex items-center justify-between gap-3 bg-card px-3.5 py-2.5">
                     <span className="text-[11.5px] text-dim">{p.key}</span>

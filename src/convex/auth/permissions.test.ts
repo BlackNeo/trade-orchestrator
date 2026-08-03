@@ -17,10 +17,16 @@ import {
 } from "./permissions";
 import { ROLE_RANK, type Role } from "../schema";
 
-// Mock du module d'auth pour tester les guards dépendant du contexte
-vi.mock("@convex-dev/auth/server", () => ({
-  getAuthUserId: vi.fn(),
-}));
+// Mock partiel du module d'auth : on remplace `getAuthUserId` mais on
+// conserve le reste (dont `authTables`, requis par schema.ts) via
+// `importOriginal` — sinon le chargement du module casse.
+vi.mock("@convex-dev/auth/server", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@convex-dev/auth/server")>();
+  return {
+    ...actual,
+    getAuthUserId: vi.fn(),
+  };
+});
 
 /* ============================================================
    Tests unitaires — RBAC Permissions (6 rôles, RBAC v3 Phase 0)

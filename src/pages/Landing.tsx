@@ -101,7 +101,7 @@ const AUDIT_POINTS = [
   ["📊", "13 modules + 4 moteurs", "Backend, frontend, WebSocket temps réel, états UX"],
   ["🔐", "RBAC hiérarchique", "god → super_admin → master → admin → moderator → viewer"],
   ["⚡", "Pipeline E2E complet", "signal → risk → ordre → position → audit trace"],
-  ["🧪", "128 tests unitaires", "executor, risk, permissions, exit, copilot"],
+  ["🧪", "269+ tests unitaires", "executor, risk, permissions, exit, copilot, gestion"],
 ] as const;
 
 /** Bloc de révélation au scroll (une seule fois). */
@@ -706,10 +706,10 @@ export default function Landing() {
               Rapport d&apos;audit — STRATOS v3.0
             </h2>
             <p className="mt-3 max-w-2xl text-[12.5px] leading-relaxed text-dim">
-              Audit technique et fonctionnel couvrant les modules, les moteurs
-              métier, le pipeline E2E, le RBAC hiérarchique, le mode démo
-              ouvert à tous et le flux marché temps réel sans clé API. Score
-              global : 8/10 · 128 tests · 0 échec.
+              Une revue complète du système : modules, moteurs, sécurité des
+              accès, mode démo ouvert à tous, flux marché temps réel. La
+              méthode est présentée sobrement — les garde-fous restent sous
+              contrôle. Score global : 8/10 · 269+ tests.
             </p>
           </Reveal>
           <div className="mt-6 grid gap-3 sm:grid-cols-2 md:mt-8 md:gap-4">
@@ -748,12 +748,12 @@ export default function Landing() {
               feuille de route
             </p>
             <h2 className="mt-2 text-[22px] font-bold tracking-tight text-ink md:text-[26px]">
-              STRATOS v3.0 — Production Ready
+              STRATOS — AVA, prêt à rouler
             </h2>
             <p className="mt-3 max-w-2xl text-[12.5px] leading-relaxed text-dim">
-              Cinq phases de développement, du MVP fondateur au déploiement
-              production. Chaque phase est validée par des tests, un audit et
-              un passage progressif en conditions réelles.
+              Du MVP fondateur au lancement AVA : chaque phase est validée par
+              des tests, un audit et un passage progressif en conditions
+              réelles. La route est longue — c&apos;est exactement le but.
             </p>
           </div>
         </Reveal>
@@ -794,9 +794,9 @@ export default function Landing() {
               Reprenez le contrôle de vos stratégies.
             </h2>
             <p className="mx-auto mt-3 max-w-xl text-[12.5px] leading-relaxed text-dim">
-              Ouvrez la console, créez votre espace et lancez votre première
-              simulation démo — capital virtuel, données marché réelles,
-              aucun risque.
+              Lancez votre première simulation démo — capital virtuel,
+              données marché réelles, aucun risque. Regardez la coupé rouler.
+              Apprenez à la conduire. Allez loin.
             </p>
             <div className="mt-7 flex justify-center">
               <Button asChild size="lg" className="gap-2">

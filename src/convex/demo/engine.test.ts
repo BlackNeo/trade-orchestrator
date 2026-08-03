@@ -9,11 +9,13 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
    ============================================================ */
 
 // Références partagées pour les factories de mock (compatibles vitest & bun test).
-const mocks = {
+// `vi.hoisted` garantit l'initialisation AVANT le hoisting des `vi.mock`
+// (sinon « Cannot access 'mocks' before initialization »).
+const mocks = vi.hoisted(() => ({
   binanceFetchKlines: vi.fn(),
   okxFetchKlines: vi.fn(),
   riskGate: vi.fn(),
-};
+}));
 
 vi.mock("../exchange/binance", () => ({
   fetchKlines: mocks.binanceFetchKlines,
