@@ -218,7 +218,32 @@ export const enqueueLiveOrderRequest = action({
       request,
     });
 
-    // Audit (jamais la clé / le secret)
+    // 1. Persistance durable (premier verrou prod) — file d'attente.
+    //    Si l'instance Convex tombe, la demande reste visible : le cron
+    //    `expirePendingLiveConfirmations` la passera en `expired` à TTL.
+    await ctx.runMutation(
+      "strategy/liveConfirmationOps:upsertPendingLiveOrderRequest" as any,
+      {
+        userId: args.userId,
+        signalId: args.signalId,
+        provider: args.provider,
+        request: {
+          symbol: args.symbol,
+          side: args.side,
+          type: args.type,
+          size: args.size,
+          price: args.price,
+          leverage: args.leverage,
+          strategyId: args.strategyId,
+          strategyName: args.strategyName,
+        },
+        idempotencyKey: state.idempotencyKey,
+        requestedAt: state.requestedAt,
+        expiresAt: state.expiresAt,
+      },
+    );
+
+    // 2. Audit (jamais la clé / le secret)
     await ctx.runMutation("exchange/data:insertLogEntry" as any, {
       userId: args.userId,
       level: "INFO",
@@ -344,6 +369,66 @@ export const confirmLiveOrder = action({
       throw new Error(`Credentials invalides : ${credCheck.errors.join(", ")}`);
     }
 
+    // 3.5. DB-level idempotency guard (premier verrou prod après HMAC) :
+    //     si l'idemKey existe déjà en DB, on renvoie le résultat canonique
+    //     AVANT de signer un second ordre. Le cache in-memory dans
+    //     executor.ts reste comme fast-path, mais la DB garantit la
+    //     survie cross-restart.
+    const existing = (await ctx.runQuery(
+      "strategy/liveConfirmationOps:getIdempotencyRecord" as any,
+      { idempotencyKey: args.idempotencyKey },
+    )) as null | {
+      orderId: string;
+      provider: string;
+      status: string;
+      fillPrice: number;
+      fillQty: number;
+      slippage: number;
+      latencyMs: number;
+      timestamp: number;
+    };
+    if (existing) {
+      // Persist side : on confirme aussi côté liveOrderRequests + signal
+      // pour rester cohérent avec les actions downstream (audit/notify).
+      await ctx.runMutation(
+        "strategy/liveConfirmationOps:markLiveOrderExecuted" as any,
+        {
+          signalId: args.signalId,
+          exchangeOrderId: existing.orderId,
+          status: existing.status as any,
+          fillPrice: existing.fillPrice,
+          fillQty: existing.fillQty,
+          error: undefined,
+          confirmedAt: Date.now(),
+          executedAt: existing.timestamp,
+          confirmedByAccountId: String(args.userId),
+        },
+      );
+      await ctx.runMutation("exchange/data:confirmSignal" as any, {
+        signalId: args.signalId,
+        confirmed: existing.status === "filled" || existing.status === "open",
+        linkedOrderId: existing.orderId,
+      });
+      await ctx.runMutation("exchange/data:insertLogEntry" as any, {
+        userId: args.userId,
+        level: "INFO",
+        source: "live-confirmation",
+        message: `Idempotence hit (DB) — ordre ${existing.orderId} re-joué sans nouvel appel signé (idemKey ${args.idempotencyKey})`,
+        linkedStrategyId: args.request.strategyName ?? args.request.strategyId,
+        linkedOrderId: existing.orderId,
+        provider: args.request.provider,
+        origin: "live",
+        eventCategory: "order_sent",
+      });
+      return {
+        ok: true,
+        signalId: args.signalId,
+        status: existing.status,
+        result: { ...existing, provider: args.request.provider },
+        deduped: true,
+      };
+    }
+
     // Sanitize : aucune valeur throwable ne doit contenir le secret en clair
     assertNoSecretLeak("confirmLiveOrder.args", args, key.apiSecret);
 
@@ -365,6 +450,46 @@ export const confirmLiveOrder = action({
 
     // Double check post-exécution : le résultat ne doit jamais contenir le secret
     assertNoSecretLeak("confirmLiveOrder.result", orderResult, key.apiSecret);
+
+    // 4.5. Persistance DB de l'état + de l'idempotence (deuxième verrou prod).
+    //      On stocke aussi les erreurs idempotentes : un "rejected" avec la
+    //      même idemKey doit retourner la même erreur à chaque retry sans
+    //      appeler l'exchange (évite de flooder les rate-limits).
+    await ctx.runMutation(
+      "strategy/liveConfirmationOps:storeIdempotencyRecord" as any,
+      {
+        idempotencyKey: args.idempotencyKey,
+        userId: args.userId,
+        provider: args.request.provider,
+        signalId: args.signalId,
+        result: {
+          orderId: orderResult.orderId,
+          provider: orderResult.provider,
+          status: orderResult.status,
+          fillPrice: orderResult.fillPrice,
+          fillQty: orderResult.fillQty,
+          slippage: orderResult.slippage,
+          latencyMs: orderResult.latencyMs,
+          timestamp: orderResult.timestamp,
+        },
+        createdAt: Date.now(),
+        expiresAt: Date.now() + 24 * 60 * 60 * 1000, // 24h
+      },
+    );
+    await ctx.runMutation(
+      "strategy/liveConfirmationOps:markLiveOrderExecuted" as any,
+      {
+        signalId: args.signalId,
+        exchangeOrderId: orderResult.orderId,
+        status: orderResult.status,
+        fillPrice: orderResult.fillPrice,
+        fillQty: orderResult.fillQty,
+        error: orderResult.error,
+        confirmedAt: Date.now(),
+        executedAt: Date.now(),
+        confirmedByAccountId: String(args.userId),
+      },
+    );
 
     // 5. Audit du résultat — avec credentials MASQUÉS (jamais en clair)
     const masked = buildMaskedCredentials(credentials);
@@ -441,6 +566,18 @@ export const rejectLiveOrder = action({
     const perm = canConfirmLiveOrder(me ?? {}, true);
     if (!perm.allowed) throw new Error(perm.reason ?? "Accès refusé.");
 
+    // 1. Persistance durable du rejet (file d'attente → rejected)
+    await ctx.runMutation(
+      "strategy/liveConfirmationOps:markLiveOrderFinalized" as any,
+      {
+        signalId: args.signalId,
+        status: "rejected",
+        reason: `rejected: ${args.reason}`,
+        finalizedAt: Date.now(),
+      },
+    );
+
+    // 2. Audit (signaux + log central)
     await ctx.runMutation("exchange/data:confirmSignal" as any, {
       signalId: args.signalId,
       confirmed: false,

@@ -624,6 +624,83 @@ const schema = defineSchema(
       createdAt: v.number(),
     }).index("by_request", ["requestId"])
       .index("by_username", ["username"]),
+
+    // ─────────────────────────────────────────────────────────────────
+    // P0 — VERROU PRODUCTION : exécution live signée
+    // ─────────────────────────────────────────────────────────────────
+    // `liveOrderRequests` : file d'attente persistante des ordres
+    //   signés en attente de confirmation humaine. Source de vérité pour
+    //   l'état de confirmation (pending → confirmed / rejected / expired /
+    //   executed). Si l'instance Convex tombe, le cron et les clients
+    //   voient toujours l'état réel depuis la DB.
+    liveOrderRequests: defineTable({
+      userId: v.id("users"),
+      signalId: v.string(),
+      provider: v.union(v.literal("binance"), v.literal("okx")),
+      // Snapshot minimal de la demande — pas de secret en clair ici.
+      request: v.object({
+        symbol: v.string(),
+        side: v.union(v.literal("BUY"), v.literal("SELL")),
+        type: v.union(v.literal("MARKET"), v.literal("LIMIT"), v.literal("STOP")),
+        size: v.number(),
+        price: v.number(),
+        leverage: v.number(),
+        strategyId: v.string(),
+        strategyName: v.optional(v.string()),
+      }),
+      idempotencyKey: v.string(),
+      status: v.union(
+        v.literal("pending"),
+        v.literal("confirmed"),
+        v.literal("rejected"),
+        v.literal("expired"),
+        v.literal("executed"),
+        v.literal("error"),
+      ),
+      requestedAt: v.number(),
+      expiresAt: v.number(),
+      confirmedAt: v.optional(v.number()),
+      rejectedAt: v.optional(v.number()),
+      expiredAt: v.optional(v.number()),
+      executedAt: v.optional(v.number()),
+      confirmedByAccountId: v.optional(v.string()),
+      rejectionReason: v.optional(v.string()),
+      exchangeOrderId: v.optional(v.string()),
+      fillPrice: v.optional(v.number()),
+      fillQty: v.optional(v.number()),
+      error: v.optional(v.string()),
+    })
+      .index("by_user", ["userId"])
+      .index("by_signal", ["signalId"])
+      .index("by_idempotency", ["idempotencyKey"])
+      .index("by_status_expires", ["status", "expiresAt"]),
+
+    // `liveOrderIdempotency` : persistance cross-restart du couple
+    //   (idempotencyKey, OrderResult). Le cache in-memory dans executor.ts
+    //   reste comme fast-path ; cette table garantit qu'on ne re-pose
+    //   JAMAIS le même ordre après un restart d'instance.
+    liveOrderIdempotency: defineTable({
+      idempotencyKey: v.string(),
+      userId: v.id("users"),
+      provider: v.union(v.literal("binance"), v.literal("okx")),
+      signalId: v.string(),
+      result: v.object({
+        orderId: v.string(),
+        provider: v.string(),
+        status: v.string(),
+        fillPrice: v.number(),
+        fillQty: v.number(),
+        slippage: v.number(),
+        latencyMs: v.number(),
+        timestamp: v.number(),
+      }),
+      createdAt: v.number(),
+      // TTL : 24h suffit largement (l'exchange purge ses propres caches
+      // au-delà). Indexé pour le GC.
+      expiresAt: v.number(),
+    })
+      .index("by_key", ["idempotencyKey"])
+      .index("by_expires", ["expiresAt"]),
   },
   {
     schemaValidation: false,

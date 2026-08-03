@@ -53,4 +53,25 @@ crons.interval(
   {},
 );
 
+// ── Toutes les 1 minute : expire les pending live confirmations au TTL ──
+//    Premier verrou de production : la file d'attente durable
+//    (liveOrderRequests) passe toute demande pending au-delà de sa TTL
+//    (5 min par défaut) en statut « expired ». Sans ce cron, un signal
+//    jamais confirmé resterait pending indéfiniment après un incident
+//    (instance Convex restart, crash UI, etc.).
+crons.interval(
+  "live-confirmation-expire",
+  { minutes: 1 },
+  internal.strategy.liveConfirmationOps.expirePendingLiveConfirmations,
+  { cutoffTimestamp: Date.now() },
+);
+
+// ── Toutes les 24h : GC des idempotency records expirés (> 24h) ──
+crons.interval(
+  "live-idempotency-gc",
+  { hours: 24 },
+  internal.strategy.liveConfirmationOps.purgeExpiredIdempotencyRecords,
+  { cutoffTimestamp: Date.now() - 24 * 60 * 60 * 1000 },
+);
+
 export default crons;
