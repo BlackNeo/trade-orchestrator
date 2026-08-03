@@ -6,6 +6,7 @@
 
 import { query, mutation } from "../_generated/server";
 import { v } from "convex/values";
+import { requireOwnedUser } from "../auth/permissions";
 
 // ---- Constants ----
 
@@ -23,6 +24,7 @@ export const activateDemo = mutation({
     provider: v.optional(v.union(v.literal("binance"), v.literal("okx"))),
   },
   handler: async (ctx, args) => {
+    await requireOwnedUser(ctx, args.userId);
     // Normaliser : l'utilisateur saisit des valeurs positives (ex: 20, 5)
     // On les convertit en négatives en interne.
     const maxDrawdownPct = args.maxDrawdownPct > 0 ? -args.maxDrawdownPct : args.maxDrawdownPct;
@@ -131,6 +133,7 @@ export const activateDemo = mutation({
 export const deactivateDemo = mutation({
   args: { userId: v.id("users") },
   handler: async (ctx, args) => {
+    await requireOwnedUser(ctx, args.userId);
     const accounts = await ctx.db
       .query("demoAccounts")
       .withIndex("by_user", (q) => q.eq("userId", args.userId))
@@ -163,6 +166,7 @@ export const deactivateDemo = mutation({
 export const resetDemo = mutation({
   args: { userId: v.id("users") },
   handler: async (ctx, args) => {
+    await requireOwnedUser(ctx, args.userId);
     const account = await ctx.db
       .query("demoAccounts")
       .withIndex("by_user_active", (q) =>
@@ -237,6 +241,7 @@ export const resetDemo = mutation({
 export const getDemoAccount = query({
   args: { userId: v.id("users") },
   handler: async (ctx, args) => {
+    await requireOwnedUser(ctx, args.userId);
     return await ctx.db
       .query("demoAccounts")
       .withIndex("by_user_active", (q) =>
@@ -254,6 +259,7 @@ export const getDemoPositions = query({
     status: v.optional(v.union(v.literal("open"), v.literal("closed"))),
   },
   handler: async (ctx, args) => {
+    await requireOwnedUser(ctx, args.userId);
     if (args.status) {
       return await ctx.db
         .query("demoPositions")
@@ -276,6 +282,7 @@ export const getDemoPositions = query({
 export const getDemoOrders = query({
   args: { userId: v.id("users"), limit: v.optional(v.number()) },
   handler: async (ctx, args) => {
+    await requireOwnedUser(ctx, args.userId);
     const limit = args.limit ?? 50;
     return await ctx.db
       .query("demoOrders")
@@ -290,6 +297,7 @@ export const getDemoOrders = query({
 export const getDemoEquityCurve = query({
   args: { userId: v.id("users"), limit: v.optional(v.number()) },
   handler: async (ctx, args) => {
+    await requireOwnedUser(ctx, args.userId);
     const limit = args.limit ?? 100;
     return await ctx.db
       .query("demoEquityCurve")
@@ -311,6 +319,7 @@ export const updateDemoAccount = mutation({
     isWin: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
+    await requireOwnedUser(ctx, args.userId);
     const account = await ctx.db.get(args.accountId);
     if (!account || !account.isActive) throw new Error("Compte démo introuvable ou inactif");
 
@@ -374,6 +383,7 @@ export const insertDemoOrder = mutation({
     linkedStrategyId: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
+    await requireOwnedUser(ctx, args.userId);
     await ctx.db.insert("demoOrders", {
       ...args,
       timestamp: Date.now(),
@@ -405,6 +415,7 @@ export const insertDemoPosition = mutation({
     strategyId: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
+    await requireOwnedUser(ctx, args.userId);
     const positionId = await ctx.db.insert("demoPositions", {
       ...args,
       timestamp: Date.now(),
@@ -422,6 +433,7 @@ export const closeDemoPosition = mutation({
     realizedPnl: v.number(),
   },
   handler: async (ctx, args) => {
+    await requireOwnedUser(ctx, args.userId);
     const pos = await ctx.db.get(args.positionId);
     if (!pos) throw new Error("Position démo introuvable");
 
@@ -454,6 +466,7 @@ export const checkDemoGuardrails = mutation({
     accountId: v.id("demoAccounts"),
   },
   handler: async (ctx, args) => {
+    await requireOwnedUser(ctx, args.userId);
     const account = await ctx.db.get(args.accountId);
     if (!account || !account.isActive) return { triggered: false };
 
