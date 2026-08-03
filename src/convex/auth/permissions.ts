@@ -19,8 +19,10 @@
  *   dans le même périmètre implicite "sans groupe" (comportement
  *   mono-tenant historique conservé tant qu'aucun groupe n'est configuré).
  */
+import { getAuthUserId } from "@convex-dev/auth/server";
+import type { QueryCtx, MutationCtx, ActionCtx } from "../_generated/server";
 import { Doc, Id } from "../_generated/dataModel";
-import { ROLES, ROLE_RANK, type Role } from "../schema";
+import { defaultMethodAccess, ROLES, ROLE_RANK, type Role } from "../schema";
 
 // ---- Types ----
 
@@ -256,6 +258,74 @@ export function canAccessModeration(role: Role): PermissionCheck {
     };
   }
   return { allowed: true };
+}
+
+// ---- Method access (Phase 6 — guards backend) ----
+
+/**
+ * % de méthode effectif d'un utilisateur : la valeur stockée
+ * (`users.methodAccess`) prime, sinon repli sur le défaut du rôle.
+ * Miroir serveur de `userMethodAccess` (src/lib/access.ts).
+ */
+export function effectiveMethodAccess(user: {
+  role: Role;
+  methodAccess?: number | null;
+}): number {
+  return typeof user.methodAccess === "number"
+    ? user.methodAccess
+    : defaultMethodAccess(user.role);
+}
+
+/** L'utilisateur a-t-il accès à un niveau de méthode donné ? */
+export function canAccessMethod(
+  user: { role: Role; methodAccess?: number | null },
+  required: number,
+): PermissionCheck {
+  if (effectiveMethodAccess(user) >= required) return { allowed: true };
+  return {
+    allowed: false,
+    reason: `Opération réservée aux accès ≥ ${required}% de la méthode (accès actuel : ${effectiveMethodAccess(user)}%).`,
+  };
+}
+
+export function assertCanAccessMethod(
+  user: { role: Role; methodAccess?: number | null },
+  required: number,
+): void {
+  const check = canAccessMethod(user, required);
+  if (!check.allowed) throw new Error(check.reason ?? "Accès refusé.");
+}
+
+/**
+ * Charge l'utilisateur authentifié et vérifie qu'il est bien le propriétaire
+ * de `userId` (anti fuite cross-compte sur les endpoints à identité explicite).
+ * Fonctionne en query, mutation et action (getAuthUserId le supporte).
+ */
+export async function requireOwnedUser(
+  ctx: QueryCtx | MutationCtx | ActionCtx,
+  userId: Id<"users">,
+): Promise<Doc<"users">> {
+  const authUserId = await getAuthUserId(ctx);
+  if (authUserId === null) {
+    throw new Error("Authentification requise.");
+  }
+  if (authUserId !== userId) {
+    throw new Error("Accès refusé : cet identifiant ne correspond pas à votre compte.");
+  }
+  const user = await ctx.db.get(userId);
+  if (!user) throw new Error("Utilisateur introuvable.");
+  return user;
+}
+
+/** `requireOwnedUser` + vérification du seuil methodAccess. */
+export async function requireMethodUser(
+  ctx: QueryCtx | MutationCtx | ActionCtx,
+  userId: Id<"users">,
+  required: number,
+): Promise<Doc<"users">> {
+  const user = await requireOwnedUser(ctx, userId);
+  assertCanAccessMethod(user, required);
+  return user;
 }
 
 // ---- Assert helpers (throw si refusé) ----

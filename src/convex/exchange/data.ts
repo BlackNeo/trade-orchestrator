@@ -1,8 +1,16 @@
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { mutation, query } from "../_generated/server";
 import { v } from "convex/values";
-import { validateStrategyParams } from "../strategy/params";
-import { assertCanAccessAdmin } from "../auth/permissions";
+import {
+  redactSensitiveParams,
+  validateStrategyParams,
+} from "../strategy/params";
+import {
+  assertCanAccessAdmin,
+  effectiveMethodAccess,
+  requireMethodUser,
+  requireOwnedUser,
+} from "../auth/permissions";
 import { ROLES, type Role } from "../schema";
 
 // ---- Market data mutations ----
@@ -608,6 +616,12 @@ export const upsertStrategy = mutation({
     params: v.array(v.object({ key: v.string(), value: v.string() })),
   },
   handler: async (ctx, args) => {
+    // Phase 6 : création réservée aux accès ≥ 40% ; le type Améliorée (méthode) exige 85%
+    const user = await requireMethodUser(ctx, args.userId, 40);
+    if (args.type === "swift-custom-enhanced" && effectiveMethodAccess(user) < 85) {
+      throw new Error("Le type swift-custom-enhanced est réservé aux accès ≥ 85% de la méthode.");
+    }
+
     const now = Date.now();
     const existing = await ctx.db
       .query("strategies")
@@ -639,6 +653,10 @@ export const updateStrategyStatus = mutation({
     status: v.union(v.literal("running"), v.literal("paused"), v.literal("stopped"), v.literal("paper")),
   },
   handler: async (ctx, args) => {
+    // Phase 6 : seuls le propriétaire (ou un compte identifié) peut piloter la stratégie
+    const strategy = await ctx.db.get(args.strategyId);
+    if (!strategy) throw new Error("Stratégie introuvable");
+    await requireOwnedUser(ctx, strategy.userId);
     await ctx.db.patch(args.strategyId, { status: args.status, updatedAt: Date.now() });
   },
 });
@@ -661,6 +679,10 @@ export const updateStrategyStats = mutation({
 export const deleteStrategy = mutation({
   args: { strategyId: v.id("strategies") },
   handler: async (ctx, args) => {
+    // Phase 6 : suppression réservée au propriétaire avec accès ≥ 40%
+    const strategy = await ctx.db.get(args.strategyId);
+    if (!strategy) throw new Error("Stratégie introuvable");
+    await requireMethodUser(ctx, strategy.userId, 40);
     await ctx.db.delete(args.strategyId);
   },
 });
@@ -675,8 +697,13 @@ export const updateStrategyParams = mutation({
     note: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
+    // Phase 6 : la modification des paramètres (méthode) exige 85% + propriété
+    await requireMethodUser(ctx, args.userId, 85);
     const strategy = await ctx.db.get(args.strategyId);
     if (!strategy) throw new Error("Stratégie introuvable");
+    if (strategy.userId !== args.userId) {
+      throw new Error("Accès refusé : cette stratégie ne vous appartient pas.");
+    }
 
     // Validation métier : bornes + garde-fous anti sur-optimizing
     const validation = validateStrategyParams(strategy.type, args.params);
@@ -724,8 +751,13 @@ export const duplicateStrategy = mutation({
     name: v.string(),
   },
   handler: async (ctx, args) => {
+    // Phase 6 : la duplication copie les paramètres (méthode) → 85% + propriété
+    await requireMethodUser(ctx, args.userId, 85);
     const source = await ctx.db.get(args.strategyId);
     if (!source) throw new Error("Stratégie introuvable");
+    if (source.userId !== args.userId) {
+      throw new Error("Accès refusé : cette stratégie ne vous appartient pas.");
+    }
 
     const now = Date.now();
     const newId = await ctx.db.insert("strategies", {
@@ -792,21 +824,38 @@ export const autoDisableStrategy = mutation({
 export const getStrategyVersions = query({
   args: { strategyId: v.id("strategies") },
   handler: async (ctx, args) => {
-    return await ctx.db
+    const strategy = await ctx.db.get(args.strategyId);
+    if (!strategy) throw new Error("Stratégie introuvable");
+    // Phase 6 : le propriétaire seul, et redaction des params sensibles sous 85%
+    const user = await requireOwnedUser(ctx, strategy.userId);
+    const reveal = effectiveMethodAccess(user) >= 85;
+    const versions = await ctx.db
       .query("strategyVersions")
       .withIndex("by_strategy", (q) => q.eq("strategyId", args.strategyId))
       .order("desc")
       .collect();
+    return versions.map((ver) => ({
+      ...ver,
+      params: redactSensitiveParams(ver.params ?? [], reveal),
+    }));
   },
 });
 
 export const getUserStrategies = query({
   args: { userId: v.id("users") },
   handler: async (ctx, args) => {
-    return await ctx.db
+    // Phase 6 : propriété vérifiée ; params des indicateurs de confirmation
+    // (Swift Custom Améliorée) redactés sous le seuil 85%.
+    const user = await requireOwnedUser(ctx, args.userId);
+    const reveal = effectiveMethodAccess(user) >= 85;
+    const strategies = await ctx.db
       .query("strategies")
       .withIndex("by_user", (q) => q.eq("userId", args.userId))
       .collect();
+    return strategies.map((s) => ({
+      ...s,
+      params: redactSensitiveParams(s.params ?? [], reveal),
+    }));
   },
 });
 

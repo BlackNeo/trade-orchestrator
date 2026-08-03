@@ -12,6 +12,46 @@ export interface StrategyParamValue {
   value: string;
 }
 
+/**
+ * Clés des indicateurs de confirmation récents (Swift Custom Améliorée) :
+ * RSI zone pullback, MACD, Bollinger, Volume. Ce sont les éléments de
+ * méthode masqués sous le seuil SENSITIVE_ACCESS (85).
+ * Miroir serveur du flag `sensitive` de src/lib/trading-data.ts.
+ */
+export const SENSITIVE_PARAM_KEYS: ReadonlySet<string> = new Set([
+  // RSI — filtre zone pullback
+  "rsi_enabled",
+  "rsi_period",
+  "rsi_buy_min",
+  "rsi_buy_max",
+  "rsi_sell_min",
+  "rsi_sell_max",
+  // MACD — confirmation histogramme
+  "macd_enabled",
+  "macd_fast",
+  "macd_slow",
+  "macd_signal",
+  // Bollinger — %B zone pullback
+  "bollinger_enabled",
+  "bb_period",
+  "bb_mult",
+  // Volume — confirmation
+  "vol_confirm_enabled",
+  "vol_confirm_mult",
+]);
+
+/**
+ * Retire les paramètres sensibles d'une liste (redaction serveur, Phase 6).
+ * Si `reveal` est vrai (methodAccess ≥ 85), la liste est rendue telle quelle.
+ */
+export function redactSensitiveParams(
+  params: StrategyParamValue[],
+  reveal: boolean,
+): StrategyParamValue[] {
+  if (reveal) return params;
+  return params.filter((p) => !SENSITIVE_PARAM_KEYS.has(p.key));
+}
+
 export interface ParamValidation {
   valid: boolean;
   errors: string[];
