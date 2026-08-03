@@ -20,6 +20,7 @@ export const activateDemo = mutation({
     initialCapital: v.number(),
     maxDrawdownPct: v.number(),
     dailyLossLimit: v.number(),
+    provider: v.optional(v.union(v.literal("binance"), v.literal("okx"))),
   },
   handler: async (ctx, args) => {
     // Normaliser : l'utilisateur saisit des valeurs positives (ex: 20, 5)
@@ -57,7 +58,7 @@ export const activateDemo = mutation({
     const now = Date.now();
     const accountId = await ctx.db.insert("demoAccounts", {
       userId: args.userId,
-      provider: "binance", // défaut — sera mis à jour si provider changé
+      provider: args.provider ?? "okx", // défaut OKX — Binance futures est souvent géo-bloqué
       initialCapital: args.initialCapital,
       currentCapital: args.initialCapital,
       realizedPnl: 0,

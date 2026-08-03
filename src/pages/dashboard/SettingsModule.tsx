@@ -99,6 +99,7 @@ export function SettingsModule() {
   const [demoCapital, setDemoCapital] = useState(String(demoAccount?.initialCapital ?? 50000));
   const [demoDrawdown, setDemoDrawdown] = useState(String(demoAccount?.maxDrawdownPct ?? 20));
   const [demoDailyLoss, setDemoDailyLoss] = useState(String(demoAccount?.dailyLossLimit ?? 5));
+  const [demoProvider, setDemoProvider] = useState<Provider>(demoAccount?.provider ?? "okx");
   const [togglingDemo, setTogglingDemo] = useState(false);
   const [resettingDemo, setResettingDemo] = useState(false);
 
@@ -225,8 +226,9 @@ export function SettingsModule() {
           initialCapital: Number(demoCapital) || 50000,
           maxDrawdownPct: Number(demoDrawdown) || 20,
           dailyLossLimit: Number(demoDailyLoss) || 5,
+          provider: demoProvider,
         });
-        toast.success("Mode démo activé — capital virtuel: " + Number(demoCapital).toLocaleString() + " USDT");
+        toast.success("Mode démo activé — capital virtuel: " + Number(demoCapital).toLocaleString() + " USDT · " + demoProvider.toUpperCase());
       }
     } catch (err: any) {
       toast.error(`Erreur: ${err.message}`);
@@ -371,6 +373,19 @@ export function SettingsModule() {
                 <Pill tone={isDemoActive ? "ok" : "muted"}>{isDemoActive ? "DEMO" : "OFF"}</Pill>
                 <Switch checked={isDemoActive} onCheckedChange={toggleDemo} disabled={togglingDemo} />
               </div>
+            </div>
+            <div className="flex items-center justify-between gap-4 px-3.5 py-3">
+              <div>
+                <p className="text-[12.5px] font-semibold text-ink">Provider de données</p>
+                <p className="text-[11px] text-dim">Source des prix marché simulés (OKX recommandé)</p>
+              </div>
+              <Select value={demoProvider} onValueChange={(v) => setDemoProvider(v as Provider)} disabled={isDemoActive}>
+                <SelectTrigger className="w-28 font-mono"><SelectValue /></SelectTrigger>
+                <SelectContent className="font-mono">
+                  <SelectItem value="okx">OKX</SelectItem>
+                  <SelectItem value="binance">Binance</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
             <div className="flex items-center justify-between gap-4 px-3.5 py-3">
               <div>

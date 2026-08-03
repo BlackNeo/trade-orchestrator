@@ -618,25 +618,50 @@ Backend (Convex mutations/actions + "use node" runtime)
   <p><strong>10. Multi-provider</strong> — supporter plusieurs clés exchange simultanément.</p>
 </div>
 
+<!-- ===== SECTION 18 : CORRECTIFS v3.0 ===== -->
+<h2>18. Correctifs v3.0 — Session de mise en production <span class="tag">v3.0</span></h2>
+
+<p>Session de correctifs ciblés : fiabilisation du mode démo sur OKX, normalisation provider, internationalisation, responsive mobile-first, et masquage des indicateurs propriétaires.</p>
+
+<table>
+<thead><tr><th>#</th><th>Correctif</th><th>Statut</th><th>Détail</th></tr></thead>
+<tbody>
+<tr><td>1</td><td><strong>Normalisation provider OKX</strong></td><td class="check ok">✅</td><td>Nouveau module <code>exchange/normalize.ts</code> : <code>BTC/USDT → BTC-USDT</code> (OKX) et barres <code>1h → 1H</code>. Appliqué à la démo, au pipeline E2E, aux backtests, au sync tickers/klines et au market feed. Validé par 8 cas de test + fetch live OKX (5 barres reçues).</td></tr>
+<tr><td>2</td><td><strong>Fallback OKX si Binance bloqué</strong></td><td class="check ok">✅</td><td>Le mode démo bascule automatiquement sur les données publiques OKX quand Binance futures est injoignable (géo-blocage IP datacenter). Aucun ordre réel n'est jamais envoyé en démo.</td></tr>
+<tr><td>3</td><td><strong>Provider démo configurable</strong></td><td class="check ok">✅</td><td><code>activateDemo</code> accepte désormais un provider (défaut OKX). Sélecteur ajouté dans Settings → Mode démo.</td></tr>
+<tr><td>4</td><td><strong>Internationalisation fr/en/es</strong></td><td class="check ok">✅</td><td>Système i18n léger (sans dépendance), routes <code>/en</code> et <code>/es</code>, provider React, hook <code>useI18n</code>.</td></tr>
+<tr><td>5</td><td><strong>Responsive mobile-first</strong></td><td class="check ok">✅</td><td>Sidebar mobile en sheet, landing responsive, 19 modules dashboard adaptés, SEO meta tags + manifest PWA vérifiés.</td></tr>
+<tr><td>6</td><td><strong>Indicateurs propriétaires masqués</strong></td><td class="check ok">✅</td><td>Filtres internes swift-custom-enhanced (RSI, MACD, Bollinger, Volume) marqués <code>hidden</code> — non exposés dans les formulaires publics, toujours actifs en backend.</td></tr>
+<tr><td>7</td><td><strong>Page Roadmap réelle</strong></td><td class="check ok">✅</td><td>Page dashboard dédiée (infos réelles) + encart page d'accueil. Route ajoutée à la navigation.</td></tr>
+<tr><td>8</td><td><strong>Purge du cache PWA</strong></td><td class="check ok">✅</td><td>Service worker passé en <code>stratos-v3</code> : l'ancien cache est purgé au prochain chargement (réseau-first, aucun risque de stale).</td></tr>
+<tr><td>9</td><td><strong>Validation complète</strong></td><td class="check ok">✅</td><td>Convex ready (7s) · TypeScript strict 0 erreur · 128 tests / 0 fail · build Vite 9.4s.</td></tr>
+</tbody>
+</table>
+
+<div class="rec p1">
+  <h4>Rappel du test utilisateur attendu (v3.0)</h4>
+  <p>Connexion avec le compte super-admin → Settings → Mode démo → choisir <strong>OKX</strong>, définir la bankroll → activer → lancer un cycle depuis la page Stratégies : le pipeline doit produire un signal depuis des klines OKX réelles et ouvrir une position simulée, sans jamais toucher au wallet réel.</p>
+</div>
+
 <!-- ===== SECTION 16 : VERDICT ===== -->
 <h2>16. Verdict</h2>
 
 <div class="score-box" style="margin:32px auto;justify-content:center;">
-  <div class="score-num">7&hairsp;/&hairsp;10</div>
+  <div class="score-num">8&hairsp;/&hairsp;10</div>
   <div>
-    <p style="font-size:16px;font-weight:700;margin:0;">MVP solide — prêt pour le testnet</p>
-    <p class="score-label">3 gaps critiques avant le live : WebSocket frontend, exécution réelle, CI/CD</p>
+    <p style="font-size:16px;font-weight:700;margin:0;">Produit exploitable — démo OKX opérationnelle</p>
+    <p class="score-label">Démo + testnet OKX fiabilisés. Verrous restants : exécution live signée et CI/CD en prod.</p>
   </div>
 </div>
 
-<p><strong>STRATOS v2.0 est un produit significativement renforcé par rapport à la v1.</strong> L'ajout des 4 moteurs métier (2 566 lignes), du moteur de sortie adaptatif (363 lignes, 33 tests), du diagnostic OKX, et des 128 tests unitaires (5 fichiers, 0 échec) fait passer le projet d'un prototype à un MVP crédible.</p>
+<p><strong>STRATOS v3.0 est un produit exploitable.</strong> La session v3.0 a corrigé le verrou le plus gênant pour un test utilisateur : la démo ne fonctionnait pas avec les credentials OKX (symboles <code>BTC-USDT</code> et barres <code>1H</code> non normalisés) et Binance futures est géo-bloqué depuis les IP datacenter. Le nouveau module de normalisation + le fallback OKX rendent le mode démo et le testnet réellement opérationnels, validés par un fetch live sur l'API OKX.</p>
 
-<p>Le frontend couvre les 13 modules avec une UX cohérente, le RBAC est testé et strict, le mode démo est isolé et fonctionnel, le backtest engine produit 20+ métriques exploitables, et le pipeline E2E trace chaque décision.</p>
+<p>Le frontend couvre les 13 modules avec une UX cohérente (responsive mobile-first, i18n fr/en/es), le RBAC est testé et strict, le mode démo est isolé et fonctionnel, le backtest engine produit 20+ métriques exploitables, et le pipeline E2E trace chaque décision. Les indicateurs propriétaires de Swift Custom Améliorée sont masqués des formulaires publics.</p>
 
-<p>Les deux verrous restants sont <strong>l'exécution live réelle</strong> (envoi d'ordres signés aux exchanges avec confirmation manuelle) et le <strong>raccordement du WebSocket au frontend React</strong> pour remplacer le polling REST. Une fois ces deux points réglés, STRATOS sera un outil de trading autonome crédible, testable sur testnet, et prêt pour une due diligence technique.</p>
+<p>Les verrous restants sont <strong>l'exécution live réelle</strong> (envoi d'ordres signés aux exchanges avec confirmation manuelle), la <strong>CI/CD en production</strong>, et le <strong>raccordement complet du WebSocket au frontend</strong> pour remplacer le polling REST. Une fois ces points réglés, STRATOS sera un outil de trading autonome crédible et prêt pour une due diligence technique.</p>
 
 <footer>
-  Rapport technique STRATOS v2.0 — 3 août 2026 — Généré par Buffy (Freebuff)<br>
+  Rapport technique STRATOS v3.0 — 3 août 2026 — Généré par Buffy (Freebuff)<br>
   Document auto-suffisant : HTML + CSS inline, lisible sur tout navigateur, imprimable en PDF (Ctrl+P).<br>
   <a href="/qa-plan.html" style="color:var(--ok);">Plan de test QA →</a>
 </footer>

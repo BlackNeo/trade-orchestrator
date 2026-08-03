@@ -20,6 +20,7 @@ export function useDemoAccount() {
       initialCapital: number;
       maxDrawdownPct: number;
       dailyLossLimit: number;
+      provider?: "binance" | "okx";
     }) => {
       if (!user) throw new Error("Not authenticated");
       return activate({ userId: user._id, ...opts });

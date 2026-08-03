@@ -2,7 +2,7 @@
    Installed only in production builds. Never caches aggressively:
    network-first with a last-resort cache fallback. */
 
-const CACHE = "stratos-v1";
+const CACHE = "stratos-v3";
 
 self.addEventListener("install", (event) => {
   self.skipWaiting();
