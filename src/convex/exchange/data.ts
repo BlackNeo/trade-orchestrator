@@ -1006,6 +1006,26 @@ export const createGroup = mutation({
   args: { ownerId: v.id("users"), name: v.string(), memberIds: v.array(v.id("users")) },
   handler: async (ctx, args) => {
     const now = Date.now();
+
+    // Contrainte : un admin ne peut être membre que d'un seul groupe
+    for (const memberId of args.memberIds) {
+      const existingMemberships = await ctx.db
+        .query("userGroups")
+        .withIndex("by_member", (q) => q.eq("memberIds", [memberId]))
+        .collect();
+      
+      // Filtrer manuellement (index array contient peut contenir des faux positifs)
+      const realMemberships = existingMemberships.filter(g => 
+        g.memberIds.some((mid: any) => mid.toString() === memberId.toString())
+      );
+      
+      if (realMemberships.length > 0) {
+        throw new Error(
+          `Un utilisateur ne peut appartenir qu'à un seul groupe. L'utilisateur ${memberId} est déjà dans "${realMemberships[0].name}".`
+        );
+      }
+    }
+
     const groupId = await ctx.db.insert("userGroups", {
       ownerId: args.ownerId,
       name: args.name,
@@ -1052,47 +1072,130 @@ export const deleteGroup = mutation({
   },
 });
 
-// ---- Reset Factory (super-admin uniquement) ----
+// ---- Reset Session (session courante uniquement) ----
+
+export const resetCurrentSession = mutation({
+  args: { userId: v.id("users"), sessionId: v.string() },
+  handler: async (ctx, args) => {
+    // Effacer UNIQUEMENT les logs de cette session
+    const logs = await ctx.db
+      .query("executionLogs")
+      .withIndex("by_user_session", (q) => q.eq("userId", args.userId).eq("sessionId", args.sessionId))
+      .collect();
+    for (const log of logs) await ctx.db.delete(log._id);
+
+    // Effacer les signaux de cette session (via linked logs)
+    const signals = await ctx.db
+      .query("signals")
+      .withIndex("by_user", (q) => q.eq("userId", args.userId))
+      .collect();
+    // Ne pas supprimer les signaux — ils sont liés aux stratégies
+    // Juste logguer l'action
+
+    await ctx.db.insert("executionLogs", {
+      userId: args.userId,
+      level: "INFO",
+      source: "reset-session",
+      message: `RESET SESSION ${args.sessionId} — ${logs.length} logs supprimés.`,
+      eventCategory: "system_event",
+      sessionId: args.sessionId,
+      timestamp: Date.now(),
+    });
+
+    return { deletedLogs: logs.length, sessionId: args.sessionId };
+  },
+});
+
+// ---- Reset Group (admin reset tous les membres de son groupe) ----
+
+export const resetGroup = mutation({
+  args: { userId: v.id("users"), groupId: v.id("userGroups") },
+  handler: async (ctx, args) => {
+    const group = await ctx.db.get(args.groupId);
+    if (!group) throw new Error("Groupe introuvable");
+    if (group.ownerId !== args.userId) throw new Error("Seul le propriétaire du groupe peut le reset");
+
+    let totalLogs = 0;
+    for (const memberId of group.memberIds) {
+      const logs = await ctx.db
+        .query("executionLogs")
+        .withIndex("by_user", (q) => q.eq("userId", memberId))
+        .collect();
+      for (const log of logs) await ctx.db.delete(log._id);
+      totalLogs += logs.length;
+    }
+
+    // Log
+    await ctx.db.insert("executionLogs", {
+      userId: args.userId,
+      level: "INFO",
+      source: "reset-group",
+      message: `RESET GROUPE "${group.name}" — ${group.memberIds.length} membres, ${totalLogs} logs supprimés.`,
+      eventCategory: "system_event",
+      timestamp: Date.now(),
+    });
+
+    return { deletedLogs: totalLogs, memberCount: group.memberIds.length };
+  },
+});
+
+// ---- Reset Factory (super-admin uniquement, session courante) ----
 
 export const resetFactory = mutation({
-  args: { userId: v.id("users") },
+  args: { userId: v.id("users"), sessionId: v.optional(v.string()) },
   handler: async (ctx, args) => {
-    // Supprimer tous les logs
+    // Si sessionId fourni, on reset UNIQUEMENT cette session
+    if (args.sessionId) {
+      const logs = await ctx.db
+        .query("executionLogs")
+        .withIndex("by_user_session", (q) => q.eq("userId", args.userId).eq("sessionId", args.sessionId))
+        .collect();
+      for (const log of logs) await ctx.db.delete(log._id);
+
+      await ctx.db.insert("executionLogs", {
+        userId: args.userId,
+        level: "INFO",
+        source: "reset-factory",
+        message: `RESET FACTORY (session ${args.sessionId}) — ${logs.length} logs supprimés.`,
+        eventCategory: "system_event",
+        sessionId: args.sessionId,
+        timestamp: Date.now(),
+      });
+
+      return { deletedLogs: logs.length, sessionId: args.sessionId };
+    }
+
+    // Sinon reset complet (super-admin seulement)
     const logs = await ctx.db
       .query("executionLogs")
       .withIndex("by_user", (q) => q.eq("userId", args.userId))
       .collect();
     for (const log of logs) await ctx.db.delete(log._id);
 
-    // Supprimer tous les signals
     const signals = await ctx.db
       .query("signals")
       .withIndex("by_user", (q) => q.eq("userId", args.userId))
       .collect();
     for (const s of signals) await ctx.db.delete(s._id);
 
-    // Supprimer toutes les notifications
     const notifs = await ctx.db
       .query("notifications")
       .withIndex("by_user", (q) => q.eq("userId", args.userId))
       .collect();
     for (const n of notifs) await ctx.db.delete(n._id);
 
-    // Supprimer toutes les traces
     const traces = await ctx.db
       .query("executionTraces")
       .withIndex("by_user", (q) => q.eq("userId", args.userId))
       .collect();
     for (const t of traces) await ctx.db.delete(t._id);
 
-    // Supprimer toutes les violations
     const violations = await ctx.db
       .query("riskViolations")
       .withIndex("by_user", (q) => q.eq("userId", args.userId))
       .collect();
     for (const v of violations) await ctx.db.delete(v._id);
 
-    // Réinitialiser les métriques des stratégies
     const strategies = await ctx.db
       .query("strategies")
       .withIndex("by_user", (q) => q.eq("userId", args.userId))
@@ -1104,12 +1207,11 @@ export const resetFactory = mutation({
       });
     }
 
-    // Log final
     await ctx.db.insert("executionLogs", {
       userId: args.userId,
       level: "INFO",
       source: "reset-factory",
-      message: `RESET FACTORY — ${logs.length} logs, ${signals.length} signaux, ${notifs.length} notifs, ${strategies.length} stratégies réinitialisées.`,
+      message: `RESET FACTORY — ${logs.length} logs, ${signals.length} signaux, ${notifs.length} notifs, ${strategies.length} strategies.`,
       eventCategory: "system_event",
       timestamp: Date.now(),
     });

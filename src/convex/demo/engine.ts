@@ -23,6 +23,12 @@ import {
   type PortfolioState,
 } from "../strategy/risk";
 import {
+  computeExitState,
+  validateExitState,
+  type ExitParams,
+  type ExitState,
+} from "../strategy/exit";
+import {
   executePaper,
   validateOrderBasic,
   calculatePositionSize,
@@ -235,21 +241,31 @@ export const runDemoPipeline = action({
       demoAccount._id,
     );
 
-    // 6. Size + build order
+    // 6. Size + build order avec l'exit engine adaptatif
     const side = signal.direction === "LONG" ? "BUY" : "SELL";
-    const stopMult = parseFloat(
-      args.params.find(
-        (p) =>
-          p.key === "atr_stop" ||
-          p.key === "stop" ||
-          p.key === "stop_atr",
-      )?.value ?? "2",
-    );
     const atrPct = signal.metadata.atrPct ?? 2;
-    const stopPrice =
-      signal.direction === "LONG"
-        ? signal.price * (1 - (stopMult * atrPct) / 100)
-        : signal.price * (1 + (stopMult * atrPct) / 100);
+    const atrAbs = signal.price * atrPct / 100;
+
+    // Calcul des seuils adaptatifs
+    const exitParams: ExitParams = {
+      entryPrice: signal.price,
+      currentPrice: signal.price,
+      side: signal.direction,
+      atr: atrAbs,
+      regime: (signal.metadata.regime as any) ?? "neutral",
+      strategyFamily: args.strategyType as any,
+      timeframeMinutes: /^(\d+)m$/.test(args.timeframe) ? parseInt(args.timeframe) : 60,
+      profitPct: 0,
+    };
+    const exitState = computeExitState(exitParams);
+
+    // Journaliser l'état de sortie
+    traceSteps.push(
+      step("order", "ok", `exit: SL=${exitState.stopLoss.toFixed(4)} TP=${exitState.takeProfit.toFixed(4)} trail=${exitState.trailingStop?.toFixed(4) ?? "none"} BE=${exitState.breakEvenActivated} partial=${exitState.partialTpHit}`),
+    );
+
+    const stopPrice = exitState.stopLoss;
+    const takeProfitPrice = exitState.takeProfit;
 
     const availableStack = portfolio.totalEquity * 0.8; // 80% stack dispo
     const fractionalPct = Math.min(8, Math.max(3, 5)); // clamp 3-8%, default 5%
@@ -341,17 +357,8 @@ export const runDemoPipeline = action({
     // 10. Insert demo position
     let positionId: string | undefined;
     if (result.status === "filled") {
-      const tpMult = parseFloat(
-        args.params.find(
-          (p) => p.key === "take_profit" || p.key === "take_profit_atr",
-        )?.value ?? "0",
-      );
-      const tpPrice =
-        tpMult > 0
-          ? signal.direction === "LONG"
-            ? result.fillPrice * (1 + (tpMult * atrPct) / 100)
-            : result.fillPrice * (1 - (tpMult * atrPct) / 100)
-          : undefined;
+      // Utiliser le TP calculé par l'exit engine
+      const tpPrice = takeProfitPrice;
 
       const posResult = await ctx.runMutation(
         "demo/accounts:insertDemoPosition" as any,
@@ -409,7 +416,12 @@ export const runDemoPipeline = action({
       });
     }
 
-    // 13. Execution trace
+    // 13. Log exit engine events
+    for (const evt of exitState.events) {
+      traceSteps.push(step("risk", "ok", `${evt.type}: ${evt.reason}`));
+    }
+
+    // 14. Execution trace
     await ctx.runMutation("exchange/data:insertExecutionTrace" as any, {
       userId: args.userId,
       strategyId: args.strategyId,
@@ -423,7 +435,7 @@ export const runDemoPipeline = action({
       steps: traceSteps,
     });
 
-    // 14. Check guardrails
+    // 15. Check guardrails
     await ctx.runMutation("demo/accounts:checkDemoGuardrails" as any, {
       userId: args.userId,
       accountId: demoAccount._id,

@@ -454,9 +454,39 @@ export function useResetFactory() {
   const reset = useMutation(api.exchange.data.resetFactory);
 
   return useCallback(
-    async () => {
+    async (sessionId?: string) => {
       if (!user) throw new Error("Not authenticated");
-      return reset({ userId: user._id });
+      return reset({ userId: user._id, sessionId });
+    },
+    [user, reset]
+  );
+}
+
+// ---- Reset Current Session ----
+
+export function useResetCurrentSession() {
+  const { user } = useAuth();
+  const reset = useMutation(api.exchange.data.resetCurrentSession);
+
+  return useCallback(
+    async (sessionId: string) => {
+      if (!user) throw new Error("Not authenticated");
+      return reset({ userId: user._id, sessionId });
+    },
+    [user, reset]
+  );
+}
+
+// ---- Reset Group (admin) ----
+
+export function useResetGroup() {
+  const { user } = useAuth();
+  const reset = useMutation(api.exchange.data.resetGroup);
+
+  return useCallback(
+    async (groupId: string) => {
+      if (!user) throw new Error("Not authenticated");
+      return reset({ userId: user._id, groupId: groupId as any });
     },
     [user, reset]
   );

@@ -21,7 +21,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useAdmin } from "@/hooks/use-admin";
-import { useResetFactory, useGroups, useDeleteAllLogs } from "@/hooks/use-business";
+import { useResetFactory, useResetCurrentSession, useResetGroup, useGroups, useDeleteAllLogs } from "@/hooks/use-business";
 import { cn } from "@/lib/utils";
 import { ShieldAlert, ShieldCheck, ShieldOff, ShieldQuestion, Trash2, KeyRound, UserPlus, RefreshCw, UserX, Factory, Users, Group } from "lucide-react";
 import { useState } from "react";
@@ -136,8 +136,11 @@ function DisableDialog({ userId, username, onDisable, isDisabled, onEnable }: {
 export function Admin() {
   const { users, sessions, isLoading, isAdmin, isSuperAdmin, updateRole, resetPin, disableUser, enableUser } = useAdmin();
   const resetFactory = useResetFactory();
+  const resetCurrentSession = useResetCurrentSession();
+  const resetGroup = useResetGroup();
   const deleteAllLogs = useDeleteAllLogs();
   const { groups, createGroup, updateMembers, remove: removeGroup } = useGroups();
+  const [sessionIdInput, setSessionIdInput] = useState("");
   const [groupName, setGroupName] = useState("");
   const [selectedMemberIds, setSelectedMemberIds] = useState<string[]>([]);
   const [resetting, setResetting] = useState(false);
@@ -321,6 +324,14 @@ export function Admin() {
                   <div key={g._id} className="flex items-center justify-between py-1.5">
                     <span className="text-[12px] font-semibold text-ink">{g.name}</span>
                     <span className="text-[10px] text-dim">{g.memberIds.length} membre(s)</span>
+                    <Button variant="outline" size="sm" className="font-mono text-[10px] text-warn" onClick={async () => {
+                        try {
+                          const result = await resetGroup(g._id);
+                          toast.success(`${result.deletedLogs} logs supprimés`);
+                        } catch (e: any) { toast.error(e.message); }
+                      }}>
+                      <RefreshCw className="size-3" />
+                    </Button>
                     <Button variant="outline" size="sm" className="font-mono text-[10px]" onClick={() => removeGroup({ groupId: g._id })}>
                       <Trash2 className="size-3" />
                     </Button>
@@ -343,23 +354,51 @@ export function Admin() {
           </div>
           <div className="rounded-lg border border-danger/30 bg-danger/[0.04] p-4">
             <div className="flex flex-wrap items-center gap-2">
-              <Button 
-                variant="outline" 
-                size="sm" 
-                className="font-mono text-[11px] text-danger border-danger/30"
-                disabled={resetting}
-                onClick={async () => {
-                  setResetting(true);
-                  try {
-                    const result = await resetFactory();
-                    toast.success(`Reset: ${result.deletedLogs} logs, ${result.deletedSignals} signaux, ${result.resetStrategies} stratégies`);
-                  } catch (e: any) { toast.error(e.message); }
-                  finally { setResetting(false); }
-                }}
-              >
-                <Factory className="size-3.5" />
-                {resetting ? "reset..." : "reset factory (irréversible)"}
-              </Button>
+              <div className="flex items-center gap-2 mb-2">
+                <Input 
+                  value={sessionIdInput} 
+                  onChange={(e) => setSessionIdInput(e.target.value)} 
+                  placeholder="Session ID (optionnel)" 
+                  className="h-8 w-36 font-mono text-[11px]" 
+                />
+                <Button 
+                  variant="outline" 
+                  size="sm" 
+                  className="font-mono text-[11px]"
+                  disabled={resetting || !sessionIdInput.trim()}
+                  onClick={async () => {
+                    setResetting(true);
+                    try {
+                      const result = await resetCurrentSession(sessionIdInput.trim());
+                      toast.success(`Reset session: ${result.deletedLogs} logs supprimés`);
+                      setSessionIdInput("");
+                    } catch (e: any) { toast.error(e.message); }
+                    finally { setResetting(false); }
+                  }}
+                >
+                  reset session
+                </Button>
+                <Button 
+                  variant="outline" 
+                  size="sm" 
+                  className="font-mono text-[11px] text-danger border-danger/30"
+                  disabled={resetting}
+                  onClick={async () => {
+                    setResetting(true);
+                    try {
+                      const result = sessionIdInput.trim()
+                        ? await resetFactory(sessionIdInput.trim())
+                        : await resetFactory();
+                      toast.success(`Reset: ${result.deletedLogs} logs`);
+                      setSessionIdInput("");
+                    } catch (e: any) { toast.error(e.message); }
+                    finally { setResetting(false); }
+                  }}
+                >
+                  <Factory className="size-3.5" />
+                  {resetting ? "reset..." : "reset factory"}
+                </Button>
+              </div>
               <Button 
                 variant="outline" 
                 size="sm" 
