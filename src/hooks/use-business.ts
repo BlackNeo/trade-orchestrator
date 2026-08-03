@@ -22,7 +22,7 @@ export function useStrategies() {
   const add = useCallback(
     async (opts: {
       name: string;
-      type: "momentum" | "trend-following" | "breakout" | "ema-atr" | "swift-custom";
+      type: "momentum" | "trend-following" | "breakout" | "ema-atr" | "swift-custom" | "swift-custom-enhanced";
       provider: "binance" | "okx";
       pair: string;
       timeframe: string;
