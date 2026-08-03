@@ -185,6 +185,12 @@ export interface StrategyParamField {
    * les defaults backend, mais ne sont pas modifiables dans l'UI).
    */
   hidden?: boolean;
+  /**
+   * Phase 4 — champ sensible : masqué sous le seuil SENSITIVE_ACCESS (85),
+   * visible uniquement pour super_admin et god (indicateurs de confirmation
+   * récents : RSI/MACD/Bollinger/Volume de la Swift Custom Améliorée).
+   */
+  sensitive?: boolean;
 }
 
 /**
@@ -265,24 +271,24 @@ export const STRATEGY_PARAM_FIELDS: Record<StrategyType, StrategyParamField[]> =
     { key: "risk_per_trade_pct", label: "risk_per_trade_pct", default: "0.75", hint: "% capital par trade", type: "number" },
     { key: "max_trades_day", label: "max_trades_day", default: "12", type: "number" },
     { key: "max_leverage", label: "max_leverage", default: "3", type: "number" },
-    // Filtres de confirmation (spécifiques à l'enhanced) — CACHÉS dans l'UI
-    // pour ne pas exposer l'intégralité de la méthode. Les valeurs par défaut
-    // restent appliquées par le moteur backend.
-    { key: "rsi_enabled", label: "RSI filtre", default: "on", type: "select", options: ["on", "off"], hint: "filtre zone pullback", hidden: true },
-    { key: "rsi_period", label: "rsi_period", default: "14", type: "number", hidden: true },
-    { key: "rsi_buy_min", label: "RSI buy min", default: "30", hint: "zone pullback LONG", type: "number", hidden: true },
-    { key: "rsi_buy_max", label: "RSI buy max", default: "55", hint: "zone pullback LONG", type: "number", hidden: true },
-    { key: "rsi_sell_min", label: "RSI sell min", default: "45", hint: "zone SHORT", type: "number", hidden: true },
-    { key: "rsi_sell_max", label: "RSI sell max", default: "70", hint: "zone SHORT", type: "number", hidden: true },
-    { key: "macd_enabled", label: "MACD filtre", default: "on", type: "select", options: ["on", "off"], hint: "confirmation histogramme", hidden: true },
-    { key: "macd_fast", label: "MACD fast", default: "12", type: "number", hidden: true },
-    { key: "macd_slow", label: "MACD slow", default: "26", type: "number", hidden: true },
-    { key: "macd_signal", label: "MACD signal", default: "9", type: "number", hidden: true },
-    { key: "bollinger_enabled", label: "Bollinger filtre", default: "on", type: "select", options: ["on", "off"], hint: "%B zone pullback", hidden: true },
-    { key: "bb_period", label: "BB period", default: "20", type: "number", hidden: true },
-    { key: "bb_mult", label: "BB multiplier", default: "2.0", type: "number", hidden: true },
-    { key: "vol_confirm_enabled", label: "Volume filtre", default: "on", type: "select", options: ["on", "off"], hint: "confirmation volume", hidden: true },
-    { key: "vol_confirm_mult", label: "Vol confirm mult", default: "1.2", hint: "× moy. volume(20)", type: "number", hidden: true },
+    // Filtres de confirmation (spécifiques à l'enhanced) — Phase 4 :
+    // sensibles, réservés à super_admin/god (seuil SENSITIVE_ACCESS = 85).
+    // Les valeurs par défaut restent appliquées par le moteur backend.
+    { key: "rsi_enabled", label: "RSI filtre", default: "on", type: "select", options: ["on", "off"], hint: "filtre zone pullback", sensitive: true },
+    { key: "rsi_period", label: "rsi_period", default: "14", type: "number", sensitive: true },
+    { key: "rsi_buy_min", label: "RSI buy min", default: "30", hint: "zone pullback LONG", type: "number", sensitive: true },
+    { key: "rsi_buy_max", label: "RSI buy max", default: "55", hint: "zone pullback LONG", type: "number", sensitive: true },
+    { key: "rsi_sell_min", label: "RSI sell min", default: "45", hint: "zone SHORT", type: "number", sensitive: true },
+    { key: "rsi_sell_max", label: "RSI sell max", default: "70", hint: "zone SHORT", type: "number", sensitive: true },
+    { key: "macd_enabled", label: "MACD filtre", default: "on", type: "select", options: ["on", "off"], hint: "confirmation histogramme", sensitive: true },
+    { key: "macd_fast", label: "MACD fast", default: "12", type: "number", sensitive: true },
+    { key: "macd_slow", label: "MACD slow", default: "26", type: "number", sensitive: true },
+    { key: "macd_signal", label: "MACD signal", default: "9", type: "number", sensitive: true },
+    { key: "bollinger_enabled", label: "Bollinger filtre", default: "on", type: "select", options: ["on", "off"], hint: "%B zone pullback", sensitive: true },
+    { key: "bb_period", label: "BB period", default: "20", type: "number", sensitive: true },
+    { key: "bb_mult", label: "BB multiplier", default: "2.0", type: "number", sensitive: true },
+    { key: "vol_confirm_enabled", label: "Volume filtre", default: "on", type: "select", options: ["on", "off"], hint: "confirmation volume", sensitive: true },
+    { key: "vol_confirm_mult", label: "Vol confirm mult", default: "1.2", hint: "× moy. volume(20)", type: "number", sensitive: true },
   ],
 };
 
@@ -292,9 +298,19 @@ export function defaultParamsFor(type: StrategyType): StrategyParam[] {
   return STRATEGY_PARAM_FIELDS[type].map((f) => ({ key: f.key, value: f.default }));
 }
 
-/** Champs visibles dans le formulaire public (exclut les champs cachés). */
-export function visibleParamFields(type: StrategyType): StrategyParamField[] {
-  return STRATEGY_PARAM_FIELDS[type].filter((f) => !f.hidden);
+/**
+ * Champs visibles dans le formulaire public.
+ * Exclut toujours les champs `hidden`. Les champs `sensitive` (indicateurs
+ * de confirmation, Phase 4) ne sont montrés que si `revealSensitive` est vrai
+ * (seuil 85+ : super_admin / god).
+ */
+export function visibleParamFields(
+  type: StrategyType,
+  opts?: { revealSensitive?: boolean },
+): StrategyParamField[] {
+  return STRATEGY_PARAM_FIELDS[type].filter(
+    (f) => !f.hidden && (!f.sensitive || opts?.revealSensitive === true),
+  );
 }
 
 export interface Strategy {

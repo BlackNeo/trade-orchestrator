@@ -48,6 +48,7 @@ import {
   type TradeHorizon,
 } from "@/lib/trading-data";
 import { cn } from "@/lib/utils";
+import { SENSITIVE_ACCESS } from "@/lib/access";
 import { Pause, Play, Plus, RefreshCw, Settings2, ShieldAlert, Copy, GitBranch, PlayCircle, Loader2, Activity, TestTube, TrendingUp, Clock, Calendar, Target, Info } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -80,6 +81,8 @@ type CreateOpts = {
 };
 
 function NewStrategyDialog({ onAdd, disabled }: { onAdd: (o: CreateOpts) => Promise<unknown>; disabled?: boolean }) {
+  const { canAccess } = useAuth();
+  const revealSensitive = canAccess(SENSITIVE_ACCESS);
   const [open, setOpen] = useState(false);
   const [type, setType] = useState<StrategyType>("momentum");
   const [provider, setProvider] = useState<Provider>("okx");
@@ -140,7 +143,7 @@ function NewStrategyDialog({ onAdd, disabled }: { onAdd: (o: CreateOpts) => Prom
     }
   };
 
-  const fields = visibleParamFields(type);
+  const fields = visibleParamFields(type, { revealSensitive });
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -171,7 +174,9 @@ function NewStrategyDialog({ onAdd, disabled }: { onAdd: (o: CreateOpts) => Prom
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent className="font-mono">
-                  {(Object.keys(STRATEGY_TYPE_LABEL) as StrategyType[]).map((t) => (
+                  {(Object.keys(STRATEGY_TYPE_LABEL) as StrategyType[])
+                    .filter((t) => revealSensitive || t !== "swift-custom-enhanced")
+                    .map((t) => (
                     <SelectItem key={t} value={t}>
                       {STRATEGY_TYPE_LABEL[t]}
                     </SelectItem>
@@ -269,6 +274,8 @@ function EditParamsDialog({
   strategy: any;
   onSave: (params: StrategyParam[], note?: string) => Promise<unknown>;
 }) {
+  const { canAccess } = useAuth();
+  const revealSensitive = canAccess(SENSITIVE_ACCESS);
   const [open, setOpen] = useState(false);
   const [params, setParams] = useState<StrategyParam[]>(strategy.params ?? []);
   const [note, setNote] = useState("");
@@ -291,7 +298,7 @@ function EditParamsDialog({
   };
 
   const validation = validateStrategyParams(strategy.type, params);
-  const fields = visibleParamFields(strategy.type as StrategyType);
+  const fields = visibleParamFields(strategy.type as StrategyType, { revealSensitive });
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -537,7 +544,8 @@ export function Strategies() {
   const { strategies, isLoading, add, toggleStatus, updateParams, duplicate, autoDisable, remove } = useStrategies();
   const { tickers, isLoading: tickersLoading } = useMarketTickers();
   const { syncMarketData, isSyncing } = useSyncExchangeData();
-  const { isViewer } = useAuth();
+  const { isViewer, canAccess } = useAuth();
+  const revealSensitive = canAccess(SENSITIVE_ACCESS);
   const { execute } = useStrategyExecution();
   const { execute: executeDemo, runAll: runDemoAll } = useDemoExecution();
   const { isActive: isDemoActive } = useDemoAccount();
@@ -729,7 +737,7 @@ export function Strategies() {
                       <span className="font-mono text-dim">{pair.fallback}</span>
                     </div>
                     <div className="flex flex-wrap gap-1">
-                      {pair.strategies.map((st) => (
+                      {pair.strategies.filter((st) => revealSensitive || st !== "swift-custom-enhanced").map((st) => (
                         <span
                           key={st}
                           className="rounded border border-border/60 bg-muted/50 px-1.5 py-0.5 font-mono text-[10px] leading-tight text-dim"
@@ -830,7 +838,7 @@ export function Strategies() {
             <TermWindow title={`config://parametres (v${selected.version ?? 1})`} right={<Settings2 className="size-3.5 text-dim" />}>
               <div className="grid gap-px bg-border/60 sm:grid-cols-2">
                 {(selected.params ?? [])
-                  .filter((p: StrategyParam) => !(STRATEGY_PARAM_FIELDS[selected.type as StrategyType] ?? []).some((f) => f.key === p.key && f.hidden))
+                  .filter((p: StrategyParam) => !(STRATEGY_PARAM_FIELDS[selected.type as StrategyType] ?? []).some((f) => f.key === p.key && (f.hidden || (f.sensitive && !revealSensitive))))
                   .map((p: StrategyParam, i: number) => (
                   <div key={i} className="flex items-center justify-between gap-3 bg-card px-3.5 py-2.5">
                     <span className="text-[11.5px] text-dim">{p.key}</span>

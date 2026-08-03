@@ -4,6 +4,8 @@ import {
   roleMethodAccess,
   userMethodAccess,
   canAccess,
+  canViewSensitive,
+  SENSITIVE_ACCESS,
   PAGE_MIN_ACCESS,
 } from "./access";
 
@@ -29,6 +31,26 @@ describe("userMethodAccess", () => {
   });
   it("repli sécurisé à 20% si rôle inconnu", () => {
     expect(roleMethodAccess("ghost" as any)).toBe(20);
+  });
+});
+
+describe("canViewSensitive — masquage fin (Phase 4)", () => {
+  it("seuil SENSITIVE_ACCESS = 85", () => {
+    expect(SENSITIVE_ACCESS).toBe(85);
+  });
+  it("viewer (20) / moderator (30) / admin (40) / master (55) n'y ont pas accès", () => {
+    expect(canViewSensitive("viewer", undefined)).toBe(false);
+    expect(canViewSensitive("moderator", undefined)).toBe(false);
+    expect(canViewSensitive("admin", undefined)).toBe(false);
+    expect(canViewSensitive("master", undefined)).toBe(false);
+  });
+  it("super_admin (85) et god (100) y ont accès", () => {
+    expect(canViewSensitive("super_admin", undefined)).toBe(true);
+    expect(canViewSensitive("god", undefined)).toBe(true);
+  });
+  it("un methodAccess stocké >= 85 prime sur un rôle faible", () => {
+    expect(canViewSensitive("viewer", 85)).toBe(true);
+    expect(canViewSensitive("admin", 40)).toBe(false);
   });
 });
 

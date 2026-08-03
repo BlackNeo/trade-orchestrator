@@ -19,6 +19,8 @@ import {
   type StrategyHealth,
 } from "@/convex/strategy/copilot";
 import { STRATEGY_TYPE_LABEL, MVP_PAIRS, HORIZON_LABEL, type StrategyType, type TradeHorizon } from "@/lib/trading-data";
+import { SENSITIVE_ACCESS } from "@/lib/access";
+import { useAuth } from "@/hooks/use-auth";
 import { cn } from "@/lib/utils";
 import {
   AlertOctagon,
@@ -177,7 +179,7 @@ function generateMockReport(strategyName: string, type: StrategyType, pair: stri
 
 // ---- Sub-components ----
 
-function FindingCard({ finding }: { finding: CopilotFinding }) {
+function FindingCard({ finding, revealSensitive }: { finding: CopilotFinding; revealSensitive: boolean }) {
   const SevIcon = SEVERITY_ICON[finding.severity] ?? Info;
   const ActIcon = ACTION_ICON[finding.action] ?? CheckCircle2;
 
@@ -189,7 +191,11 @@ function FindingCard({ finding }: { finding: CopilotFinding }) {
           <div>
             <p className="text-[12px] font-semibold text-ink">{finding.title}</p>
             <p className="mt-0.5 text-[11px] text-dim">{finding.detail}</p>
-            <p className="mt-1 text-[10.5px] italic text-dim/70">{finding.rationale}</p>
+            {revealSensitive ? (
+              <p className="mt-1 text-[10.5px] italic text-dim/70">{finding.rationale}</p>
+            ) : (
+              <p className="mt-1 text-[10.5px] italic text-dim/40">logique copilot réservée aux accès avancés (85%+)</p>
+            )}
             <div className="mt-2 flex items-center gap-2">
               <Pill tone="muted" className="text-[9px]">{CATEGORY_LABEL[finding.category] ?? finding.category}</Pill>
               <Pill tone={finding.confidence > 0.7 ? "ok" : "muted"} className="text-[9px]">
@@ -210,6 +216,8 @@ function FindingCard({ finding }: { finding: CopilotFinding }) {
 // ---- Main Component ----
 
 export function StrategyCopilot() {
+  const { canAccess } = useAuth();
+  const revealSensitive = canAccess(SENSITIVE_ACCESS);
   const [mode, setMode] = useState<CopilotMode>("balanced");
   const [selectedPair, setSelectedPair] = useState<string>(MVP_PAIRS[0]?.symbol ?? "BTC/USDT");
   const [selectedType, setSelectedType] = useState<StrategyType>("momentum");
@@ -282,7 +290,9 @@ export function StrategyCopilot() {
             onChange={(e) => { setSelectedType(e.target.value as StrategyType); setReport(null); }}
             className="rounded-md border bg-card px-2.5 py-1.5 text-[12px] font-mono text-ink outline-none"
           >
-            {Object.entries(STRATEGY_TYPE_LABEL).map(([key, label]) => (
+            {Object.entries(STRATEGY_TYPE_LABEL)
+              .filter(([key]) => revealSensitive || key !== "swift-custom-enhanced")
+              .map(([key, label]) => (
               <option key={key} value={key}>{label}</option>
             ))}
           </select>
@@ -383,7 +393,7 @@ export function StrategyCopilot() {
           />
           <div className="grid gap-3">
             {report.findings.map((f) => (
-              <FindingCard key={f.id} finding={f} />
+              <FindingCard key={f.id} finding={f} revealSensitive={revealSensitive} />
             ))}
           </div>
         </div>
@@ -397,12 +407,19 @@ export function StrategyCopilot() {
         </div>
       )}
 
-      <p className="text-[11px] text-dim">
-        Le Strategy Copilot est un système rules-based gratuit. Il lit les paramètres,
-        les compare aux constantes de référence, vérifie la cohérence paire × horizon ×
-        stratégie, analyse le risque et la performance, puis émet des recommandations avec
-        un niveau de confiance. Il ne modifie jamais rien automatiquement.
-      </p>
+      {revealSensitive ? (
+        <p className="text-[11px] text-dim">
+          Le Strategy Copilot est un système rules-based gratuit. Il lit les paramètres,
+          les compare aux constantes de référence, vérifie la cohérence paire × horizon ×
+          stratégie, analyse le risque et la performance, puis émet des recommandations avec
+          un niveau de confiance. Il ne modifie jamais rien automatiquement.
+        </p>
+      ) : (
+        <p className="text-[11px] text-dim/60">
+          La logique interne du copilote est réservée aux accès avancés (85%+).
+          Le copilote ne fait que suggérer — il ne modifie jamais rien automatiquement.
+        </p>
+      )}
     </div>
   );
 }

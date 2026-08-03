@@ -43,6 +43,21 @@ export function canAccess(
 }
 
 /**
+ * Seuil des éléments sensibles de la méthode (Phase 4 — masquage fin) :
+ * indicateurs de confirmation récents (Swift Custom Améliorée) et logique
+ * interne du copilote. Réservé à super_admin (85) et god (100).
+ */
+export const SENSITIVE_ACCESS = 85;
+
+/** L'utilisateur peut-il voir les éléments sensibles de la méthode ? */
+export function canViewSensitive(
+  role: string | null | undefined,
+  stored: number | null | undefined,
+): boolean {
+  return canAccess(SENSITIVE_ACCESS, role, stored);
+}
+
+/**
  * Seuil minimum de méthode requis pour chaque page du dashboard.
  *
  *   20 — viewer      : vue opérationnelle démo (overview, stratégies,
