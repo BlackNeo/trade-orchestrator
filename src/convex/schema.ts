@@ -468,6 +468,68 @@ const schema = defineSchema(
       .index("by_status", ["status"])
       .index("by_token", ["token"]),
 
+    // --- Constants override (per strategy+pair) ---
+    constantsOverrides: defineTable({
+      userId: v.id("users"),
+      pair: v.string(),
+      strategy: v.string(),
+      horizon: v.string(),
+      provider: v.union(v.literal("binance"), v.literal("okx")),
+      regime: v.string(),
+      values: v.object({
+        emaFast: v.optional(v.number()),
+        emaSlow: v.optional(v.number()),
+        atrPeriod: v.optional(v.number()),
+        atrStopMult: v.optional(v.number()),
+        atrTrailMult: v.optional(v.number()),
+        breakoutLookback: v.optional(v.number()),
+        momentumThreshold: v.optional(v.number()),
+        cooldownBars: v.optional(v.number()),
+        minVolumeMult: v.optional(v.number()),
+        minConfidence: v.optional(v.number()),
+        maxRiskPerTradePct: v.optional(v.number()),
+        maxDailyLossPct: v.optional(v.number()),
+        maxSimultaneousExposurePct: v.optional(v.number()),
+      }),
+      source: v.string(),
+      maintenanceRunId: v.optional(v.string()),
+      createdAt: v.number(),
+      updatedAt: v.number(),
+    }).index("by_user", ["userId"])
+      .index("by_user_pair", ["userId", "pair"]),
+
+    // --- Maintenance job runs ---
+    maintenanceRuns: defineTable({
+      userId: v.id("users"),
+      mode: v.string(),
+      regime: v.string(),
+      regimeConfidence: v.number(),
+      changesCount: v.number(),
+      skippedCount: v.number(),
+      errorsCount: v.number(),
+      summary: v.string(),
+      details: v.optional(v.any()),
+      createdAt: v.number(),
+    }).index("by_user", ["userId"])
+      .index("by_user_time", ["userId", "createdAt"]),
+
+    // --- Regime snapshots ---
+    regimeSnapshots: defineTable({
+      userId: v.id("users"),
+      pair: v.string(),
+      regime: v.string(),
+      confidence: v.number(),
+      score: v.number(),
+      atrPct: v.number(),
+      adx: v.number(),
+      stability: v.number(),
+      transitionWarning: v.boolean(),
+      recommendation: v.string(),
+      signals: v.optional(v.any()),
+      createdAt: v.number(),
+    }).index("by_user", ["userId"])
+      .index("by_pair_time", ["pair", "createdAt"]),
+
     backtestResults: defineTable({
       userId: v.id("users"),
       strategyId: v.string(),
