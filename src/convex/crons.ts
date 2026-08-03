@@ -61,7 +61,7 @@ crons.interval(
 //    (instance Convex restart, crash UI, etc.).
 crons.interval(
   "live-confirmation-expire",
-  { minutes: 1 },
+  { minutes: 5 },
   internal.strategy.liveConfirmationOps.expirePendingLiveConfirmations,
   { cutoffTimestamp: Date.now() },
 );
