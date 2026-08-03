@@ -272,11 +272,11 @@ export function SettingsModule() {
                 <DialogTitle className="text-[15px]">connecteur::add</DialogTitle>
                 <DialogDescription>Les clés API sont stockées dans votre workspace Convex.</DialogDescription>
               </DialogHeader>
-              <form onSubmit={addConnector} className="grid gap-3 py-2">
+              <form onSubmit={addConnector} className="grid gap-4 py-2">
                 <label className="grid gap-1.5 text-[11px] text-dim">
-                  provider
+                  <span className="font-mono uppercase tracking-wider">provider</span>
                   <Select value={provider} onValueChange={(v) => setProvider(v as Provider)}>
-                    <SelectTrigger className="font-mono"><SelectValue /></SelectTrigger>
+                    <SelectTrigger className="h-11 w-full font-mono"><SelectValue /></SelectTrigger>
                     <SelectContent className="font-mono">
                       <SelectItem value="okx">OKX</SelectItem>
                       <SelectItem value="binance">Binance</SelectItem>
@@ -284,27 +284,27 @@ export function SettingsModule() {
                   </Select>
                 </label>
                 <label className="grid gap-1.5 text-[11px] text-dim">
-                  libellé
-                  <Input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Compte spot secondaire" className="font-mono" />
+                  <span className="font-mono uppercase tracking-wider">libellé</span>
+                  <Input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Compte spot secondaire" className="h-11 w-full font-mono" />
                 </label>
                 <label className="grid gap-1.5 text-[11px] text-dim">
-                  API Key
-                  <Input value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder="Votre API Key" className="font-mono" required />
+                  <span className="font-mono uppercase tracking-wider">API Key</span>
+                  <Input value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder="Votre API Key" className="h-11 w-full font-mono" autoComplete="off" spellCheck={false} required />
                 </label>
                 <label className="grid gap-1.5 text-[11px] text-dim">
-                  API Secret
-                  <Input type="password" value={apiSecret} onChange={(e) => setApiSecret(e.target.value)} placeholder="Votre API Secret" className="font-mono" required />
+                  <span className="font-mono uppercase tracking-wider">API Secret</span>
+                  <Input type="password" value={apiSecret} onChange={(e) => setApiSecret(e.target.value)} placeholder="Votre API Secret" className="h-11 w-full font-mono" autoComplete="off" required />
                 </label>
                 {provider === "okx" && (
                   <label className="grid gap-1.5 text-[11px] text-dim">
-                    Passphrase (OKX)
-                    <Input type="password" value={passphrase} onChange={(e) => setPassphrase(e.target.value)} placeholder="Passphrase OKX" className="font-mono" required />
+                    <span className="font-mono uppercase tracking-wider">Passphrase (OKX)</span>
+                    <Input type="password" value={passphrase} onChange={(e) => setPassphrase(e.target.value)} placeholder="Passphrase OKX" className="h-11 w-full font-mono" autoComplete="off" required />
                   </label>
                 )}
                 <label className="grid gap-1.5 text-[11px] text-dim">
-                  environnement
+                  <span className="font-mono uppercase tracking-wider">environnement</span>
                   <Select value={env} onValueChange={(v) => setEnv(v as "production" | "testnet")}>
-                    <SelectTrigger className="font-mono"><SelectValue /></SelectTrigger>
+                    <SelectTrigger className="h-11 w-full font-mono"><SelectValue /></SelectTrigger>
                     <SelectContent className="font-mono">
                       <SelectItem value="testnet">testnet</SelectItem>
                       <SelectItem value="production">production</SelectItem>
@@ -312,7 +312,7 @@ export function SettingsModule() {
                   </Select>
                 </label>
                 <DialogFooter className="mt-2">
-                  <Button type="submit" className="font-mono"><Plug className="size-4" />connecter</Button>
+                  <Button type="submit" className="h-11 w-full font-mono"><Plug className="size-4" />connecter</Button>
                 </DialogFooter>
               </form>
             </DialogContent>
@@ -377,21 +377,21 @@ export function SettingsModule() {
                 <p className="text-[12.5px] font-semibold text-ink">Capital initial</p>
                 <p className="text-[11px] text-dim">Bankroll virtuelle de départ (USDT)</p>
               </div>
-              <Input value={demoCapital} onChange={(e) => setDemoCapital(e.target.value)} className="h-8 w-28 font-mono text-[12px] text-right" disabled={isDemoActive} />
+              <Input value={demoCapital} onChange={(e) => setDemoCapital(e.target.value)} inputMode="numeric" className="h-9 w-32 font-mono text-[13px] text-right tabular-nums" disabled={isDemoActive} />
             </div>
             <div className="flex items-center justify-between gap-4 px-3.5 py-3">
               <div>
                 <p className="text-[12.5px] font-semibold text-ink">Drawdown max</p>
                 <p className="text-[11px] text-dim">Arrêt auto si perte cumulée atteinte (%)</p>
               </div>
-              <Input value={demoDrawdown} onChange={(e) => setDemoDrawdown(e.target.value)} className="h-8 w-28 font-mono text-[12px] text-right" disabled={isDemoActive} />
+              <Input value={demoDrawdown} onChange={(e) => setDemoDrawdown(e.target.value)} inputMode="numeric" className="h-9 w-32 font-mono text-[13px] text-right tabular-nums" disabled={isDemoActive} />
             </div>
             <div className="flex items-center justify-between gap-4 px-3.5 py-3">
               <div>
                 <p className="text-[12.5px] font-semibold text-ink">Perte journalière max</p>
                 <p className="text-[11px] text-dim">Limite de perte par jour (%)</p>
               </div>
-              <Input value={demoDailyLoss} onChange={(e) => setDemoDailyLoss(e.target.value)} className="h-8 w-28 font-mono text-[12px] text-right" disabled={isDemoActive} />
+              <Input value={demoDailyLoss} onChange={(e) => setDemoDailyLoss(e.target.value)} inputMode="numeric" className="h-9 w-32 font-mono text-[13px] text-right tabular-nums" disabled={isDemoActive} />
             </div>
             {demoAccount && isDemoActive && (
               <div className="px-3.5 py-3">
@@ -442,7 +442,7 @@ export function SettingsModule() {
                 <div>
                   <p className="text-[12.5px] font-semibold text-ink">{label}</p>
                 </div>
-                <Input value={value} onChange={(e) => setter(e.target.value)} className="h-8 w-28 font-mono text-[12px] text-right" />
+                <Input value={value} onChange={(e) => setter(e.target.value)} className="h-9 w-32 font-mono text-[13px] text-right tabular-nums" />
               </div>
             ))}
           </div>
@@ -459,14 +459,14 @@ export function SettingsModule() {
                 <p className="text-[12.5px] font-semibold text-ink">Capital par défaut</p>
                 <p className="text-[11px] text-dim">Alloué à chaque nouvelle stratégie</p>
               </div>
-              <Input value={defaultCapital} onChange={(e) => setDefaultCapital(e.target.value)} className="h-8 w-28 font-mono text-[12px] text-right" />
+              <Input value={defaultCapital} onChange={(e) => setDefaultCapital(e.target.value)} inputMode="numeric" className="h-9 w-32 font-mono text-[13px] text-right tabular-nums" />
             </div>
             <div className="flex items-center justify-between gap-4 px-3.5 py-3">
               <div>
                 <p className="text-[12.5px] font-semibold text-ink">Levier par défaut</p>
                 <p className="text-[11px] text-dim">Appliqué aux nouvelles positions</p>
               </div>
-              <Input value={defaultLeverage} onChange={(e) => setDefaultLeverage(e.target.value)} className="h-8 w-28 font-mono text-[12px] text-right" />
+              <Input value={defaultLeverage} onChange={(e) => setDefaultLeverage(e.target.value)} inputMode="numeric" className="h-9 w-32 font-mono text-[13px] text-right tabular-nums" />
             </div>
             <div className="flex items-center justify-between gap-4 px-3.5 py-3">
               <div>

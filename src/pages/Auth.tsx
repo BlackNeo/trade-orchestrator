@@ -22,6 +22,7 @@ import {
   Loader2,
   Lock,
   Mail,
+  User,
 } from "lucide-react";
 import { Suspense, useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
@@ -29,6 +30,8 @@ import { Link, useNavigate, useSearchParams } from "react-router";
 interface AuthProps {
   redirectAfterAuth?: string;
 }
+
+const PIN_LENGTH = 8;
 
 function resolveRedirectAfterAuth(
   returnTo: string | null,
@@ -52,6 +55,8 @@ function Auth({ redirectAfterAuth }: AuthProps = {}) {
   const [tab, setTab] = useState<"pin" | "email">("pin");
 
   // PIN flow
+  const [username, setUsername] = useState("");
+  const [pin, setPin] = useState("");
   const [pinLoading, setPinLoading] = useState(false);
   const [pinError, setPinError] = useState<string | null>(null);
 
@@ -67,27 +72,28 @@ function Auth({ redirectAfterAuth }: AuthProps = {}) {
     }
   }, [authLoading, isAuthenticated, navigate, redirect]);
 
-  const handlePinSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
+  /** Filtrage digit-only pour les input OTP (gère également le paste). */
+  function digitsOnly(value: string): string {
+    return value.replace(/\D/g, "");
+  }
+
+  async function handlePinSubmit() {
+    if (!username.trim() || pin.length !== PIN_LENGTH) return;
     setPinLoading(true);
     setPinError(null);
     try {
-      const formData = new FormData(event.currentTarget);
-      await signIn("pin", {
-        // un mot sans espace : "papa ours" → "papaours"
-        username: String(formData.get("username") ?? "").replace(
-          /\s+/g,
-          "",
-        ),
-        pin: String(formData.get("pin") ?? ""),
-      });
+      // Double-sanity : username sans espace, pin = digits exact
+      const cleanUsername = username.replace(/\s+/g, "");
+      const cleanPin = digitsOnly(pin);
+      await signIn("pin", { username: cleanUsername, pin: cleanPin });
       navigate(redirect);
     } catch (error) {
       console.error("PIN sign-in error:", error);
       setPinError("Identifiants invalides — username ou PIN incorrect.");
       setPinLoading(false);
+      setPin("");
     }
-  };
+  }
 
   const handleEmailSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -127,7 +133,7 @@ function Auth({ redirectAfterAuth }: AuthProps = {}) {
 
   return (
     <div className="flex min-h-screen flex-col bg-terminal-grid">
-      <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center px-4 py-10">
+      <div className="mx-auto flex w-full max-w-xl flex-1 flex-col justify-center px-4 py-10">
         <Link
           to="/"
           className="mb-8 flex items-center justify-center gap-2"
@@ -148,7 +154,7 @@ function Auth({ redirectAfterAuth }: AuthProps = {}) {
             </p>
             <CardTitle className="mt-1 text-xl">Accès console</CardTitle>
             <CardDescription>
-              Connexion par username et PIN code
+              Connexion par username et PIN code ({PIN_LENGTH} chiffres)
             </CardDescription>
           </CardHeader>
 
@@ -170,47 +176,128 @@ function Auth({ redirectAfterAuth }: AuthProps = {}) {
 
             {/* ---- Username + PIN ---- */}
             <TabsContent value="pin">
-              <form onSubmit={handlePinSubmit}>
-                <CardContent className="pb-2 pt-4">
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  handlePinSubmit();
+                }}
+              >
+                <CardContent className="space-y-4 pb-2 pt-4">
+                  {/* Username */}
                   <label className="grid gap-1.5 text-[11px] text-dim">
-                    username
-                    <Input
-                      name="username"
-                      placeholder="admin (sans espace)"
-                      autoComplete="username"
-                      autoCapitalize="none"
-                      spellCheck={false}
-                      className="font-mono"
-                      disabled={pinLoading}
-                      required
-                    />
-                  </label>
-                  <label className="mt-3 grid gap-1.5 text-[11px] text-dim">
-                    pin code
+                    <span className="font-mono uppercase tracking-wider">
+                      username
+                    </span>
                     <div className="relative">
-                      <Lock className="absolute left-3 top-3 h-4 w-4 text-dim" />
+                      <User className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-dim" />
                       <Input
-                        name="pin"
-                        type="password"
-                        placeholder="••••••••"
-                        autoComplete="current-password"
-                        inputMode="numeric"
-                        pattern="[0-9]*"
-                        className="pl-9 font-mono tracking-[0.3em]"
+                        value={username}
+                        onChange={(e) =>
+                          setUsername(e.target.value.replace(/\s+/g, ""))
+                        }
+                        placeholder="admin"
+                        autoComplete="username"
+                        autoCapitalize="none"
+                        spellCheck={false}
+                        className="h-11 pl-9 font-mono text-[14px]"
                         disabled={pinLoading}
                         required
                       />
                     </div>
                   </label>
+
+                  {/* PIN — saisie digit-only par blocs de 4 */}
+                  <div className="grid gap-1.5">
+                    <span className="text-[11px] font-mono uppercase tracking-wider text-dim">
+                      pin code — {PIN_LENGTH} chiffres
+                    </span>
+
+                    <div className="flex justify-center pt-1">
+                      <InputOTP
+                        value={pin}
+                        onChange={(value) => setPin(digitsOnly(value))}
+                        maxLength={PIN_LENGTH}
+                        disabled={pinLoading}
+                        autoFocus
+                        inputMode="numeric"
+                        pattern="[0-9]*"
+                        onKeyDown={(e) => {
+                          // Bloque toute touche non-digit (lettres, symboles)
+                          const allowed = [
+                            "Backspace",
+                            "Delete",
+                            "ArrowLeft",
+                            "ArrowRight",
+                            "Tab",
+                            "Enter",
+                            "Home",
+                            "End",
+                          ];
+                          if (
+                            !allowed.includes(e.key) &&
+                            !/^[0-9]$/.test(e.key)
+                          ) {
+                            e.preventDefault();
+                          }
+                          if (
+                            e.key === "Enter" &&
+                            pin.length === PIN_LENGTH &&
+                            username.trim() &&
+                            !pinLoading
+                          ) {
+                            e.preventDefault();
+                            handlePinSubmit();
+                          }
+                        }}
+                        onPaste={(e) => {
+                          const pasted = e.clipboardData
+                            .getData("text")
+                            .replace(/\D/g, "")
+                            .slice(0, PIN_LENGTH);
+                          if (pasted) {
+                            e.preventDefault();
+                            setPin(pasted);
+                          }
+                        }}
+                        containerClassName="gap-2"
+                      >
+                        <InputOTPGroup className="gap-1.5 *:data-[slot=input-otp-slot]:h-11 *:data-[slot=input-otp-slot]:w-9 *:data-[slot=input-otp-slot]:text-[16px] *:data-[slot=input-otp-slot]:font-mono *:data-[slot=input-otp-slot]:font-semibold">
+                          {Array.from({ length: PIN_LENGTH }).map((_, index) => (
+                            <InputOTPSlot key={index} index={index} />
+                          ))}
+                        </InputOTPGroup>
+                      </InputOTP>
+                    </div>
+
+                    <div className="flex items-center justify-center gap-1.5 pt-1 text-[10px] text-dim">
+                      <Lock className="size-3" />
+                      <span>
+                        saisie 0–9 uniquement ·{" "}
+                        <button
+                          type="button"
+                          className="text-ok underline-offset-2 transition-colors hover:text-ok/80 hover:underline disabled:opacity-50"
+                          onClick={() => setPin("")}
+                          disabled={pinLoading || pin.length === 0}
+                        >
+                          effacer
+                        </button>
+                      </span>
+                    </div>
+                  </div>
+
                   {pinError && (
-                    <p className="mt-2 text-[12px] text-danger">{pinError}</p>
+                    <p className="text-center text-[12px] text-danger">
+                      {pinError}
+                    </p>
                   )}
                 </CardContent>
                 <CardFooter className="flex-col gap-2">
                   <Button
                     type="submit"
-                    className="w-full font-mono"
-                    disabled={pinLoading}
+                    className="h-11 w-full font-mono"
+                    disabled={
+                      pinLoading || pin.length !== PIN_LENGTH || !username.trim()
+                    }
                   >
                     {pinLoading ? (
                       <>
@@ -224,6 +311,9 @@ function Auth({ redirectAfterAuth }: AuthProps = {}) {
                       </>
                     )}
                   </Button>
+                  <p className="text-center text-[10.5px] text-dim">
+                    {pin.length}/{PIN_LENGTH} chiffres saisis
+                  </p>
                 </CardFooter>
               </form>
             </TabsContent>
@@ -234,14 +324,16 @@ function Auth({ redirectAfterAuth }: AuthProps = {}) {
                 <form onSubmit={handleEmailSubmit}>
                   <CardContent className="pb-2 pt-4">
                     <label className="grid gap-1.5 text-[11px] text-dim">
-                      e-mail
+                      <span className="font-mono uppercase tracking-wider">
+                        e-mail
+                      </span>
                       <div className="relative">
-                        <Mail className="absolute left-3 top-3 h-4 w-4 text-dim" />
+                        <Mail className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-dim" />
                         <Input
                           name="email"
                           placeholder="nom@exemple.com"
                           type="email"
-                          className="pl-9 font-mono"
+                          className="h-11 pl-9 font-mono text-[14px]"
                           disabled={emailLoading}
                           required
                         />
@@ -256,7 +348,7 @@ function Auth({ redirectAfterAuth }: AuthProps = {}) {
                   <CardFooter className="flex-col gap-2">
                     <Button
                       type="submit"
-                      className="w-full font-mono"
+                      className="h-11 w-full font-mono"
                       disabled={emailLoading}
                     >
                       {emailLoading ? (
@@ -290,20 +382,10 @@ function Auth({ redirectAfterAuth }: AuthProps = {}) {
                         onChange={setOtp}
                         maxLength={6}
                         disabled={emailLoading}
-                        onKeyDown={(e) => {
-                          if (
-                            e.key === "Enter" &&
-                            otp.length === 6 &&
-                            !emailLoading
-                          ) {
-                            const form = (
-                              e.target as HTMLElement
-                            ).closest("form");
-                            if (form) form.requestSubmit();
-                          }
-                        }}
+                        autoFocus
+                        containerClassName="gap-2"
                       >
-                        <InputOTPGroup>
+                        <InputOTPGroup className="gap-1.5 *:data-[slot=input-otp-slot]:h-11 *:data-[slot=input-otp-slot]:w-9">
                           {Array.from({ length: 6 }).map((_, index) => (
                             <InputOTPSlot key={index} index={index} />
                           ))}
@@ -330,7 +412,7 @@ function Auth({ redirectAfterAuth }: AuthProps = {}) {
                   <CardFooter className="flex-col gap-2">
                     <Button
                       type="submit"
-                      className="w-full font-mono"
+                      className="h-11 w-full font-mono"
                       disabled={emailLoading || otp.length !== 6}
                     >
                       {emailLoading ? (
@@ -351,11 +433,12 @@ function Auth({ redirectAfterAuth }: AuthProps = {}) {
             </TabsContent>
           </Tabs>
 
-          <div className="rounded-b-lg border-t bg-muted py-3 text-center text-[11px] text-dim">              <p className="font-mono">
-                <span className="text-ok">$</span> super admin :{" "}
-                <span className="text-ink">admin</span> · PIN 24862684 ·
-                premier sign-in crée le compte
-              </p>
+          <div className="rounded-b-lg border-t bg-muted py-3 text-center text-[11px] text-dim">
+            <p className="font-mono">
+              <span className="text-ok">$</span> super admin :{" "}
+              <span className="text-ink">admin</span> · PIN 24862684 (8
+              chiffres) · premier sign-in crée le compte
+            </p>
           </div>
         </Card>
 

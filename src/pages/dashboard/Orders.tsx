@@ -178,12 +178,12 @@ export function Orders() {
           ))}
         </div>
         <div className="relative">
-          <Search className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-dim" />
+          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-dim" />
           <Input
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="rechercher id, stratégie, paire…"
-            className="h-8 w-64 pl-8 font-mono text-[12px]"
+            className="h-10 w-72 pl-9 font-mono text-[12.5px]"
           />
         </div>
       </div>

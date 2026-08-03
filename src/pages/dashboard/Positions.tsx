@@ -299,20 +299,20 @@ export function Positions() {
 
           <div className="space-y-4">
             <TermWindow title="protections://ordres" accent="amber">
-              <div className="grid gap-2.5 p-3.5">
-                <label className="grid gap-1 text-[11px] text-dim">
-                  stop loss
-                  <Input value={slInput} onChange={(e) => setSlInput(e.target.value)} className="h-8 font-mono" placeholder={selected.stopLoss ? fmtPrice(selected.stopLoss) : "—"} />
+              <div className="grid gap-3.5 p-3.5">
+                <label className="grid gap-1.5 text-[11px] text-dim">
+                  <span className="font-mono uppercase tracking-wider">stop loss</span>
+                  <Input value={slInput} onChange={(e) => setSlInput(e.target.value)} inputMode="decimal" className="h-11 w-full font-mono" placeholder={selected.stopLoss ? fmtPrice(selected.stopLoss) : "—"} />
                 </label>
-                <label className="grid gap-1 text-[11px] text-dim">
-                  take profit
-                  <Input value={tpInput} onChange={(e) => setTpInput(e.target.value)} className="h-8 font-mono" placeholder={selected.takeProfit ? fmtPrice(selected.takeProfit) : "—"} />
+                <label className="grid gap-1.5 text-[11px] text-dim">
+                  <span className="font-mono uppercase tracking-wider">take profit</span>
+                  <Input value={tpInput} onChange={(e) => setTpInput(e.target.value)} inputMode="decimal" className="h-11 w-full font-mono" placeholder={selected.takeProfit ? fmtPrice(selected.takeProfit) : "—"} />
                 </label>
-                <label className="grid gap-1 text-[11px] text-dim">
-                  trailing stop
-                  <Input value={trailInput} onChange={(e) => setTrailInput(e.target.value)} className="h-8 font-mono" placeholder={selected.trailingStop ? fmtPrice(selected.trailingStop) : "—"} />
+                <label className="grid gap-1.5 text-[11px] text-dim">
+                  <span className="font-mono uppercase tracking-wider">trailing stop</span>
+                  <Input value={trailInput} onChange={(e) => setTrailInput(e.target.value)} inputMode="decimal" className="h-11 w-full font-mono" placeholder={selected.trailingStop ? fmtPrice(selected.trailingStop) : "—"} />
                 </label>
-                <Button size="sm" variant="outline" className="font-mono text-[11px]" onClick={() => handleSaveProtection(selected)}>
+                <Button size="sm" variant="outline" className="mt-1 h-11 w-full font-mono text-[12px]" onClick={() => handleSaveProtection(selected)}>
                   mettre à jour
                 </Button>
               </div>

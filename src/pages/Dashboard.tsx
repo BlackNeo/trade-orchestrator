@@ -427,7 +427,7 @@ export default function Dashboard() {
 
         {/* Status Bar */}
         <div className="border-b bg-muted/30 px-4 py-1.5 md:px-6">
-          <div className="mx-auto flex max-w-[1200px] items-center gap-3 text-[10.5px]">
+          <div className="mx-auto flex w-full max-w-full items-center gap-3 text-[10.5px]">
             {/* Source de données */}
             <span className={cn(
               "flex items-center gap-1.5 rounded-full border px-2 py-0.5 font-mono font-semibold uppercase tracking-[0.06em]",
@@ -481,7 +481,7 @@ export default function Dashboard() {
         </div>
 
         {/* Content */}
-        <main className="mx-auto w-full max-w-[1200px] flex-1 px-4 py-6 md:px-6">
+        <main className="mx-auto w-full max-w-full flex-1 px-4 py-6 md:px-6">
           {module}
         </main>
 
