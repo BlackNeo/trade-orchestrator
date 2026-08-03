@@ -1,4 +1,5 @@
-import { describe, it, expect } from "vitest";
+import { beforeEach, describe, it, expect, vi } from "vitest";
+import { getAuthUserId } from "@convex-dev/auth/server";
 import {
   canEditUser,
   canChangeRole,
@@ -8,8 +9,18 @@ import {
   canAccessAdmin,
   canAccessModeration,
   isInScope,
+  effectiveMethodAccess,
+  canAccessMethod,
+  assertCanAccessMethod,
+  requireOwnedUser,
+  requireMethodUser,
 } from "./permissions";
 import { ROLE_RANK, type Role } from "../schema";
+
+// Mock du module d'auth pour tester les guards dépendant du contexte
+vi.mock("@convex-dev/auth/server", () => ({
+  getAuthUserId: vi.fn(),
+}));
 
 /* ============================================================
    Tests unitaires — RBAC Permissions (6 rôles, RBAC v3 Phase 0)
@@ -265,5 +276,101 @@ describe("guards — scoping par groupe (Phase 2)", () => {
   it("admin sans groupe ne peut pas gérer un membre d'un groupe", () => {
     expect(canEditUser(ADM, VWR_G1).allowed).toBe(false);
     expect(canChangePin(ADM, VWR_G1).allowed).toBe(false);
+  });
+});
+
+describe("effectiveMethodAccess — % de méthode effectif (Phase 6)", () => {
+  it("la valeur stockée prime sur le rôle", () => {
+    expect(effectiveMethodAccess({ role: "viewer", methodAccess: 85 })).toBe(85);
+    expect(effectiveMethodAccess({ role: "master", methodAccess: 20 })).toBe(20);
+  });
+  it("repli sur le défaut du rôle", () => {
+    expect(effectiveMethodAccess({ role: "viewer" })).toBe(20);
+    expect(effectiveMethodAccess({ role: "moderator" })).toBe(30);
+    expect(effectiveMethodAccess({ role: "admin" })).toBe(40);
+    expect(effectiveMethodAccess({ role: "master" })).toBe(55);
+    expect(effectiveMethodAccess({ role: "super_admin" })).toBe(85);
+    expect(effectiveMethodAccess({ role: "god" })).toBe(100);
+  });
+  it("rôle null/undefined → repli viewer (20)", () => {
+    expect(effectiveMethodAccess({ role: null })).toBe(20);
+    expect(effectiveMethodAccess({ role: undefined })).toBe(20);
+  });
+});
+
+describe("canAccessMethod / assertCanAccessMethod (Phase 6)", () => {
+  it("viewer (20) ne passe pas les seuils 40/55/85", () => {
+    expect(canAccessMethod({ role: "viewer" }, 40).allowed).toBe(false);
+    expect(canAccessMethod({ role: "viewer" }, 55).allowed).toBe(false);
+    expect(canAccessMethod({ role: "viewer" }, 85).allowed).toBe(false);
+  });
+  it("master (55) passe 55 mais pas 85", () => {
+    expect(canAccessMethod({ role: "master" }, 55).allowed).toBe(true);
+    expect(canAccessMethod({ role: "master" }, 85).allowed).toBe(false);
+  });
+  it("god (100) passe tout, y compris le seuil 100", () => {
+    expect(canAccessMethod({ role: "god" }, 85).allowed).toBe(true);
+    expect(canAccessMethod({ role: "god" }, 100).allowed).toBe(true);
+  });
+  it("un methodAccess stocké élevé prime sur un rôle faible ; assert lance sinon", () => {
+    expect(canAccessMethod({ role: "viewer", methodAccess: 55 }, 55).allowed).toBe(true);
+    expect(() => assertCanAccessMethod({ role: "viewer" }, 85)).toThrow();
+    expect(() => assertCanAccessMethod({ role: "god" }, 100)).not.toThrow();
+  });
+});
+
+describe("requireOwnedUser / requireMethodUser (Phase 6)", () => {
+  const userDoc = { _id: "u1", role: "god", methodAccess: 100 };
+
+  beforeEach(() => {
+    (getAuthUserId as any).mockReset();
+  });
+
+  it("refuse si non authentifié", async () => {
+    (getAuthUserId as any).mockResolvedValue(null);
+    await expect(
+      requireOwnedUser({ db: { get: vi.fn() } } as any, "u1" as any),
+    ).rejects.toThrow("Authentification requise");
+  });
+
+  it("refuse si l'identifiant ne correspond pas au compte", async () => {
+    (getAuthUserId as any).mockResolvedValue("other" as any);
+    await expect(
+      requireOwnedUser({ db: { get: vi.fn() } } as any, "u1" as any),
+    ).rejects.toThrow("Accès refusé");
+  });
+
+  it("refuse si l'utilisateur est introuvable", async () => {
+    (getAuthUserId as any).mockResolvedValue("u1" as any);
+    await expect(
+      requireOwnedUser({ db: { get: vi.fn().mockResolvedValue(null) } } as any, "u1" as any),
+    ).rejects.toThrow("Utilisateur introuvable");
+  });
+
+  it("retourne l'utilisateur quand tout est OK", async () => {
+    (getAuthUserId as any).mockResolvedValue("u1" as any);
+    const user = await requireOwnedUser(
+      { db: { get: vi.fn().mockResolvedValue(userDoc) } } as any,
+      "u1" as any,
+    );
+    expect(user).toBe(userDoc);
+  });
+
+  it("requireMethodUser bloque sous le seuil", async () => {
+    (getAuthUserId as any).mockResolvedValue("u1" as any);
+    const viewer = { _id: "u1", role: "viewer", methodAccess: 20 };
+    await expect(
+      requireMethodUser({ db: { get: vi.fn().mockResolvedValue(viewer) } } as any, "u1" as any, 85),
+    ).rejects.toThrow("Opération réservée aux accès ≥ 85");
+  });
+
+  it("requireMethodUser passe au-dessus du seuil", async () => {
+    (getAuthUserId as any).mockResolvedValue("u1" as any);
+    const user = await requireMethodUser(
+      { db: { get: vi.fn().mockResolvedValue(userDoc) } } as any,
+      "u1" as any,
+      85,
+    );
+    expect(user._id).toBe("u1");
   });
 });
