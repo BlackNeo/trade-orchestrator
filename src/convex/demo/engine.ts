@@ -12,6 +12,11 @@ import { v } from "convex/values";
 import { fetchKlines } from "../exchange/binance";
 import { fetchKlines as fetchOkxKlines } from "../exchange/okx";
 import {
+  toExchangeSymbol,
+  toExchangeBar,
+  type ExchangeProvider,
+} from "../exchange/normalize";
+import {
   generateSignal,
   paramsToRecord,
   type Kline,
@@ -40,12 +45,27 @@ import { step, now, type LogCategory } from "../strategy/events";
 
 async function fetchStrategyKlines(
   provider: string,
-  symbol: string,
+  pair: string,
   interval: string,
   limit: number,
 ): Promise<Kline[]> {
-  if (provider === "binance") return fetchKlines(symbol, interval, limit);
-  return fetchOkxKlines(symbol, interval, limit);
+  const p = provider as ExchangeProvider;
+  const symbol = toExchangeSymbol(p, pair);
+  const bar = toExchangeBar(p, interval);
+  try {
+    if (p === "binance") return await fetchKlines(symbol, bar, limit);
+    return await fetchOkxKlines(symbol, bar, limit);
+  } catch (e: any) {
+    // Fallback résilient : si Binance est injoignable (géo-blocage, panne),
+    // on bascule sur les données publiques OKX — le mode démo n'exécute
+    // jamais d'ordre réel, seule la qualité du signal compte.
+    if (p === "binance") {
+      const okxSymbol = toExchangeSymbol("okx", pair);
+      const okxBar = toExchangeBar("okx", interval);
+      return await fetchOkxKlines(okxSymbol, okxBar, limit);
+    }
+    throw e;
+  }
 }
 
 function timeframeMs(tf: string): number {
@@ -191,12 +211,11 @@ export const runDemoPipeline = action({
     }
 
   // 3. Fetch klines
-    const symbol = args.pair.replace("/", "");
     let klines: Kline[];
     try {
       klines = await fetchStrategyKlines(
         args.provider,
-        symbol,
+        args.pair,
         args.timeframe,
         200,
       );

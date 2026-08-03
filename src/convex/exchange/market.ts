@@ -4,14 +4,15 @@ import { action } from "../_generated/server";
 import { v } from "convex/values";
 import { fetchTicker as binanceTicker, fetchKlines as binanceKlines } from "./binance";
 import { fetchTicker as okxTicker, fetchKlines as okxKlines } from "./okx";
+import { toExchangeSymbol, toExchangeBar, type ExchangeProvider } from "./normalize";
 
 // Map common symbols to exchange-specific format
 function toBinanceSymbol(symbol: string): string {
-  return symbol.replace("/", "").toUpperCase(); // ETH/USDT -> ETHUSDT
+  return toExchangeSymbol("binance", symbol); // ETH/USDT -> ETHUSDT
 }
 
 function toOkxSymbol(symbol: string): string {
-  return symbol.replace("/", "-").toUpperCase(); // ETH/USDT -> ETH-USDT
+  return toExchangeSymbol("okx", symbol); // ETH/USDT -> ETH-USDT
 }
 
 export const fetchTicker = action({
@@ -46,10 +47,12 @@ export const fetchKlines = action({
   returns: v.any(),
   handler: async (_, args) => {
     const limit = args.limit ?? 100;
+    const p = args.provider as ExchangeProvider;
+    const bar = toExchangeBar(p, args.interval);
     if (args.provider === "binance") {
-      return await binanceKlines(toBinanceSymbol(args.symbol), args.interval, limit);
+      return await binanceKlines(toBinanceSymbol(args.symbol), bar, limit);
     } else {
-      return await okxKlines(toOkxSymbol(args.symbol), args.interval, limit);
+      return await okxKlines(toOkxSymbol(args.symbol), bar, limit);
     }
   },
 });

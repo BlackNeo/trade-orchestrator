@@ -37,6 +37,7 @@ import {
   STRATEGY_PARAM_FIELDS,
   STRATEGY_TYPE_LABEL,
   defaultParamsFor,
+  visibleParamFields,
   fmtPct,
   fmtSigned,
   fmtUsd,
@@ -139,7 +140,7 @@ function NewStrategyDialog({ onAdd, disabled }: { onAdd: (o: CreateOpts) => Prom
     }
   };
 
-  const fields = STRATEGY_PARAM_FIELDS[type];
+  const fields = visibleParamFields(type);
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -290,7 +291,7 @@ function EditParamsDialog({
   };
 
   const validation = validateStrategyParams(strategy.type, params);
-  const fields = STRATEGY_PARAM_FIELDS[strategy.type as StrategyType] ?? [];
+  const fields = visibleParamFields(strategy.type as StrategyType);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -828,7 +829,9 @@ export function Strategies() {
             )}
             <TermWindow title={`config://parametres (v${selected.version ?? 1})`} right={<Settings2 className="size-3.5 text-dim" />}>
               <div className="grid gap-px bg-border/60 sm:grid-cols-2">
-                {(selected.params ?? []).map((p: StrategyParam, i: number) => (
+                {(selected.params ?? [])
+                  .filter((p: StrategyParam) => !(STRATEGY_PARAM_FIELDS[selected.type as StrategyType] ?? []).some((f) => f.key === p.key && f.hidden))
+                  .map((p: StrategyParam, i: number) => (
                   <div key={i} className="flex items-center justify-between gap-3 bg-card px-3.5 py-2.5">
                     <span className="text-[11.5px] text-dim">{p.key}</span>
                     <span className="text-[12px] font-semibold tabular-nums text-ink">{p.value}</span>

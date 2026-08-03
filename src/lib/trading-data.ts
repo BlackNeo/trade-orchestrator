@@ -179,6 +179,12 @@ export interface StrategyParamField {
   hint?: string;
   type?: "text" | "number" | "select";
   options?: string[];
+  /**
+   * Champ interne non exposé dans le formulaire public (propriété
+   * intellectuelle de la méthode — les valeurs restent appliquées via
+   * les defaults backend, mais ne sont pas modifiables dans l'UI).
+   */
+  hidden?: boolean;
 }
 
 /**
@@ -259,28 +265,36 @@ export const STRATEGY_PARAM_FIELDS: Record<StrategyType, StrategyParamField[]> =
     { key: "risk_per_trade_pct", label: "risk_per_trade_pct", default: "0.75", hint: "% capital par trade", type: "number" },
     { key: "max_trades_day", label: "max_trades_day", default: "12", type: "number" },
     { key: "max_leverage", label: "max_leverage", default: "3", type: "number" },
-    // Filtres de confirmation (spécifiques à l'enhanced)
-    { key: "rsi_enabled", label: "RSI filtre", default: "on", type: "select", options: ["on", "off"], hint: "filtre zone pullback" },
-    { key: "rsi_period", label: "rsi_period", default: "14", type: "number" },
-    { key: "rsi_buy_min", label: "RSI buy min", default: "30", hint: "zone pullback LONG", type: "number" },
-    { key: "rsi_buy_max", label: "RSI buy max", default: "55", hint: "zone pullback LONG", type: "number" },
-    { key: "rsi_sell_min", label: "RSI sell min", default: "45", hint: "zone SHORT", type: "number" },
-    { key: "rsi_sell_max", label: "RSI sell max", default: "70", hint: "zone SHORT", type: "number" },
-    { key: "macd_enabled", label: "MACD filtre", default: "on", type: "select", options: ["on", "off"], hint: "confirmation histogramme" },
-    { key: "macd_fast", label: "MACD fast", default: "12", type: "number" },
-    { key: "macd_slow", label: "MACD slow", default: "26", type: "number" },
-    { key: "macd_signal", label: "MACD signal", default: "9", type: "number" },
-    { key: "bollinger_enabled", label: "Bollinger filtre", default: "on", type: "select", options: ["on", "off"], hint: "%B zone pullback" },
-    { key: "bb_period", label: "BB period", default: "20", type: "number" },
-    { key: "bb_mult", label: "BB multiplier", default: "2.0", type: "number" },
-    { key: "vol_confirm_enabled", label: "Volume filtre", default: "on", type: "select", options: ["on", "off"], hint: "confirmation volume" },
-    { key: "vol_confirm_mult", label: "Vol confirm mult", default: "1.2", hint: "× moy. volume(20)", type: "number" },
+    // Filtres de confirmation (spécifiques à l'enhanced) — CACHÉS dans l'UI
+    // pour ne pas exposer l'intégralité de la méthode. Les valeurs par défaut
+    // restent appliquées par le moteur backend.
+    { key: "rsi_enabled", label: "RSI filtre", default: "on", type: "select", options: ["on", "off"], hint: "filtre zone pullback", hidden: true },
+    { key: "rsi_period", label: "rsi_period", default: "14", type: "number", hidden: true },
+    { key: "rsi_buy_min", label: "RSI buy min", default: "30", hint: "zone pullback LONG", type: "number", hidden: true },
+    { key: "rsi_buy_max", label: "RSI buy max", default: "55", hint: "zone pullback LONG", type: "number", hidden: true },
+    { key: "rsi_sell_min", label: "RSI sell min", default: "45", hint: "zone SHORT", type: "number", hidden: true },
+    { key: "rsi_sell_max", label: "RSI sell max", default: "70", hint: "zone SHORT", type: "number", hidden: true },
+    { key: "macd_enabled", label: "MACD filtre", default: "on", type: "select", options: ["on", "off"], hint: "confirmation histogramme", hidden: true },
+    { key: "macd_fast", label: "MACD fast", default: "12", type: "number", hidden: true },
+    { key: "macd_slow", label: "MACD slow", default: "26", type: "number", hidden: true },
+    { key: "macd_signal", label: "MACD signal", default: "9", type: "number", hidden: true },
+    { key: "bollinger_enabled", label: "Bollinger filtre", default: "on", type: "select", options: ["on", "off"], hint: "%B zone pullback", hidden: true },
+    { key: "bb_period", label: "BB period", default: "20", type: "number", hidden: true },
+    { key: "bb_mult", label: "BB multiplier", default: "2.0", type: "number", hidden: true },
+    { key: "vol_confirm_enabled", label: "Volume filtre", default: "on", type: "select", options: ["on", "off"], hint: "confirmation volume", hidden: true },
+    { key: "vol_confirm_mult", label: "Vol confirm mult", default: "1.2", hint: "× moy. volume(20)", type: "number", hidden: true },
   ],
 };
 
-/** Valeurs par défaut d'une approche sous forme de paires key/value. */
+/** Valeurs par défaut d'une approche sous forme de paires key/value.
+ *  Inclut les champs cachés (defaults backend) — seule l'UI les masque. */
 export function defaultParamsFor(type: StrategyType): StrategyParam[] {
   return STRATEGY_PARAM_FIELDS[type].map((f) => ({ key: f.key, value: f.default }));
+}
+
+/** Champs visibles dans le formulaire public (exclut les champs cachés). */
+export function visibleParamFields(type: StrategyType): StrategyParamField[] {
+  return STRATEGY_PARAM_FIELDS[type].filter((f) => !f.hidden);
 }
 
 export interface Strategy {

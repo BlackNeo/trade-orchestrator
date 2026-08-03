@@ -14,6 +14,11 @@ import { v } from "convex/values";
 import { fetchKlines } from "./binance";
 import { fetchKlines as fetchOkxKlines } from "./okx";
 import {
+  toExchangeSymbol,
+  toExchangeBar,
+  type ExchangeProvider,
+} from "./normalize";
+import {
   generateSignal,
   paramsToRecord,
   type Kline,
@@ -67,17 +72,20 @@ function timeframeMs(tf: string): number {
 
 async function fetchStrategyKlines(
   provider: string,
-  symbol: string,
+  pair: string,
   interval: string,
   limit: number,
 ): Promise<Kline[]> {
+  const p = provider as ExchangeProvider;
+  const symbol = toExchangeSymbol(p, pair);
+  const bar = toExchangeBar(p, interval);
   try {
-    if (provider === "binance") {
-      return await fetchKlines(symbol, interval, limit);
+    if (p === "binance") {
+      return await fetchKlines(symbol, bar, limit);
     }
-    return await fetchOkxKlines(symbol, interval, limit);
+    return await fetchOkxKlines(symbol, bar, limit);
   } catch (e: any) {
-    throw new Error(`Failed to fetch klines for ${symbol}: ${e.message}`);
+    throw new Error(`Failed to fetch klines for ${symbol} (${provider}): ${e.message}`);
   }
 }
 
@@ -171,10 +179,9 @@ export const evaluateStrategy = action({
     params: v.array(v.object({ key: v.string(), value: v.string() })),
   },
   handler: async (_, args) => {
-    const symbol = args.pair.replace("/", "");
     const klines = await fetchStrategyKlines(
       args.provider,
-      symbol,
+      args.pair,
       args.timeframe,
       200,
     );
@@ -204,10 +211,9 @@ export const selectStrategyConfig = action({
     drawdownPct: v.optional(v.number()),
   },
   handler: async (_, args) => {
-    const symbol = args.pair.replace("/", "");
     const klines = await fetchStrategyKlines(
       args.provider,
-      symbol,
+      args.pair,
       args.timeframe,
       200,
     );
@@ -250,12 +256,11 @@ export const runStrategyPipeline = action({
     const execProvider = isPaper ? "paper" : (args.provider as any);
 
     // 1. Fetch klines
-    const symbol = args.pair.replace("/", "");
     let klines: Kline[];
     try {
       klines = await fetchStrategyKlines(
         args.provider,
-        symbol,
+        args.pair,
         args.timeframe,
         200,
       );
@@ -807,13 +812,13 @@ export const runBacktestAction = action({
     limit: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
-    const symbol = args.pair.replace("/", "");
+    const symbol = toExchangeSymbol(args.provider as ExchangeProvider, args.pair);
     const limit = Math.min(500, Math.max(80, args.limit ?? 400));
     const start = Date.now();
 
     const klines = await fetchStrategyKlines(
       args.provider,
-      symbol,
+      args.pair,
       args.timeframe,
       limit,
     );
@@ -930,10 +935,9 @@ export const syncAllStrategies = action({
     for (const strat of strategies) {
       if (strat.status !== "running" && strat.status !== "paper") continue;
       try {
-        const symbol = strat.pair.replace("/", "");
         const klines = await fetchStrategyKlines(
           strat.provider,
-          symbol,
+          strat.pair,
           strat.timeframe,
           200,
         );

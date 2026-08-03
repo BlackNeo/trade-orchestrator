@@ -5,6 +5,11 @@ import { v } from "convex/values";
 import { fetchTicker, fetchKlines, fetchAccountBalance, fetchPositions, fetchOpenOrders, fetchServerTime } from "./binance";
 import { fetchTicker as fetchOkxTicker, fetchKlines as fetchOkxKlines, fetchAccountBalance as fetchOkxBalance, fetchPositions as fetchOkxPositions, fetchOpenOrders as fetchOkxOrders, fetchServerTime as fetchOkxServerTime } from "./okx";
 import { classifyExchangeError, type ConnectionStatus } from "./provider";
+import {
+  toExchangeSymbol,
+  toExchangeBar,
+  type ExchangeProvider,
+} from "./normalize";
 
 // ---- Sync tickers from both providers (action layer) ----
 
@@ -43,10 +48,11 @@ export const syncTickers = action({
       }
     }
 
-    // Fetch from OKX
+    // Fetch from OKX (format natif : BTC-USDT)
     for (const symbol of args.symbols) {
       try {
-        const ticker = await fetchOkxTicker(symbol);
+        const okxSymbol = toExchangeSymbol("okx", symbol);
+        const ticker = await fetchOkxTicker(okxSymbol);
         tickersToUpsert.push({
           symbol,
           provider: "okx",
@@ -84,10 +90,13 @@ export const syncKlines = action({
   },
   handler: async (ctx, args) => {
     const limit = args.limit ?? 100;
+    const p = args.provider as ExchangeProvider;
+    const symbol = toExchangeSymbol(p, args.symbol);
+    const bar = toExchangeBar(p, args.interval);
     const klines =
       args.provider === "binance"
-        ? await fetchKlines(args.symbol, args.interval, limit)
-        : await fetchOkxKlines(args.symbol, args.interval, limit);
+        ? await fetchKlines(symbol, bar, limit)
+        : await fetchOkxKlines(symbol, bar, limit);
 
     const now = Date.now();
     let inserted = 0;
