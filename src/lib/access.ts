@@ -58,6 +58,21 @@ export function canViewDetailed(
 }
 
 /**
+ * Seuil des garde-fous de gestion (Phase 7 — philosophie zen) :
+ * réglages de méthode visibles dès master (55). Le Master garde la main
+ * sur la philosophie (Ichimoku, breakeven) ; les profondeurs restent 85+.
+ */
+export const GUARDRAIL_ACCESS = 55;
+
+/** L'utilisateur peut-il voir/customiser les garde-fous de gestion ? */
+export function canViewGuardrails(
+  role: string | null | undefined,
+  stored: number | null | undefined,
+): boolean {
+  return canAccess(GUARDRAIL_ACCESS, role, stored);
+}
+
+/**
  * Seuil des éléments sensibles de la méthode (Phase 4 — masquage fin) :
  * indicateurs de confirmation récents (Swift Custom Améliorée), logique
  * interne du copilote, structure d'allocation du capital. Réservé à

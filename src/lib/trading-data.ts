@@ -191,6 +191,12 @@ export interface StrategyParamField {
    * récents : RSI/MACD/Bollinger/Volume de la Swift Custom Améliorée).
    */
   sensitive?: boolean;
+  /**
+   * Phase 7 — garde-fou de gestion : visible dès GUARDRAIL_ACCESS (55,
+   * master). Le Master garde la main sur la philosophie (Ichimoku,
+   * breakeven) ; les profondeurs qui « lisent le marché » restent 85+.
+   */
+  guardrail?: boolean;
 }
 
 /**
@@ -289,6 +295,15 @@ export const STRATEGY_PARAM_FIELDS: Record<StrategyType, StrategyParamField[]> =
     { key: "bb_mult", label: "BB multiplier", default: "2.0", type: "number", sensitive: true },
     { key: "vol_confirm_enabled", label: "Volume filtre", default: "on", type: "select", options: ["on", "off"], hint: "confirmation volume", sensitive: true },
     { key: "vol_confirm_mult", label: "Vol confirm mult", default: "1.2", hint: "× moy. volume(20)", type: "number", sensitive: true },
+    // ---- Garde-fous de gestion (Phase 7 — philosophie zen) ----
+    // « Le but n'est pas d'aller vite : c'est d'aller loin. »
+    //   guardrail → visible dès 55 (master customise la philosophie)
+    //   sensitive → réservé 85+ (les garde-fous qui lisent le marché)
+    { key: "ichimoku_enabled", label: "Ichimoku (nuage)", default: "on", type: "select", options: ["on", "off"], hint: "LONG au-dessus / SHORT sous le nuage", guardrail: true },
+    { key: "breakeven_after_r", label: "breakeven_after_r", default: "1.0", hint: "SL → entrée après 1R (couvrir les pertes)", type: "number", guardrail: true },
+    { key: "euphoria_cap_atr", label: "euphoria_cap_atr", default: "3.5", hint: "×ATR vs EMA rapide — taille réduite au-delà", type: "number", sensitive: true },
+    { key: "calm_adx_floor", label: "calm_adx_floor", default: "20", hint: "ADX min — pas de trade sans direction", type: "number", sensitive: true },
+    { key: "calm_atr_floor_pct", label: "calm_atr_floor_pct", default: "0.4", hint: "ATR % min — pas de trade en volatilité morte", type: "number", sensitive: true },
   ],
 };
 
@@ -300,16 +315,21 @@ export function defaultParamsFor(type: StrategyType): StrategyParam[] {
 
 /**
  * Champs visibles dans le formulaire public.
- * Exclut toujours les champs `hidden`. Les champs `sensitive` (indicateurs
- * de confirmation, Phase 4) ne sont montrés que si `revealSensitive` est vrai
- * (seuil 85+ : super_admin / god).
+ * Exclut toujours les champs `hidden`. Les champs `guardrail` (garde-fous,
+ * Phase 7) ne sont montrés qu'à partir du seuil 55 (master) via
+ * `revealGuardrails` ; les champs `sensitive` (indicateurs de confirmation,
+ * Phase 4) uniquement à 85+ via `revealSensitive`.
+ * Progressive disclosure : moins on a de droits, moins on voit de méthode.
  */
 export function visibleParamFields(
   type: StrategyType,
-  opts?: { revealSensitive?: boolean },
+  opts?: { revealSensitive?: boolean; revealGuardrails?: boolean },
 ): StrategyParamField[] {
   return STRATEGY_PARAM_FIELDS[type].filter(
-    (f) => !f.hidden && (!f.sensitive || opts?.revealSensitive === true),
+    (f) =>
+      !f.hidden &&
+      (!f.guardrail || opts?.revealGuardrails === true) &&
+      (!f.sensitive || opts?.revealSensitive === true),
   );
 }
 

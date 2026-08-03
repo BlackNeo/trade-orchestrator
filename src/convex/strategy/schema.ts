@@ -189,6 +189,133 @@ export function adx(klines: Kline[], period: number = 14): number[] {
   return ema(dx, period);
 }
 
+// ---- Ichimoku Cloud ----
+//
+// Philosophie zen : le nuage n'est pas un oracle, c'est un cadre.
+//  • Tenkan (9)  — équilibre rapide : première intention du marché.
+//  • Kijun (26)  — équilibre lent : la tendance qui compte.
+//  • Senkou A/B  — frontières du nuage : là où le marché a déjà décidé.
+//  • Chikou      — le passé qui valide (ou non) le présent.
+//
+// Règle d'usage : LONG uniquement au-dessus du nuage, SHORT uniquement
+// en dessous. Intérieur du nuage = on n'appartient à personne, on attend.
+// « La patience est une position. »
+
+export interface IchimokuOutput {
+  tenkan: number[];
+  kijun: number[];
+  senkouA: number[];
+  senkouB: number[];
+  chikou: number[];
+  /** Nuage à la barre courante (senkou A/B décalés de `displacement`). */
+  cloudTop: number[];
+  cloudBottom: number[];
+}
+
+export function ichimoku(
+  klines: Kline[],
+  tenkanPeriod = 9,
+  kijunPeriod = 26,
+  senkouBPeriod = 52,
+  displacement = 26,
+): IchimokuOutput {
+  const highs = klines.map((k) => k.high);
+  const lows = klines.map((k) => k.low);
+  const closes = klines.map((k) => k.close);
+  const n = klines.length;
+
+  const midpoint = (start: number, period: number): number => {
+    if (n < start + period || start < 0) return NaN;
+    let hi = -Infinity, lo = Infinity;
+    for (let i = start; i < start + period; i++) {
+      if (highs[i] > hi) hi = highs[i];
+      if (lows[i] < lo) lo = lows[i];
+    }
+    return (hi + lo) / 2;
+  };
+
+  const tenkan: number[] = [];
+  const kijun: number[] = [];
+  const senkouA: number[] = [];
+  const senkouB: number[] = [];
+  const chikou: number[] = [];
+
+  for (let i = 0; i < n; i++) {
+    const t = midpoint(i, tenkanPeriod);
+    const k = midpoint(i, kijunPeriod);
+    tenkan.push(t);
+    kijun.push(k);
+    senkouA.push(Number.isNaN(t) || Number.isNaN(k) ? NaN : (t + k) / 2);
+    senkouB.push(midpoint(i, senkouBPeriod));
+    // Chikou : le close d'il y a `displacement` barres, comparé au prix actuel.
+    chikou.push(i - displacement >= 0 ? closes[i - displacement] : NaN);
+  }
+
+  // Le nuage affiché à la barre i est formé par les senkou calculés
+  // `displacement` barres plus tôt (décalage temporel du nuage).
+  const cloudTop: number[] = [];
+  const cloudBottom: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const a = i - displacement >= 0 ? senkouA[i - displacement] : NaN;
+    const b = i - displacement >= 0 ? senkouB[i - displacement] : NaN;
+    if (Number.isNaN(a) || Number.isNaN(b)) {
+      cloudTop.push(NaN);
+      cloudBottom.push(NaN);
+      continue;
+    }
+    cloudTop.push(Math.max(a, b));
+    cloudBottom.push(Math.min(a, b));
+  }
+
+  return { tenkan, kijun, senkouA, senkouB, chikou, cloudTop, cloudBottom };
+}
+
+export type IchimokuTrend = "bull" | "bear" | "neutral";
+
+export interface IchimokuState {
+  trend: IchimokuTrend;
+  aboveCloud: boolean;
+  tenkanAboveKijun: boolean;
+  /** Le passé (chikou) valide-t-il le présent ? */
+  chikouAbovePrice: boolean;
+  /** Épaisseur du nuage en unités ATR (nuage épais = décision forte). */
+  cloudThicknessAtr: number;
+  price: number;
+}
+
+/** État du nuage à la dernière barre — utilisé comme filtre de confirmation. */
+export function ichimokuState(
+  klines: Kline[],
+  params?: { tenkanPeriod?: number; kijunPeriod?: number },
+): IchimokuState {
+  const out = ichimoku(klines, params?.tenkanPeriod ?? 9, params?.kijunPeriod ?? 26);
+  const n = klines.length;
+  const last = klines[n - 1];
+  const price = last.close;
+  const top = out.cloudTop[n - 1];
+  const bottom = out.cloudBottom[n - 1];
+  const tenkan = out.tenkan[n - 1];
+  const kijun = out.kijun[n - 1];
+  const chikou = out.chikou[n - 1];
+
+  const atrVals = atr(klines, 14);
+  const lastATR = atrVals[atrVals.length - 1] || price * 0.01;
+
+  const aboveCloud = !Number.isNaN(top) && price > top;
+  const belowCloud = !Number.isNaN(bottom) && price < bottom;
+
+  return {
+    trend: aboveCloud ? "bull" : belowCloud ? "bear" : "neutral",
+    aboveCloud,
+    tenkanAboveKijun: !Number.isNaN(tenkan) && !Number.isNaN(kijun) && tenkan > kijun,
+    chikouAbovePrice: !Number.isNaN(chikou) && chikou > price,
+    cloudThicknessAtr: !Number.isNaN(top) && !Number.isNaN(bottom)
+      ? (top - bottom) / lastATR
+      : 0,
+    price,
+  };
+}
+
 // ---- MACD ----
 
 export interface MacdOutput { macd: number[]; signal: number[]; histogram: number[]; }
@@ -508,8 +635,9 @@ export function swiftCustomEnhancedSignal(klines: Kline[], params: Record<string
   const macdEnabled = params.macd_enabled !== "off" && params.macd_enabled !== "0";
   const bollingerEnabled = params.bollinger_enabled !== "off" && params.bollinger_enabled !== "0";
   const volConfirmEnabled = params.vol_confirm_enabled !== "off" && params.vol_confirm_enabled !== "0";
+  const ichiEnabled = params.ichimoku_enabled !== "off" && params.ichimoku_enabled !== "0";
 
-  const anyFilterActive = rsiEnabled || macdEnabled || bollingerEnabled || volConfirmEnabled;
+  const anyFilterActive = rsiEnabled || macdEnabled || bollingerEnabled || volConfirmEnabled || ichiEnabled;
   if (!anyFilterActive) return base;
 
   const blockers: string[] = [], confirmers: string[] = [];
@@ -572,6 +700,29 @@ export function swiftCustomEnhancedSignal(klines: Kline[], params: Record<string
     if (ratio >= mult) confirmers.push(`Volume x${ratio.toFixed(1)} ≥ ${mult}`);
     else { blockers.push(`Volume x${ratio.toFixed(1)} < ${mult}`); adjustedConfidence *= 0.7; }
     base.metadata.volConfirmRatio = ratio;
+  }
+
+  // Filtre Ichimoku — le nuage décide de la direction légitime.
+  // « Au-dessus du nuage on monte, en dessous on descend, dedans on attend. »
+  if (ichiEnabled) {
+    const st = ichimokuState(klines);
+    if (base.direction === "LONG") {
+      if (st.trend === "bull" && st.tenkanAboveKijun) {
+        confirmers.push(`Ichimoku au-dessus du nuage (épaisseur ${st.cloudThicknessAtr.toFixed(1)} ATR)`);
+      } else {
+        blockers.push(`Ichimoku ${st.trend} — le nuage ne valide pas le LONG`);
+        adjustedConfidence *= 0.55;
+      }
+    } else {
+      if (st.trend === "bear" && !st.tenkanAboveKijun) {
+        confirmers.push(`Ichimoku sous le nuage (épaisseur ${st.cloudThicknessAtr.toFixed(1)} ATR)`);
+      } else {
+        blockers.push(`Ichimoku ${st.trend} — le nuage ne valide pas le SHORT`);
+        adjustedConfidence *= 0.55;
+      }
+    }
+    base.metadata.ichiTrend = st.trend === "bull" ? 1 : st.trend === "bear" ? -1 : 0;
+    base.metadata.ichiCloudThicknessAtr = st.cloudThicknessAtr;
   }
 
   // Décision : 2+ bloqueurs ou 1 seul sans confirmation = rejet

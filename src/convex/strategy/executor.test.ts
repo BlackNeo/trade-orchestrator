@@ -299,16 +299,17 @@ describe("maskCredentials", () => {
     expect(masked.apiKey).toBe("***");
   });
 
-  it("inclut la passphrase masquée si présente", () => {
+  it("inclut la passphrase masquée si présente (jamais en clair, longueur exposée)", () => {
     const masked = maskCredentials({
       apiKey: "abcdEFGH",
       apiSecret: "x-secret-x",
-      passphrase: "my-pass",
+      passphrase: "my-pass", // 7 caractères
     });
     expect(masked.passphrase).toBeDefined();
     expect(masked.passphrase).not.toBe("my-pass");
     expect(masked.passphrase).not.toContain("pass");
-    expect(masked.passphrase).toContain("(8)");
+    expect(masked.passphrase).toContain("(7)");
+    expect(masked.passphrase).toMatch(/^\*{3}…\*{3} \(\d+\)$/);
   });
 });
 

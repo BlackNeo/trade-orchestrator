@@ -17,6 +17,14 @@ import {
   resolveConstants,
 } from "./constants";
 import type { MacroRegime, RegimeResult } from "./regime";
+import {
+  targetBand,
+  calmMarketGate,
+  expectancy,
+  signalThrottle,
+  describeStopManagement,
+  managementConfigFromParams,
+} from "./manage";
 import type { Provider, TradeHorizon } from "../../lib/trading-data";
 import { MVP_PAIRS, HORIZON_LABEL } from "../../lib/trading-data";
 
@@ -99,6 +107,10 @@ export interface CopilotContext {
   maxDrawdown?: number;   // % (négatif)
   trades30d?: number;
   pnl30dPct?: number;
+  /** Récompense moyenne par trade gagné (%) — permet l'analyse d'espérance. */
+  avgWinPct?: number;
+  /** Perte moyenne par trade perdant (%) — permet l'analyse d'espérance. */
+  avgLossPct?: number;
   // Marché
   regime?: MacroRegime;
   regimeConfidence?: number;
@@ -214,6 +226,9 @@ export function analyzeStrategy(
   // Performance
   const perfFindings = checkPerformance(ctx, th);
   findings.push(...perfFindings);
+
+  // ---- Gestion de la méthode (Phase 7 — philosophie zen) ----
+  findings.push(...checkManagement(ctx, ref, th));
 
   // ---- NIVEAU 3 : Score & Santé ----
 
@@ -454,11 +469,25 @@ function checkPerformance(
 ): CopilotFinding[] {
   const f: CopilotFinding[] = [];
 
-  // Win rate
+  // Win rate — philosophie : « on peut être rentable dès 30–40 % de trades
+  // gagnés, si le reward compense. » On juge l'espérance, pas le taux seul.
   if (ctx.winRate !== undefined && ctx.trades30d !== undefined) {
-    if (ctx.trades30d >= 10 && ctx.winRate < 35) {
+    const hasReward = ctx.avgWinPct !== undefined && ctx.avgLossPct !== undefined;
+
+    if (hasReward) {
+      const ex = expectancy({ winRatePct: ctx.winRate!, avgWinPct: ctx.avgWinPct!, avgLossPct: ctx.avgLossPct! });
+      if (ex.positive) {
+        f.push(info("win_rate", `${ctx.winRate!.toFixed(0)}%`, "—",
+          `Espérance positive (${ex.expectancyPct.toFixed(2)} %/trade, PF ${ex.profitFactor === Infinity ? "∞" : ex.profitFactor.toFixed(2)}) — ${ex.note}`,
+          "Un win rate modeste avec un risk/reward maîtrisé est rentable : la méthode privilégie la qualité du gain, pas la fréquence.", "keep"));
+      } else if (ctx.trades30d >= 10) {
+        f.push(crit("win_rate", `${ctx.winRate!.toFixed(1)}%`, "expectancy > 0",
+          `Espérance négative (${ex.expectancyPct.toFixed(2)} %/trade) sur ${ctx.trades30d} trades — ${ex.note}`,
+          "Améliorer le ratio récompense/risque (stop plus serré ou cible plus haute) avant de continuer.", "test"));
+      }
+    } else if (ctx.trades30d >= 10 && ctx.winRate < 35) {
       f.push(crit("win_rate", `${ctx.winRate.toFixed(1)}%`, "≥ 40%",
-        `Win rate très bas (${ctx.winRate.toFixed(1)}%) sur ${ctx.trades30d} trades — la stratégie sous-performe.`,
+        `Win rate très bas (${ctx.winRate.toFixed(1)}%) sur ${ctx.trades30d} trades — sans donnée de reward, on ne peut pas valider l'espérance.`,
         "Envisager un backtest complémentaire ou une révision des paramètres d'entrée.", "test"));
     } else if (ctx.trades30d >= 10 && ctx.winRate < 45) {
       f.push(warn("win_rate", `${ctx.winRate.toFixed(1)}%`, "≥ 45%",
@@ -492,6 +521,91 @@ function checkPerformance(
     f.push(warn("pnl_30d", `${ctx.pnl30dPct.toFixed(1)}%`, "> -3%",
       "PnL 30j négatif significatif — la stratégie perd de l'argent.",
       "Vérifier l'alignement avec le régime de marché et les paramètres de stop.", "adjust"));
+  }
+
+  return f;
+}
+
+// ====================================================================
+// NIVEAU 2bis — GESTION DE LA MÉTHODE (Phase 7 — philosophie zen)
+// ====================================================================
+
+/**
+ * Traduit l'état d'esprit du produit en observations actionnables :
+ *   • 10–15 % de gain est un très bon score, 20–30 % un bonus de régime ;
+ *   • le SL est recalculé pour couvrir à minima les pertes (breakeven) ;
+ *   • on ne joue pas quand le marché est trop calme ;
+ *   • on tempère l'euphorie et on reste sobre dans le pessimisme ;
+ *   • si les signaux sont justes, la prise de risque est prioritaire —
+ *     sauf indicateur bloquant.
+ */
+function checkManagement(
+  ctx: CopilotContext,
+  ref: ResolvedConstants,
+  th: typeof MODE_THRESHOLDS["balanced"],
+): CopilotFinding[] {
+  const f: CopilotFinding[] = [];
+  const mgmt = managementConfigFromParams(ctx.params);
+  const regime = (ctx.regime && ctx.regime !== "transition") ? ctx.regime as "bull" | "bear" | "neutral" : "neutral";
+
+  // 1. Cible de rendement réaliste (10–15 %, bonus 20–30 % en bull)
+  const band = targetBand(ctx.regime);
+  const paramRec = new Map(ctx.params.map((p) => [p.key, p.value.trim()]));
+  const tpMult = Number(paramRec.get("take_profit") ?? paramRec.get("take_profit_atr") ?? 2);
+  const atrPct = ctx.atrPct ?? 1.0;
+  const impliedTpPct = Number.isFinite(tpMult) ? tpMult * atrPct : NaN;
+  if (Number.isFinite(impliedTpPct) && impliedTpPct > band.good.maxPct && regime !== "bull") {
+    f.push(info("take_profit", `${tpMult}×ATR (~${impliedTpPct.toFixed(1)} %)`, `${band.good.minPct}–${band.good.maxPct} %`,
+      `Cible implicite ~${impliedTpPct.toFixed(1)} % au-delà de la bande ${band.good.minPct}–${band.good.maxPct} % : ${band.note}`,
+      "Un gain de 10–15 % est un très bon score ; viser plus dans un marché non favorable use le buffer.", "monitor"));
+  } else if (Number.isFinite(impliedTpPct) && impliedTpPct >= band.extended.minPct && regime === "bull") {
+    f.push(info("take_profit", `${tpMult}×ATR (~${impliedTpPct.toFixed(1)} %)`, `${band.extended.minPct}–${band.extended.maxPct} %`,
+      "Marché haussier : la cible étendue (20–30 %) est légitime — c'est un bonus de régime, pas une exigence.",
+      "En bull confirmé, laisser courir le gain est raisonnable tant que le trailing protège.", "keep"));
+  }
+
+  // 2. Breakeven — « un SL recalculé pour couvrir à minima les pertes, c'est une victoire »
+  const be = Number(paramRec.get("breakeven_after_r"));
+  if (!Number.isFinite(be) || be <= 0) {
+    f.push(info("breakeven_after_r", "non défini", `${mgmt.breakevenAfterR}R`,
+      "Le stop n'est pas recalculé au point d'entrée après le premier R.",
+      "Activer le breakeven (SL → entrée après 1R) transforme les trades gagnants en positions sans risque.", "adjust"));
+  } else if (be <= mgmt.breakevenAfterR) {
+    f.push(info("breakeven_after_r", `${be}R`, `≤ ${mgmt.breakevenAfterR}R`,
+      describeStopManagement(be),
+      "Couvrir à minima les pertes est la priorité : le gain n'existe que si le risque a d'abord été remboursé.", "keep"));
+  }
+
+  // 3. Marché calme — ne pas jouer, réduire la cadence (libérer le buffer)
+  if (ctx.adx !== undefined && ctx.atrPct !== undefined) {
+    const gate = calmMarketGate({ adx: ctx.adx, atrPct: ctx.atrPct, regime });
+    if (!gate.tradable && ctx.mode === "live") {
+      f.push(warn("calm_market", `${gate.reason ?? "calme"}`, "attendre",
+        gate.reason ?? "Marché trop calme.",
+        "Jouer un marché sans direction, c'est parier. Le buffer se repose, les frais s'épargnent.", "monitor"));
+    }
+    const throttle = signalThrottle(regime, Number(paramRec.get("cooldown_bars") ?? 5));
+    if (throttle.throttled) {
+      f.push(info("cooldown_bars", `${paramRec.get("cooldown_bars") ?? 5}`, `${throttle.cooldownBars}`,
+        throttle.reason ?? "",
+        "Ralentir la recherche de signaux dans un marché non propice libère le buffer et réduit le bruit.", "adjust"));
+    }
+  }
+
+  // 4. Euphorie — tempérer les signaux euphoriques
+  const euCap = Number(paramRec.get("euphoria_cap_atr"));
+  if (Number.isFinite(euCap) && ctx.regime === "bull" && (ctx.regimeConfidence ?? 0) >= 0.7) {
+    f.push(info("euphoria_cap_atr", `${euCap}`, "actif",
+      `Confiance élevée (${((ctx.regimeConfidence ?? 0) * 100).toFixed(0)} %) : penser au plafond d'extension (${euCap}×ATR) qui réduit la taille sur les signaux euphoriques.`,
+      "Le dernier qui monte dans la fusée n'embarque pas tout le monde : la taille baisse, pas la conviction.", "keep"));
+  }
+
+  // 5. Prise de risque prioritaire si les signaux sont justes — sauf bloqueur
+  if (regime === "bull" && (ctx.regimeConfidence ?? 0) >= 0.6) {
+    const tpOk = Number.isFinite(impliedTpPct) && impliedTpPct >= band.good.minPct;
+    f.push(info("risk_taking", "aligné", "maintenir",
+      `Signaux alignés (confiance ${((ctx.regimeConfidence ?? 0) * 100).toFixed(0)} %) : la prise de risque est prioritaire tant qu'aucun indicateur bloquant ne contredit (Ichimoku, RSI, MACD, volume).`,
+      "On ne réduit pas un trade juste par peur : on le laisse respirer jusqu'à son objectif, garde-fous actifs.", tpOk ? "keep" : "monitor"));
   }
 
   return f;

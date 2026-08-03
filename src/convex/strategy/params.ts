@@ -38,6 +38,11 @@ export const SENSITIVE_PARAM_KEYS: ReadonlySet<string> = new Set([
   // Volume — confirmation
   "vol_confirm_enabled",
   "vol_confirm_mult",
+  // Garde-fous profonds (Phase 7) — les réglages qui « lisent le marché » :
+  // euphorie, marché calme. Réservés super_admin/god (85).
+  "euphoria_cap_atr",
+  "calm_adx_floor",
+  "calm_atr_floor_pct",
 ]);
 
 /**
@@ -71,6 +76,13 @@ const PARAM_RULES: Record<string, { min: number; max: number; integer?: boolean 
   bb_period: { min: 5, max: 50, integer: true },
   bb_mult: { min: 1, max: 4 },
   vol_confirm_mult: { min: 0.5, max: 5 },
+  // --- Garde-fous de gestion (Phase 7 — philosophie zen) ---
+  breakeven_after_r: { min: 0.3, max: 3 },
+  euphoria_cap_atr: { min: 1, max: 10 },
+  calm_adx_floor: { min: 10, max: 40 },
+  calm_atr_floor_pct: { min: 0.1, max: 3 },
+  ichimoku_tenkan: { min: 2, max: 30, integer: true },
+  ichimoku_kijun: { min: 5, max: 60, integer: true },
   lookback: { min: 5, max: 200, integer: true },
   seuil_momentum: { min: 0.1, max: 5 },
   seuil_sortie: { min: 0.05, max: 2 },
@@ -115,6 +127,7 @@ const ENUM_KEYS: Record<string, string[]> = {
   macd_enabled: ["on", "off"],
   bollinger_enabled: ["on", "off"],
   vol_confirm_enabled: ["on", "off"],
+  ichimoku_enabled: ["on", "off"],
 };
 
 const REQUIRED_KEYS: Record<StrategyType, string[]> = {
@@ -238,6 +251,22 @@ export function validateStrategyParams(
   }
   if (type === "breakout" && Number(record.get("breakout_pct") ?? 0) < 0.15) {
     warnings.push("breakout_pct très bas : pseudo-breakouts fréquents");
+  }
+
+  // 5. Garde-fous de gestion (Phase 7 — philosophie zen)
+  const breakeven = Number(record.get("breakeven_after_r"));
+  if (Number.isFinite(breakeven) && breakeven > 2) {
+    warnings.push(`breakeven_after_r = ${breakeven}R : le stop recalculé arrive tard — la plupart des trades redeviendront perdants.`);
+  }
+  if (Number.isFinite(breakeven) && breakeven > 0 && breakeven < 0.5) {
+    warnings.push(`breakeven_after_r = ${breakeven}R : stop au point mort quasi immédiat — sorties prématurées probables.`);
+  }
+  const ichi = record.get("ichimoku_enabled");
+  if (ichi === "on") {
+    const tp = Number(record.get("take_profit") ?? record.get("take_profit_atr"));
+    if (Number.isFinite(tp) && tp < 1.2) {
+      warnings.push("Avec le filtre Ichimoku actif, un take profit < 1.2×ATR ne laisse pas assez d'air au nuage — cible 2×ATR et plus.");
+    }
   }
 
   return { valid: errors.length === 0, errors, warnings };

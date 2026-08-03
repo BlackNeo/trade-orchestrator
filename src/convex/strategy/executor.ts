@@ -200,7 +200,9 @@ export function maskCredentials(
 }
 
 function maskKey(k: string): string {
-  if (k.length <= 8) return "*".repeat(k.length);
+  // Quelle que soit la longueur, on ne laisse JAMAIS transparaître le secret :
+  // ≤ 8 chars → placeholder intégral ; sinon 4 premiers + 4 derniers + longueur.
+  if (k.length <= 8) return `***…*** (${k.length})`;
   return `${k.slice(0, 4)}…${k.slice(-4)} (${k.length})`;
 }
 
