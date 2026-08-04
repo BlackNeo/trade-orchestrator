@@ -1,7 +1,7 @@
 /* ============================================================
    STRATOS — V3.3 — Page /install-lift
    Levée publique du verrou d'installation GOD (procédure email
-   de secours — negi.chris@freebuff.app).
+   de secours — general.zsd@gmail.com).
    ============================================================ */
 
 import { useEffect, useMemo, useState } from "react";

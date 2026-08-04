@@ -171,6 +171,7 @@ export default function Landing() {
             <a href="#petits-porteurs" className="transition-colors hover:text-ok">Petits porteurs</a>
             <a href="#roadmap" className="transition-colors hover:text-ok">Roadmap</a>
             <a href="#audit" className="transition-colors hover:text-ok">Audit</a>
+            <a href="/tech" className="transition-colors hover:text-ok">Doc technique</a>
           </nav>
           <Button asChild size="sm" className="gap-1.5">
             <Link to="/auth?returnTo=/dashboard">
@@ -954,7 +955,7 @@ export default function Landing() {
               Méthode publique, garde-fous zen, journal d'exécution complet.
             </p>
             <p className="mt-3 text-[10px] uppercase tracking-[0.18em] text-dim">
-              Audité <span className="font-bold text-ok">9.9/10</span> · 465 tests · 30 paires · IRC ML Learner · panneau admin · GOD verrouillé
+              Audité <span className="font-bold text-ok">9.9/10</span> · 472 tests · 30 paires · IRC 3 états · God guard · /tech · GOD verrouillé
             </p>
           </div>
 
@@ -967,6 +968,7 @@ export default function Landing() {
               <li><a href="#methode" className="text-ink/80 transition-colors hover:text-ok">Méthode</a></li>
               <li><a href="#audit" className="text-ink/80 transition-colors hover:text-ok">Audit</a></li>
               <li><a href="#roadmap" className="text-ink/80 transition-colors hover:text-ok">Roadmap</a></li>
+              <li><a href="/tech" className="text-ink/80 transition-colors hover:text-ok">Documentation technique</a></li>
             </ul>
           </nav>
 

@@ -1,7 +1,7 @@
 /* ============================================================
-   STRATOS — V3.3 — Panneau admin IRC
-   Toggle ON/OFF, dernières exécutions, paramètres auto-réglables,
-   résultats ML Learner + notifications.
+   STRATOS — V3.3-FINAL — Panneau admin IRC
+   3 états (Stop / Auto / Manuel) + provider (OKX défaut)
+   + Force run now + notifications.
    ============================================================ */
 
 import { useMemo, useState } from "react";
@@ -17,20 +17,35 @@ import {
   Play,
   RefreshCcw,
   Settings2,
+  Square,
+  Zap,
 } from "lucide-react";
 import { SectionHeading } from "@/components/terminal/SectionHeading";
 import { Pill } from "@/components/terminal/Pill";
 import { cn } from "@/lib/utils";
+import { toast } from "sonner";
+
+type IrcState = "stop" | "auto" | "manual";
+type IrcProvider = "okx" | "binance";
+
+const STATE_LABEL: Record<IrcState, string> = {
+  stop: "Stop",
+  auto: "Auto",
+  manual: "Manuel",
+};
 
 export function IrcAdmin() {
   const data = useQuery(api.strategy.ircActions.getIrcSettings);
   const lastSessions = useQuery(api.strategy.ircActions.getIrcLastSessions, { n: 10 });
   const autoTuneLog = useQuery(api.strategy.ircActions.getIrcAutoTuneLog, { n: 8 });
-  const setEnabled = useMutation(api.strategy.ircActions.setIrcEnabled);
+  const setIrcState = useMutation(api.strategy.ircActions.setIrcState);
+  const setIrcProvider = useMutation(api.strategy.ircActions.setIrcProvider);
   const updateSettings = useMutation(api.strategy.ircActions.updateIrcSettings);
+  const forceRun = useMutation(api.strategy.ircActions.forceRunIrcTick);
 
   const settings = (data as any)?.settings;
-  const enabled = settings?.ircEnabled ?? true;
+  const ircState: IrcState = settings?.ircState ?? "auto";
+  const ircProvider: IrcProvider = settings?.ircProvider ?? "okx";
 
   const [busy, setBusy] = useState(false);
   const [mode, setMode] = useState<"observe" | "fullcontrol">("fullcontrol");
@@ -67,10 +82,37 @@ export function IrcAdmin() {
     if (synced.nTune !== nTune) setNTune(synced.nTune);
   }
 
-  const onToggle = async () => {
+  const onStateChange = async (state: IrcState) => {
     setBusy(true);
     try {
-      await setEnabled({ enabled: !enabled });
+      await setIrcState({ state });
+      toast.success(`IRC → ${STATE_LABEL[state]}`);
+    } catch (e: any) {
+      toast.error(`Erreur: ${e.message}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const onProviderChange = async (provider: IrcProvider) => {
+    setBusy(true);
+    try {
+      await setIrcProvider({ provider });
+      toast.success(`Provider → ${provider.toUpperCase()}`);
+    } catch (e: any) {
+      toast.error(`Erreur: ${e.message}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const onForceRun = async () => {
+    setBusy(true);
+    try {
+      const result = await forceRun({ mode, capitalPolicyTier: tier });
+      toast.success("Tick IRC planifié (trigger: manual)");
+    } catch (e: any) {
+      toast.error(`Erreur: ${e.message}`);
     } finally {
       setBusy(false);
     }
@@ -89,6 +131,9 @@ export function IrcAdmin() {
         notifyOnHalt: nHalt,
         notifyOnAutoTune: nTune,
       });
+      toast.success("Paramètres enregistrés");
+    } catch (e: any) {
+      toast.error(`Erreur: ${e.message}`);
     } finally {
       setBusy(false);
     }
@@ -96,6 +141,12 @@ export function IrcAdmin() {
 
   const sessions = (lastSessions as any[]) ?? [];
   const tune = (autoTuneLog as any[]) ?? [];
+
+  const statePill = {
+    stop: { tone: "muted" as const, label: "Stop", pulse: false },
+    auto: { tone: "ok" as const, label: "Auto · tick 5 min", pulse: true },
+    manual: { tone: "warn" as const, label: "Manuel · pas d'auto-start", pulse: false },
+  }[ircState];
 
   return (
     <div className="space-y-5">
@@ -109,37 +160,97 @@ export function IrcAdmin() {
         }
       />
 
-      {/* ==================== TOGGLE ==================== */}
+      {/* ==================== 3-ÉTATS + PROVIDER ==================== */}
       <div className="rounded-md border border-ink/30 bg-card/40 p-4">
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center justify-between gap-3 mb-3">
           <div className="flex items-center gap-2">
-            {enabled ? (
+            {ircState === "auto" ? (
               <Play className="size-4 text-ok" />
+            ) : ircState === "manual" ? (
+              <Zap className="size-4 text-warn" />
             ) : (
-              <Pause className="size-4 text-dim" />
+              <Square className="size-4 text-dim" />
             )}
             <span className="text-[12px] font-semibold tracking-tight text-ink">
-              Scheduler IRC
+              État IRC
             </span>
-            <Pill tone={enabled ? "ok" : "muted"} pulse={enabled}>
-              {enabled ? "EN COURS · tick 5 min" : "PAUSE"}
+            <Pill tone={statePill.tone} pulse={statePill.pulse}>
+              {statePill.label}
             </Pill>
           </div>
+          {/* Bouton Force run now (toujours disponible sauf si busy) */}
           <button
             type="button"
-            onClick={onToggle}
+            onClick={onForceRun}
             disabled={busy}
             className={cn(
               "inline-flex items-center gap-2 rounded-md border px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.18em] transition-colors disabled:cursor-not-allowed disabled:opacity-50",
-              enabled
-                ? "border-warn/40 bg-warn/10 text-warn hover:bg-warn/20"
-                : "border-ok/40 bg-ok/10 text-ok hover:bg-ok/20",
+              "border-ok/40 bg-ok/10 text-ok hover:bg-ok/20",
             )}
           >
-            {enabled ? "Arrêter" : "Démarrer"}
-            <Activity className="size-3" />
+            Force run now
+            <Zap className="size-3" />
           </button>
         </div>
+
+        {/* 3 états */}
+        <div className="flex gap-2 mb-3">
+          {(["stop", "auto", "manual"] as IrcState[]).map((s) => (
+            <button
+              key={s}
+              type="button"
+              onClick={() => onStateChange(s)}
+              disabled={busy || ircState === s}
+              className={cn(
+                "flex-1 rounded-md border px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.15em] transition-colors disabled:cursor-not-allowed",
+                ircState === s
+                  ? s === "auto"
+                    ? "border-ok/60 bg-ok/15 text-ok"
+                    : s === "manual"
+                      ? "border-warn/60 bg-warn/15 text-warn"
+                      : "border-dim/40 bg-card/30 text-dim"
+                  : "border-ink/30 bg-card/20 text-dim hover:border-ink/50 hover:text-ink",
+              )}
+            >
+              {s === "stop" && <Square className="inline size-3 mr-1" />}
+              {s === "auto" && <Play className="inline size-3 mr-1" />}
+              {s === "manual" && <Zap className="inline size-3 mr-1" />}
+              {STATE_LABEL[s]}
+            </button>
+          ))}
+        </div>
+
+        {/* Provider */}
+        <div className="flex items-center gap-3">
+          <span className="text-[10px] uppercase tracking-[0.18em] text-dim">Provider</span>
+          {(["okx", "binance"] as IrcProvider[]).map((p) => (
+            <button
+              key={p}
+              type="button"
+              onClick={() => onProviderChange(p)}
+              disabled={busy || ircProvider === p}
+              className={cn(
+                "rounded-md border px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.15em] transition-colors disabled:cursor-not-allowed",
+                ircProvider === p
+                  ? "border-ok/60 bg-ok/15 text-ok"
+                  : "border-ink/30 bg-card/20 text-dim hover:border-ink/50 hover:text-ink",
+              )}
+            >
+              {p.toUpperCase()}
+            </button>
+          ))}
+        </div>
+
+        {ircState === "manual" && (
+          <p className="mt-2 text-[10px] text-dim">
+            En mode Manuel, les sessions ne démarrent pas automatiquement — utilisez « Force run now ».
+          </p>
+        )}
+        {ircState === "stop" && (
+          <p className="mt-2 text-[10px] text-dim">
+            IRC à l'arrêt. Aucune session planifiée ni exécutée.
+          </p>
+        )}
       </div>
 
       {/* ==================== PARAMÈTRES ==================== */}
@@ -224,7 +335,7 @@ export function IrcAdmin() {
           <div className="rounded border border-dashed border-ink/30 bg-card/30 p-4 text-center text-[11.5px] text-dim">
             <CircleDashed className="mx-auto mb-1 size-4" />
             Aucune session pour l'instant. Le tick IRC (5 min) en planifie une dès qu'un compte
-            démo est actif et que le toggle admin est ON.
+            démo est actif et que l'état IRC est sur Auto.
           </div>
         ) : (
           <div className="overflow-x-auto">

@@ -2,14 +2,15 @@
    STRATOS — V3.3 — Verrou d'installation (procédure de levée)
    « Pas de GOD par défaut sur une installation fraîche.
      Le compte 0 ne devient god qu'après saisie d'un code envoyé
-     à l'email de secours (recoveryEmail — negi.chris@…).
+     à l'email de secours (recoveryEmail — general.zsd@…).
    ============================================================ */
 
-import { internalMutation, mutation, query } from "../_generated/server";
+import { internalAction, internalMutation, mutation, query } from "../_generated/server";
+import { internal as internalApi } from "../_generated/api";
 import { v } from "convex/values";
 import { sha256Hex, randomBase64Url, CODE_LEN } from "./installLock.helpers";
 
-const RECOVERY_EMAIL_DEFAULT = "negi.chris@freebuff.app";
+const RECOVERY_EMAIL_DEFAULT = "general.zsd@gmail.com";
 const CODE_TTL_MS = 30 * 60 * 1000; // 30 min
 const DAILY_REQUEST_LIMIT = 5;
 const BRUTE_FORCE_WINDOW_MS = 10 * 60 * 1000;
@@ -99,15 +100,21 @@ export const requestInstallLockLift = mutation({
       note: args.note,
     });
     await ctx.db.patch(lock._id, { liftAttempts: lock.liftAttempts + 1 });
+
+    // Envoi réel de l'OTP par email (action asynchrone)
+    await ctx.scheduler.runAfter(0, internalApi.auth.installLock.sendOtpToRecoveryEmail, {
+      code,
+      recoveryEmail: lock.recoveryEmail,
+    });
+
     return {
       ok: true,
       recoveryEmail: lock.recoveryEmail,
-      channel: "freebuff-auth-email-otp",
+      channel: "email-otp",
       expiresInSec: Math.floor(CODE_TTL_MS / 1000),
-      // En prod, le code en clair n'est jamais renvoyé. Le freebuff
-      // envoi d'email OTP se charge du delivery côté client via
-      // signIn("email-otp", { email: lock.recoveryEmail, ... }).
-      code: process.env.STRATOS_LIFT_DEBUG === "1" ? code : null,
+      sentTo: lock.recoveryEmail,
+      // Le code en clair n'est JAMAIS renvoyé au client.
+      // Il part uniquement par email (action interne ci-dessus).
       mask: code.split("").map((c, i) => (i < 3 ? c : "•")).join(""),
     };
   },
@@ -168,6 +175,41 @@ export const liftInstallLock = mutation({
       validatedAt: now,
       by: matched.requestedByEmail,
     };
+  },
+});
+
+// =============================================================
+// ACTION INTERNE — envoi réel de l'OTP par email
+// Appelé par requestInstallLockLift après génération du code.
+// =============================================================
+
+export const sendOtpToRecoveryEmail = internalAction({
+  args: {
+    code: v.string(),
+    recoveryEmail: v.string(),
+  },
+  handler: async (_ctx, args) => {
+    const axios = await import("axios");
+    try {
+      await axios.default.post(
+        "https://auth.freebuff.app/send_otp",
+        {
+          to: args.recoveryEmail,
+          otp: args.code,
+          appName: "Stratos V3 — GOD Mode Install Lock",
+        },
+        {
+          headers: {
+            "x-api-key": "fb_email_2crN1hqIArZP2bEfvjp5Qik4",
+          },
+          timeout: 10_000,
+        },
+      );
+      return { ok: true, sentTo: args.recoveryEmail };
+    } catch (err: any) {
+      console.error("[installLock] sendOtpToRecoveryEmail failed:", err?.message ?? err);
+      return { ok: false, reason: "email_send_failed", detail: err?.message ?? String(err) };
+    }
   },
 });
 

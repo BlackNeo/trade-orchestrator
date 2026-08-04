@@ -18,6 +18,7 @@ const Dashboard = lazy(() => import("./pages/Dashboard.tsx"));
 const InstallLift = lazy(() => import("./pages/InstallLift.tsx"));
 const AuditReport = lazy(() => import("./pages/AuditReport.tsx"));
 const PublicAuditReport = lazy(() => import("./pages/PublicAuditReport.tsx"));
+const Tech = lazy(() => import("./pages/Tech.tsx"));
 const Legal = lazy(() => import("./pages/Legal.tsx"));
 const CookieBanner = lazy(() => import("./components/CookieBanner.tsx").then(m => ({ default: m.CookieBanner })));
 const NotFound = lazy(() => import("./pages/NotFound.tsx"));
@@ -119,6 +120,7 @@ createRoot(document.getElementById("root")!).render(
               <Route path="/politique-confidentialite" element={<Legal />} />
               <Route path="/auth" element={<AuthPage redirectAfterAuth="/dashboard" />} />
               <Route path="/install-lift" element={<InstallLift />} />
+              <Route path="/tech" element={<Tech />} />
               <Route path="/dashboard/*" element={<RequireAuth><Dashboard /></RequireAuth>} />
 
               {/* i18n-prefixed routes (en, es, fr) */}
@@ -131,6 +133,7 @@ createRoot(document.getElementById("root")!).render(
               <Route path="/:lang(en|es|fr)/legal/:doc?" element={<Legal />} />
               <Route path="/:lang(en|es|fr)/auth" element={<AuthPage redirectAfterAuth="/dashboard" />} />
               <Route path="/:lang(en|es|fr)/install-lift" element={<InstallLift />} />
+              <Route path="/:lang(en|es|fr)/tech" element={<Tech />} />
               <Route path="/:lang(en|es|fr)/dashboard/*" element={<RequireAuth><Dashboard /></RequireAuth>} />
 
               <Route path="*" element={<NotFound />} />

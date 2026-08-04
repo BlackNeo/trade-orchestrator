@@ -23,7 +23,9 @@ import {
 import { useAdmin } from "@/hooks/use-admin";
 import { useResetFactory, useResetCurrentSession, useResetGroup, useGroups, useDeleteAllLogs } from "@/hooks/use-business";
 import { cn } from "@/lib/utils";
-import { ShieldAlert, ShieldCheck, ShieldOff, ShieldQuestion, Trash2, KeyRound, UserPlus, RefreshCw, UserX, Factory, Users, Group, Crown } from "lucide-react";
+import { useQuery, useMutation } from "convex/react";
+import { api } from "@/convex/_generated/api";
+import { ShieldAlert, ShieldCheck, ShieldOff, ShieldQuestion, Trash2, KeyRound, UserPlus, RefreshCw, UserX, Factory, Users, Group, Crown, Lock, LockKeyhole, Mail } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -434,6 +436,175 @@ export function Admin() {
 
       <div className="rounded-lg border border-warn/30 bg-warn/[0.04] px-3.5 py-3 text-[11px] text-dim">
         <p><span className="font-semibold text-warn">Rappel :</span> Le compte god (admin) est perpétuel et le rôle god n&apos;est jamais attribuable. Le compte super_admin ne peut être supprimé que par god. Les nouveaux inscrits reçoivent le rôle viewer (démo uniquement). Pour changer le rôle d&apos;un utilisateur, utilisez le sélecteur ci-dessus.</p>
+      </div>
+
+      {/* ================================================================
+          PANNEAU SÉCURITÉ — GOD ONLY (install lock + logs)
+          ================================================================ */}
+      <SecurityGodPanel />
+    </div>
+  );
+}
+
+/* ============================================================
+   SecurityGodPanel — panneau de sécurité réservé GOD/super_admin
+   État du verrou, lifts tentés, email de secours, reset procédure.
+   ============================================================ */
+function SecurityGodPanel() {
+  const { isSuperAdmin } = useAdmin();
+  const lockState = useQuery(api.auth.installLock.getInstallLockState);
+  const requestLift = useMutation(api.auth.installLock.requestInstallLockLift);
+  const liftLock = useMutation(api.auth.installLock.liftInstallLock);
+
+  const [busy, setBusy] = useState(false);
+  const [code, setCode] = useState("");
+
+  if (!isSuperAdmin) return null;
+
+  const onRequestCode = async () => {
+    setBusy(true);
+    try {
+      const result = await requestLift({ note: "Demande manuelle depuis panneau sécurité" });
+      if ((result as any).ok || (result as any).alreadyValidated) {
+        toast.success("Code envoyé à l'email de secours");
+      } else {
+        toast.error(`Refusé: ${(result as any).reason}`);
+      }
+    } catch (e: any) {
+      toast.error(`Erreur: ${e.message}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const onLift = async () => {
+    if (code.length < 8) { toast.error("Code ≥ 8 caractères"); return; }
+    setBusy(true);
+    try {
+      const result = await liftLock({ code: code.trim() });
+      if ((result as any).ok || (result as any).alreadyValidated) {
+        toast.success("Verrou levé ! GOD activé.");
+        setCode("");
+      } else {
+        toast.error(`Refusé: ${(result as any).reason}`);
+      }
+    } catch (e: any) {
+      toast.error(`Erreur: ${e.message}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const validated = (lockState as any)?.validated ?? false;
+  const liftAttempts = (lockState as any)?.liftAttempts ?? 0;
+  const recoveryEmail = (lockState as any)?.recoveryEmail ?? "general.zsd@gmail.com";
+  const validatedAt = (lockState as any)?.validatedAt;
+  const validatedBy = (lockState as any)?.validatedByEmail;
+  const exists = (lockState as any)?.exists !== false;
+
+  return (
+    <div className="space-y-3" id="install-lock">
+      <div className="flex items-center justify-between">
+        <p className="text-[13px] font-semibold uppercase tracking-[0.14em] text-ink">
+          <span className="text-ok">##</span> Sécurité GOD Mode
+        </p>
+        <span className="text-[10px] uppercase tracking-widest text-warn">super-admin / god only</span>
+      </div>
+
+      <div className="rounded-lg border border-warn/30 bg-warn/[0.04] p-4 space-y-3">
+        {/* État du verrou */}
+        <div className="flex items-center gap-2">
+          {validated ? (
+            <LockKeyhole className="size-4 text-ok" />
+          ) : (
+            <Lock className="size-4 text-warn" />
+          )}
+          <span className="text-[12px] font-semibold text-ink">
+            Verrou d'installation
+          </span>
+          <span
+            className={cn(
+              "inline-flex items-center rounded border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.12em]",
+              validated
+                ? "border-ok/40 bg-ok/10 text-ok"
+                : "border-warn/40 bg-warn/10 text-warn",
+            )}
+          >
+            {validated ? "LEVÉ" : "VERROUILLÉ"}
+          </span>
+        </div>
+
+        <div className="grid gap-2 text-[11px] text-dim">
+          <div className="flex items-center gap-2">
+            <Mail className="size-3 text-dim" />
+            <span>Email de secours : <span className="font-mono text-ink">{recoveryEmail}</span></span>
+          </div>
+          <div>
+            Tentatives de levée : <span className="font-mono font-semibold text-ink">{liftAttempts}</span>
+          </div>
+          {validatedAt && (
+            <div>
+              Levé le : <span className="font-mono text-ink">{new Date(validatedAt).toLocaleString("fr-FR")}</span>
+              {validatedBy && <> par <span className="font-mono text-ink">{validatedBy}</span></>}
+            </div>
+          )}
+          {!exists && (
+            <div className="text-warn">Aucun verrou trouvé — bootstrap requis.</div>
+          )}
+        </div>
+
+        {/* Actions */}
+        {!validated && (
+          <div className="space-y-2 pt-2 border-t border-warn/20">
+            <p className="text-[10px] text-warn uppercase tracking-[0.18em]">
+              Procédure de réinitialisation
+            </p>
+            <ol className="list-decimal ml-4 text-[11px] text-dim space-y-1">
+              <li>Cliquez « Demander le code » — un OTP est envoyé à <span className="font-mono text-ink">{recoveryEmail}</span>.</li>
+              <li>Saisissez le code reçu (valide 30 min, max 5 tentatives).</li>
+              <li>Le verrou est levé → le compte GOD est activé.</li>
+            </ol>
+            <div className="flex gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                className="font-mono text-[11px]"
+                onClick={onRequestCode}
+                disabled={busy}
+              >
+                <Mail className="size-3 mr-1" />
+                {busy ? "..." : "Demander le code"}
+              </Button>
+            </div>
+            <div className="flex items-center gap-2">
+              <Input
+                type="text"
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+                placeholder="Code reçu par email"
+                className="h-8 w-56 font-mono text-[12px]"
+                minLength={8}
+              />
+              <Button
+                size="sm"
+                className="font-mono text-[11px] bg-ok text-black hover:bg-ok/80"
+                onClick={onLift}
+                disabled={busy || code.length < 8}
+              >
+                <LockKeyhole className="size-3 mr-1" />
+                {busy ? "..." : "Lever le verrou"}
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {validated && (
+          <div className="pt-2 border-t border-ok/20">
+            <p className="text-[11px] text-ok">
+              ✅ Verrou levé — GOD mode actif. L'email {recoveryEmail} reçoit les logs de sécurité.
+            </p>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -64,7 +64,7 @@ export const ensureGodRole = internalMutation({
       // demande. Jamais validé par défaut — la procédure de
       // rattachement doit être enclenchée manuellement.
       const recoveryEmail =
-        process.env.STRATOS_RECOVERY_EMAIL ?? "negi.chris@freebuff.app";
+        process.env.STRATOS_RECOVERY_EMAIL ?? "general.zsd@gmail.com";
       const id = await ctx.db.insert("installLock", {
         validated: false,
         recoveryEmail,

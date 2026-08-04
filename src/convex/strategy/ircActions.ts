@@ -19,6 +19,7 @@
    ============================================================ */
 
 import { internalMutation, internalAction, mutation, query } from "../_generated/server";
+import { internal as internalApi } from "../_generated/api";
 import { v } from "convex/values";
 import {
   IRC_DEFAULT_CAPITAL_POLICY,
@@ -330,7 +331,7 @@ export const runIrcTick = internalMutation({
             pair: samples[samples.length - 1].strategyType,
             strategy: samples[samples.length - 1].strategyType,
             horizon: samples[samples.length - 1].horizon,
-            provider: "binance" as const,
+            provider: "okx" as "okx" | "binance",
             regime: samples[samples.length - 1].regime,
             values,
             source: `irc-ml@${now.toString(36)}`,
@@ -363,8 +364,14 @@ export const runIrcTick = internalMutation({
         .query("userSettings")
         .withIndex("by_user", (q: any) => q.eq("userId", user.userId))
         .first();
-      if (userSettings?.ircEnabled === false) {
-        continue; // toggle OFF dans le panneau admin
+      const userIrcState = userSettings?.ircState ?? "auto";
+      if (userIrcState === "stop") {
+        continue; // IRC à l'arrêt
+      }
+      if (userIrcState === "manual") {
+        // En mode manuel, on ne démarre pas automatiquement
+        // (l'utilisateur doit cliquer "Force run now")
+        continue;
       }
       const userTier =
         (userSettings?.ircCapitalTier as InvestorTier) ?? args.capitalPolicyTier ?? "small";
@@ -519,6 +526,9 @@ export const runIrcTickAction = internalAction({
 // ─────────────────────────────────────────────────────────────
 
 const IRC_DEFAULT_SETTINGS = {
+  ircState: "auto" as "stop" | "auto" | "manual",
+  ircProvider: "okx" as "okx" | "binance",
+  // Legacy (conservé pour rétrocompatibilité) :
   ircEnabled: true,
   ircMode: "fullcontrol" as "observe" | "fullcontrol",
   ircCapitalTier: "small" as "starter" | "small" | "standard" | "large",
@@ -536,7 +546,16 @@ async function loadIrcSettings(ctx: any, userId: any) {
     .withIndex("by_user", (q: any) => q.eq("userId", userId))
     .first();
   if (!row) return { ...IRC_DEFAULT_SETTINGS };
+  // Migration legacy : ircEnabled → ircState
+  let ircState = row.ircState as "stop" | "auto" | "manual" | undefined;
+  if (!ircState && row.ircEnabled !== undefined) {
+    ircState = row.ircEnabled ? "auto" : "stop";
+  }
+  if (!ircState) ircState = IRC_DEFAULT_SETTINGS.ircState;
+  const ircProvider = (row.ircProvider as "okx" | "binance" | undefined) ?? IRC_DEFAULT_SETTINGS.ircProvider;
   return {
+    ircState,
+    ircProvider,
     ircEnabled: row.ircEnabled ?? IRC_DEFAULT_SETTINGS.ircEnabled,
     ircMode: row.ircMode ?? IRC_DEFAULT_SETTINGS.ircMode,
     ircCapitalTier: row.ircCapitalTier ?? IRC_DEFAULT_SETTINGS.ircCapitalTier,
@@ -609,6 +628,8 @@ export const setIrcEnabled = mutation({
 
 export const updateIrcSettings = mutation({
   args: {
+    state: v.optional(v.union(v.literal("stop"), v.literal("auto"), v.literal("manual"))),
+    provider: v.optional(v.union(v.literal("okx"), v.literal("binance"))),
     mode: v.optional(v.union(v.literal("observe"), v.literal("fullcontrol"))),
     capitalTier: v.optional(
       v.union(v.literal("starter"), v.literal("small"), v.literal("standard"), v.literal("large")),
@@ -626,6 +647,8 @@ export const updateIrcSettings = mutation({
     const userId = identity.subject as any;
     const now = Date.now();
     const patch: Record<string, number | string | boolean | undefined> = { updatedAt: now };
+    if (args.state !== undefined) patch.ircState = args.state;
+    if (args.provider !== undefined) patch.ircProvider = args.provider;
     if (args.mode !== undefined) patch.ircMode = args.mode;
     if (args.capitalTier !== undefined) patch.ircCapitalTier = args.capitalTier;
     if (args.minDurationSec !== undefined) patch.ircMinDurationSec = args.minDurationSec;
@@ -652,6 +675,118 @@ export const updateIrcSettings = mutation({
       timestamp: now,
     });
     return { ok: true };
+  },
+});
+
+// ─────────────────────────────────────────────────────────────
+// 3-ÉTATS IRC — Stop / Auto / Manuel
+// ─────────────────────────────────────────────────────────────
+
+export const setIrcState = mutation({
+  args: { state: v.union(v.literal("stop"), v.literal("auto"), v.literal("manual")) },
+  handler: async (ctx, args) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) throw new Error("Non authentifié");
+    const userId = identity.subject as any;
+    const now = Date.now();
+    const existing = await ctx.db
+      .query("userSettings")
+      .withIndex("by_user", (q: any) => q.eq("userId", userId))
+      .first();
+    const label = { stop: "Arrêt", auto: "Auto", manual: "Manuel" }[args.state];
+    if (existing) {
+      await ctx.db.patch(existing._id, { ircState: args.state, updatedAt: now });
+    } else {
+      await ctx.db.insert("userSettings", { userId: userId as any, ircState: args.state, updatedAt: now });
+    }
+    await ctx.db.insert("executionLogs", {
+      userId: userId as any,
+      level: "INFO",
+      source: "irc-admin",
+      message: `IRC → ${label} (${args.state})`,
+      eventCategory: "system_event",
+      timestamp: now,
+    });
+    return { ok: true, state: args.state };
+  },
+});
+
+export const setIrcProvider = mutation({
+  args: { provider: v.union(v.literal("okx"), v.literal("binance")) },
+  handler: async (ctx, args) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) throw new Error("Non authentifié");
+    const userId = identity.subject as any;
+    const now = Date.now();
+    const existing = await ctx.db
+      .query("userSettings")
+      .withIndex("by_user", (q: any) => q.eq("userId", userId))
+      .first();
+    if (existing) {
+      await ctx.db.patch(existing._id, { ircProvider: args.provider, updatedAt: now });
+    } else {
+      await ctx.db.insert("userSettings", { userId: userId as any, ircProvider: args.provider, updatedAt: now });
+    }
+    await ctx.db.insert("executionLogs", {
+      userId: userId as any,
+      level: "INFO",
+      source: "irc-admin",
+      message: `IRC provider → ${args.provider.toUpperCase()}`,
+      eventCategory: "system_event",
+      timestamp: now,
+    });
+    return { ok: true, provider: args.provider };
+  },
+});
+
+/** Force un tick IRC immédiat (mode manuel / ad-hoc).
+ *  Planifie l'exécution via l'action interne runForceTickAction. */
+export const forceRunIrcTick = mutation({
+  args: {
+    mode: v.optional(v.union(v.literal("observe"), v.literal("fullcontrol"))),
+    capitalPolicyTier: v.optional(
+      v.union(v.literal("starter"), v.literal("small"), v.literal("standard"), v.literal("large")),
+    ),
+  },
+  handler: async (ctx, args) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) throw new Error("Non authentifié");
+    const now = Date.now();
+    await ctx.scheduler.runAfter(0, internalApi.strategy.ircActions.runForceTickAction, {
+      nowMs: now,
+      mode: args.mode ?? "fullcontrol",
+      capitalPolicyTier: args.capitalPolicyTier ?? "small",
+    });
+    // Log immédiat : le tick est planifié
+    await ctx.db.insert("executionLogs", {
+      userId: identity.subject as any,
+      level: "INFO",
+      source: "irc-admin",
+      message: `Force run IRC tick planifié (trigger: manual, mode: ${args.mode ?? "fullcontrol"})`,
+      eventCategory: "system_event",
+      timestamp: now,
+    });
+    return { ok: true, scheduled: true, ts: now };
+  },
+});
+
+/** Action interne — relais pour forceRunIrcTick (ctx.scheduler → runIrcTick). */
+export const runForceTickAction = internalAction({
+  args: {
+    nowMs: v.number(),
+    mode: v.optional(v.union(v.literal("observe"), v.literal("fullcontrol"))),
+    capitalPolicyTier: v.optional(
+      v.union(v.literal("starter"), v.literal("small"), v.literal("standard"), v.literal("large")),
+    ),
+  },
+  handler: async (ctx, args) => {
+    await ctx.runMutation(internalApi.strategy.ircActions.runIrcTick, {
+      nowMs: args.nowMs,
+      trigger: "manual",
+      seed: args.nowMs,
+      mode: args.mode ?? "fullcontrol",
+      capitalPolicyTier: args.capitalPolicyTier ?? "small",
+    });
   },
 });
 

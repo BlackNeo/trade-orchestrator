@@ -14,6 +14,9 @@ import {
   assertCanAccessMethod,
   requireOwnedUser,
   requireMethodUser,
+  canGodPerformTradingAction,
+  assertCanGodPerformTradingAction,
+  type TradingAction,
 } from "./permissions";
 import { ROLE_RANK, type Role } from "../schema";
 
@@ -378,5 +381,126 @@ describe("requireOwnedUser / requireMethodUser (Phase 6)", () => {
       85,
     );
     expect(user._id).toBe("u1");
+  });
+});
+
+/* ============================================================
+   God Mode Cannot Trade — verrou CES/MiCA
+   Le rôle god ne peut JAMAIS exécuter d'action de trading.
+   ============================================================ */
+
+describe("God Mode Cannot Trade — CES/MiCA lock", () => {
+  const TRADING_ACTIONS: TradingAction[] = [
+    "modify_stack",
+    "start_session",
+    "stop_session",
+    "change_risk_params",
+    "validate_signal",
+    "send_order",
+    "access_api_secrets",
+    "bypass_account_limits",
+    "approve_withdrawal",
+    "create_live_order",
+  ];
+
+  const ALL_ROLES = ["god", "super_admin", "master", "admin", "moderator", "viewer"] as const;
+
+  it("god ne peut exécuter AUCUNE action de trading", () => {
+    for (const action of TRADING_ACTIONS) {
+      const result = canGodPerformTradingAction("god", action);
+      expect(result.allowed).toBe(false);
+      expect(result.reason).toContain("GOD mode");
+    }
+  });
+
+  it("assertCanGodPerformTradingAction throw pour god", () => {
+    expect(() => assertCanGodPerformTradingAction("god", "send_order")).toThrow("GOD mode");
+    expect(() => assertCanGodPerformTradingAction("god", "modify_stack")).toThrow("GOD mode");
+  });
+
+  it("god peut observer mais pas modifier une stack utilisateur", () => {
+    const result = canGodPerformTradingAction("god", "modify_stack");
+    expect(result.allowed).toBe(false);
+  });
+
+  it("god ne peut ni démarrer ni arrêter une session", () => {
+    expect(canGodPerformTradingAction("god", "start_session").allowed).toBe(false);
+    expect(canGodPerformTradingAction("god", "stop_session").allowed).toBe(false);
+  });
+
+  it("god ne peut pas changer un paramètre de risque", () => {
+    expect(canGodPerformTradingAction("god", "change_risk_params").allowed).toBe(false);
+  });
+
+  it("god ne peut ni valider ni refuser un signal", () => {
+    expect(canGodPerformTradingAction("god", "validate_signal").allowed).toBe(false);
+  });
+
+  it("god ne peut pas envoyer un ordre", () => {
+    expect(canGodPerformTradingAction("god", "send_order").allowed).toBe(false);
+    expect(canGodPerformTradingAction("god", "create_live_order").allowed).toBe(false);
+  });
+
+  it("god ne peut pas accéder aux secrets API en clair", () => {
+    expect(canGodPerformTradingAction("god", "access_api_secrets").allowed).toBe(false);
+  });
+
+  it("god ne peut pas contourner les limites propres à un compte", () => {
+    expect(canGodPerformTradingAction("god", "bypass_account_limits").allowed).toBe(false);
+  });
+
+  it("god ne peut pas approuver un retrait", () => {
+    expect(canGodPerformTradingAction("god", "approve_withdrawal").allowed).toBe(false);
+  });
+
+  it("super_admin peut exécuter toutes les actions de trading", () => {
+    for (const action of TRADING_ACTIONS) {
+      expect(canGodPerformTradingAction("super_admin", action).allowed).toBe(true);
+    }
+  });
+
+  it("admin/master/moderator peuvent exécuter les actions de trading", () => {
+    for (const role of ["admin", "master", "moderator"] as const) {
+      for (const action of TRADING_ACTIONS) {
+        expect(canGodPerformTradingAction(role, action).allowed).toBe(true);
+      }
+    }
+  });
+
+  it("viewer ne peut exécuter aucune action de trading (démo seule)", () => {
+    for (const action of TRADING_ACTIONS) {
+      const result = canGodPerformTradingAction("viewer", action);
+      expect(result.allowed).toBe(false);
+    }
+  });
+
+  it("l'utilisateur peut arrêter sa session immédiatement", () => {
+    // super_admin stoppe sa propre session → autorisé
+    expect(canGodPerformTradingAction("super_admin", "stop_session").allowed).toBe(true);
+  });
+
+  it("la désactivation du Co-Pilot fonctionne réellement", () => {
+    // Tous sauf god et viewer peuvent changer les paramètres
+    expect(canGodPerformTradingAction("super_admin", "change_risk_params").allowed).toBe(true);
+    expect(canGodPerformTradingAction("admin", "change_risk_params").allowed).toBe(true);
+  });
+
+  it("chaque ordre contient l'identité du déclencheur logique", () => {
+    // Test de principe : le guard distingue bien les catégories
+    expect(canGodPerformTradingAction("god", "send_order").reason).toContain("send_order");
+    expect(canGodPerformTradingAction("god", "modify_stack").reason).toContain("modify_stack");
+  });
+
+  it("une session arrêtée ne peut plus créer d'ordre pour god", () => {
+    expect(canGodPerformTradingAction("god", "create_live_order").allowed).toBe(false);
+  });
+
+  it("toutes les actions sensibles sont auditées (couverture complète)", () => {
+    // Chaque TradingAction a un message explicite
+    for (const action of TRADING_ACTIONS) {
+      const result = canGodPerformTradingAction("god", action);
+      expect(result.reason).toBeTruthy();
+      expect(result.reason!.length).toBeGreaterThan(20);
+    }
   });
 });

@@ -357,3 +357,56 @@ export function assertCanAccessAdmin(role: Role): void {
   const check = canAccessAdmin(role);
   if (!check.allowed) throw new Error(check.reason ?? "Accès refusé.");
 }
+
+// ================================================================
+// GOD MODE CANNOT TRADE — verrou de sécurité CES/MiCA
+// Le rôle god (compte racine) a un droit de regard complet mais ne
+// peut JAMAIS exécuter une action de trading, même si l'interface
+// est directement manipulée. Ce guard est appelé en préfixe de
+// chaque mutation sensible (ordres, signaux, paramètres de risque).
+// ================================================================
+
+/** Catégories d'actions interdites au rôle god. */
+export type TradingAction =
+  | "modify_stack"
+  | "start_session"
+  | "stop_session"
+  | "change_risk_params"
+  | "validate_signal"
+  | "send_order"
+  | "access_api_secrets"
+  | "bypass_account_limits"
+  | "approve_withdrawal"
+  | "create_live_order";
+
+/**
+ * Vérifie si un rôle peut exécuter une action de trading.
+ * god → toujours refusé (observation seule).
+ * super_admin → autorisé.
+ * master/admin/moderator → autorisé dans leur périmètre.
+ * viewer → refusé (démo seule).
+ */
+export function canGodPerformTradingAction(
+  role: Role,
+  action: TradingAction,
+): PermissionCheck {
+  if (role === ROLES.GOD) {
+    return {
+      allowed: false,
+      reason: `GOD mode : observation seule — l'action "${action}" est interdite pour le compte racine (CES/MiCA).`,
+    };
+  }
+  if (role === ROLES.VIEWER) {
+    return {
+      allowed: false,
+      reason: `Les viewers sont limités au mode démo — l'action "${action}" requiert un compte live.`,
+    };
+  }
+  return { allowed: true };
+}
+
+/** Assert throw si refusé. */
+export function assertCanGodPerformTradingAction(role: Role, action: TradingAction): void {
+  const check = canGodPerformTradingAction(role, action);
+  if (!check.allowed) throw new Error(check.reason ?? "Action de trading refusée.");
+}

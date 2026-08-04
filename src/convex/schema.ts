@@ -399,8 +399,12 @@ const schema = defineSchema(
       // --- Demo mode config ---
       demoMode: v.optional(v.boolean()),
       demoConfig: v.optional(v.any()),
-      // --- IRC (V3.3) ---
-      // Switch admin : marche/arrêt des sessions IRC auto-pilotées.
+      // --- IRC (V3.3-FINAL) ---
+      // 3 états : stop (off) / auto (spécifié par l'utilisateur) / manual (force manuelle)
+      ircState: v.optional(v.union(v.literal("stop"), v.literal("auto"), v.literal("manual"))),
+      // Provider par défaut : OKX (toggle manuel possible vers binance)
+      ircProvider: v.optional(v.union(v.literal("okx"), v.literal("binance"))),
+      // Legacy (conservé pour rétrocompatibilité) :
       ircEnabled: v.optional(v.boolean()),
       ircMode: v.optional(v.union(v.literal("observe"), v.literal("fullcontrol"))),
       ircCapitalTier: v.optional(
@@ -418,7 +422,7 @@ const schema = defineSchema(
     // ============================================================
     // VERROU D'INSTALLATION — bloque la promotion GOD tant qu'un code
     // de levée envoyé à l'email de secours (recoveryEmail, par
-    // défaut negi.chris@…) n'a pas été consommé. Empêche un
+    // défaut general.zsd@…) n'a pas été consommé. Empêche un
     // attaquant ayant accès à l'email admin de s'auto-promouvoir en
     // GOD sur une installation fraîche.
     // ============================================================

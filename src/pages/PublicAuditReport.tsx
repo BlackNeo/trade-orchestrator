@@ -43,7 +43,7 @@ export default function PublicAuditReport() {
         {/* KPI band */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-8">
           <Kpi label="Score produit" value="9.9" unit="/10" mono />
-          <Kpi label="Tests unitaires" value="465" mono />
+          <Kpi label="Tests unitaires" value="472" mono />
           <Kpi label="Paires surveillées" value="30" mono />
           <Kpi label="Moteurs métier" value="5" mono />
         </div>
