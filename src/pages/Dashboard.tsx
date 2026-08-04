@@ -185,6 +185,16 @@ function Logo({ small = false }: { small?: boolean }) {
 }
 
 export default function Dashboard() {
+  // Le provider doit ENCADRER le composant qui consomme useLiveTickers :
+  // un composant ne peut pas fournir son propre contexte.
+  return (
+    <LiveMarketProvider>
+      <DashboardInner />
+    </LiveMarketProvider>
+  );
+}
+
+function DashboardInner() {
   const { user, signOut } = useAuth();
   const navigate = useNavigate();
   const section = useSection();
@@ -353,7 +363,6 @@ export default function Dashboard() {
   );
 
   return (
-    <LiveMarketProvider>
     <div className="flex min-h-screen bg-background text-foreground">
       {/* ---- Mobile Sidebar (Sheet) ---- */}
       {mobileMenuOpen && (
@@ -478,6 +487,5 @@ export default function Dashboard() {
         </footer>
       </div>
     </div>
-    </LiveMarketProvider>
   );
 }

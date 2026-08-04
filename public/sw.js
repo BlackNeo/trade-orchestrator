@@ -2,7 +2,9 @@
    Installed only in production builds. Never caches aggressively:
    network-first with a last-resort cache fallback. */
 
-const CACHE = "stratos-v3";
+// Bump = purge du cache des anciennes versions côté client (activate efface
+// toute cache dont le nom diffère). Les assets Vite sont hashés de toute façon.
+const CACHE = "stratos-tao-v1";
 
 self.addEventListener("install", (event) => {
   self.skipWaiting();
