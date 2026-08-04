@@ -17,7 +17,7 @@
  */
 
 import { cronJobs } from "convex/server";
-import { internal } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 
 const crons = cronJobs();
 
@@ -74,14 +74,30 @@ crons.interval(
   { cutoffTimestamp: Date.now() - 24 * 60 * 60 * 1000 },
 );
 
+// ── Toutes les 5 minutes : refresh des tickers marché (PUBLICS, sans clé) ──
+//    Couche MARCHÉ : les prix (marketTickers) sont acquis sur les endpoints
+//    publics des providers (Binance /api/v3/ticker, OKX /api/v5/market/ticker)
+//    sans AUCUNE clé API. Le budget des clés reste réservé au passage et à
+//    la gestion des ordres (couche privée).
+//    NB : syncTickers est une `action` publique (non internalMutation)
+//    → référencée via `api` et non `internal`.
+crons.interval(
+  "market-tickers-refresh",
+  { minutes: 5 },
+  api.exchange.sync.syncTickers,
+  { symbols: ["BTCUSDT", "ETHUSDT", "SOLUSDT", "LINKUSDT"] },
+);
+
 // ── Toutes les heures : refresh des limites d'exécution (publiques, sans clé) ──
 //    Couche MARCHÉ : exchangeLimits est alimenté par les endpoints publics
 //    (Binance exchangeInfo / OKX instruments). Aucune clé API n'est requise,
 //    le budget des clés reste réservé au passage d'ordres.
+//    NB : syncExchangeLimits est une `action` publique (non internalMutation)
+//    → référencée via `api` et non `internal`.
 crons.interval(
   "exchange-limits-refresh",
   { hours: 1 },
-  internal.exchange.sync.syncExchangeLimits,
+  api.exchange.sync.syncExchangeLimits,
   { env: "production" },
 );
 

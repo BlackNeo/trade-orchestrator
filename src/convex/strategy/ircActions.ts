@@ -128,6 +128,34 @@ export const runIrcTick = internalMutation({
     const recentSessions = await ctx.db.query("ircSessions").collect();
     const openSessions = recentSessions.filter((s: any) => s.closedAt === undefined);
 
+    // 1b. Nettoyage des positions résiduelles : toute position paper IRC
+    //     (strategyId "irc:<sessionId>") dont la session est clôturée doit
+    //     être clôturée à son tour — empêche les positions "open" orphelines
+    //     de s'accumuler dans demoPositions après une session (résidu visible
+    //     dans le dashboard GOD).
+    const closedSessionById = new Map(
+      recentSessions
+        .filter((s: any) => s.closedAt !== undefined)
+        .map((s: any) => [s._id.toString(), s]),
+    );
+    const allOpenDemoPositions = await ctx.db
+      .query("demoPositions")
+      .withIndex("by_user_status", (q: any) => q.eq("status", "open"))
+      .collect();
+    let orphanPositionsClosed = 0;
+    for (const pos of allOpenDemoPositions) {
+      if (typeof pos.strategyId !== "string" || !pos.strategyId.startsWith("irc:")) continue;
+      if (closedSessionById.has(pos.strategyId.slice(4))) {
+        await ctx.db.patch(pos._id, {
+          status: "closed",
+          closePrice: pos.markPrice,
+          closedAt: now,
+          timestamp: now,
+        });
+        orphanPositionsClosed += 1;
+      }
+    }
+
     let sessionsClosed = 0;
     let sessionsHalted = 0;
     let autoTuneLogged = 0;
@@ -371,6 +399,29 @@ export const runIrcTick = internalMutation({
       });
       sessionsClosed += 1;
       if (haltedNow) sessionsHalted += 1;
+
+      // Clôture la position paper rattachée à la session : aucune position
+      // "open" résiduelle après la fin d'une session IRC.
+      const sessionPositions = await ctx.db
+        .query("demoPositions")
+        .withIndex("by_user_status", (q: any) => q.eq("userId", s.userId).eq("status", "open"))
+        .collect();
+      for (const pos of sessionPositions) {
+        if (pos.strategyId !== `irc:${s._id.toString()}`) continue;
+        const closePrice = s.currentPrice ?? pos.markPrice;
+        await ctx.db.patch(pos._id, {
+          status: "closed",
+          markPrice: closePrice,
+          unrealizedPnl: 0,
+          realizedPnl:
+            pos.side === "LONG"
+              ? (closePrice - pos.entryPrice) * pos.size
+              : (pos.entryPrice - closePrice) * pos.size,
+          closePrice,
+          closedAt: now,
+          timestamp: now,
+        });
+      }
 
       const sample: SessionSample = {
         sessionId: s._id.toString(),
@@ -636,6 +687,7 @@ export const runIrcTick = internalMutation({
       sessionsHalted,
       autoTuneLogged,
       startedNow,
+      orphanPositionsClosed,
       policyTier: policy.tier,
       policyCapital: policy.capitalUsd,
       ts: now,
