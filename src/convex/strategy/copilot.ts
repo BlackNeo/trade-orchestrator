@@ -1,5 +1,19 @@
 /* ============================================================
-   STRATOS — Strategy Copilot
+   TAO — Strategy Copilot (Yogi mindset)
+
+   « Le trade c'est psychologique. »
+   « On faisait de l'argent avec des bouts de papiers, mais la
+     finance en vrai c'est très simple : quand ça monte, tu montes,
+     quand ça descend, tu descends, quand c'est neutre, tu joues
+     pas. »
+   « Les meilleures décisions sont celles prises dans le calme
+     et la sagesse. »
+
+   Le Copilot est un état d'esprit qui prend des décisions avec
+   la sagesse, le calme et la constance d'un Yogi. Si le sentiment
+   est corrélé par les metrics, les droites et les statistiques :
+   on y va, on hésite pas.
+
    IA rules-based gratuite : diagnostique, valide, recommande.
    N'exécute jamais — l'utilisateur garde le contrôle.
    3 modes : strict · équilibré · agressif.
@@ -646,18 +660,26 @@ function buildSummary(
   const infoCount = findings.filter((f) => f.severity === "info").length;
 
   const healthLabel: Record<StrategyHealth, string> = {
-    valid: "✅ Stratégie valide",
-    watch: "⚠️ Stratégie à surveiller",
-    correct: "🔧 Corrections recommandées",
-    disable: "🛑 Désactivation conseillée",
+    valid: "✅ Stratégie alignée — le calme est de mise",
+    watch: "⚠️ À surveiller — la patience est une position",
+    correct: "🔧 Corrections nécessaires — la sagesse exige d'agir",
+    disable: "🛑 Désactivation — la constance l'emporte sur l'espoir",
   };
+
+  // Voie du Yogi : si le sentiment (metrics) est corrélé, on y va sans hésiter
+  const yogiLine = health === "valid"
+    ? "\n\nLe sentiment est corrélé par les metrics : la voie est claire. On y va, on n'hésite pas."
+    : health === "watch"
+      ? "\n\nLe doute est le commencement de la sagesse. Observez, ne forcez rien."
+      : "";
 
   return [
     `${healthLabel[health]} — Score Copilot : ${score}/100`,
     `${ctx.strategyName} · ${ctx.pair} · ${ctx.timeframe} · mode ${ctx.mode}`,
     ctx.regime ? `Régime : ${ctx.regime} (confiance ${((ctx.regimeConfidence ?? 0) * 100).toFixed(0)}%)` : "",
     `${critCount} critique(s) · ${warnCount} avertissement(s) · ${infoCount} information(s)`,
-    findings.length === 0 ? "Aucun problème détecté. La stratégie semble bien configurée." : "",
+    findings.length === 0 ? "Aucun problème détecté. Le marché parle, la stratégie écoute." : "",
+    yogiLine,
   ].filter(Boolean).join("\n");
 }
 

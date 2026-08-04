@@ -43,20 +43,42 @@ export interface MvpPair {
   fallback: string;
 }
 
-/** Shortlist officielle MVP — 3 horizons × 3 paires = 9 paires. */
+/** Shortlist officielle TAO — 3 horizons × 10 paires = 30 paires.
+ *  Compatible Ichimoku : nuage au-dessus = config LONG, nuage en dessous = config SHORT. */
 export const MVP_PAIRS: MvpPair[] = [
-  // ---- Court — USDT (réactivité: momentum / breakout + EMA/ATR trend) ----
-  { symbol: "BTC/USDT", base: "BTC", quote: "USDT", horizon: "court", strategies: ["momentum", "ema-atr"], recommendedTf: "15m", liquidityRank: 1, fallback: "BTC/USDC" },
-  { symbol: "ETH/USDT", base: "ETH", quote: "USDT", horizon: "court", strategies: ["breakout", "ema-atr"], recommendedTf: "15m", liquidityRank: 2, fallback: "ETH/USDC" },
-  { symbol: "SOL/USDT", base: "SOL", quote: "USDT", horizon: "court", strategies: ["momentum", "ema-atr"], recommendedTf: "15m", liquidityRank: 3, fallback: "SOL/USDC" },
-  // ---- Moyen — USDT (confirmation: breakout filtré + trend following) ----
-  { symbol: "XRP/USDT", base: "XRP", quote: "USDT", horizon: "moyen", strategies: ["breakout", "trend-following"], recommendedTf: "1h", liquidityRank: 4, fallback: "XRP/USDC" },
-  { symbol: "ADA/USDT", base: "ADA", quote: "USDT", horizon: "moyen", strategies: ["breakout", "trend-following"], recommendedTf: "1h", liquidityRank: 5, fallback: "ADA/USDC" },
-  { symbol: "AVAX/USDT", base: "AVAX", quote: "USDT", horizon: "moyen", strategies: ["breakout", "trend-following"], recommendedTf: "1h", liquidityRank: 6, fallback: "AVAX/USDC" },
-  // ---- Long — USDC (robustesse: trend following + EMA/ATR prudent) ----
-  { symbol: "BTC/USDC", base: "BTC", quote: "USDC", horizon: "long", strategies: ["trend-following", "ema-atr"], recommendedTf: "4h", liquidityRank: 1, fallback: "BTC/USDT" },
+  // ========== COURT (15m / 1,3,10 / 1,4,12) — USDT, réactivité ==========
+  { symbol: "BTC/USDT", base: "BTC", quote: "USDT", horizon: "court", strategies: ["swift-custom-enhanced", "momentum"], recommendedTf: "15m", liquidityRank: 1, fallback: "BTC/USDC" },
+  { symbol: "ETH/USDT", base: "ETH", quote: "USDT", horizon: "court", strategies: ["swift-custom-enhanced", "breakout"], recommendedTf: "15m", liquidityRank: 2, fallback: "ETH/USDC" },
+  { symbol: "SOL/USDT", base: "SOL", quote: "USDT", horizon: "court", strategies: ["swift-custom-enhanced", "ema-atr"], recommendedTf: "15m", liquidityRank: 3, fallback: "SOL/USDC" },
+  { symbol: "DOGE/USDT", base: "DOGE", quote: "USDT", horizon: "court", strategies: ["momentum", "ema-atr"], recommendedTf: "15m", liquidityRank: 4, fallback: "DOGE/USDC" },
+  { symbol: "LINK/USDT", base: "LINK", quote: "USDT", horizon: "court", strategies: ["breakout", "momentum"], recommendedTf: "15m", liquidityRank: 5, fallback: "LINK/USDC" },
+  { symbol: "MATIC/USDT", base: "MATIC", quote: "USDT", horizon: "court", strategies: ["breakout", "ema-atr"], recommendedTf: "15m", liquidityRank: 6, fallback: "MATIC/USDC" },
+  { symbol: "ARB/USDT", base: "ARB", quote: "USDT", horizon: "court", strategies: ["momentum", "ema-atr"], recommendedTf: "15m", liquidityRank: 7, fallback: "ARB/USDC" },
+  { symbol: "OP/USDT", base: "OP", quote: "USDT", horizon: "court", strategies: ["breakout", "momentum"], recommendedTf: "15m", liquidityRank: 8, fallback: "OP/USDC" },
+  { symbol: "SUI/USDT", base: "SUI", quote: "USDT", horizon: "court", strategies: ["swift-custom-enhanced", "breakout"], recommendedTf: "15m", liquidityRank: 9, fallback: "SUI/USDC" },
+  { symbol: "APT/USDT", base: "APT", quote: "USDT", horizon: "court", strategies: ["momentum", "ema-atr"], recommendedTf: "15m", liquidityRank: 10, fallback: "APT/USDC" },
+  // ========== MOYEN (1h / 4h) — USDT, confirmation ==========
+  { symbol: "XRP/USDT", base: "XRP", quote: "USDT", horizon: "moyen", strategies: ["trend-following", "breakout"], recommendedTf: "1h", liquidityRank: 4, fallback: "XRP/USDC" },
+  { symbol: "ADA/USDT", base: "ADA", quote: "USDT", horizon: "moyen", strategies: ["trend-following", "breakout"], recommendedTf: "1h", liquidityRank: 5, fallback: "ADA/USDC" },
+  { symbol: "AVAX/USDT", base: "AVAX", quote: "USDT", horizon: "moyen", strategies: ["trend-following", "breakout"], recommendedTf: "1h", liquidityRank: 6, fallback: "AVAX/USDC" },
+  { symbol: "DOT/USDT", base: "DOT", quote: "USDT", horizon: "moyen", strategies: ["trend-following", "ema-atr"], recommendedTf: "1h", liquidityRank: 7, fallback: "DOT/USDC" },
+  { symbol: "LTC/USDT", base: "LTC", quote: "USDT", horizon: "moyen", strategies: ["trend-following", "breakout"], recommendedTf: "1h", liquidityRank: 8, fallback: "LTC/USDC" },
+  { symbol: "ATOM/USDT", base: "ATOM", quote: "USDT", horizon: "moyen", strategies: ["breakout", "ema-atr"], recommendedTf: "1h", liquidityRank: 9, fallback: "ATOM/USDC" },
+  { symbol: "NEAR/USDT", base: "NEAR", quote: "USDT", horizon: "moyen", strategies: ["trend-following", "ema-atr"], recommendedTf: "1h", liquidityRank: 10, fallback: "NEAR/USDC" },
+  { symbol: "FIL/USDT", base: "FIL", quote: "USDT", horizon: "moyen", strategies: ["breakout", "trend-following"], recommendedTf: "1h", liquidityRank: 11, fallback: "FIL/USDC" },
+  { symbol: "INJ/USDT", base: "INJ", quote: "USDT", horizon: "moyen", strategies: ["momentum", "ema-atr"], recommendedTf: "1h", liquidityRank: 12, fallback: "INJ/USDC" },
+  { symbol: "TIA/USDT", base: "TIA", quote: "USDT", horizon: "moyen", strategies: ["breakout", "ema-atr"], recommendedTf: "1h", liquidityRank: 13, fallback: "TIA/USDC" },
+  // ========== LONG (4h / 1d) — USDC, robustesse ==========
+  { symbol: "BTC/USDC", base: "BTC", quote: "USDC", horizon: "long", strategies: ["trend-following", "swift-custom-enhanced"], recommendedTf: "4h", liquidityRank: 1, fallback: "BTC/USDT" },
   { symbol: "ETH/USDC", base: "ETH", quote: "USDC", horizon: "long", strategies: ["trend-following", "ema-atr"], recommendedTf: "4h", liquidityRank: 2, fallback: "ETH/USDT" },
-  { symbol: "SOL/USDC", base: "SOL", quote: "USDC", horizon: "long", strategies: ["trend-following", "ema-atr"], recommendedTf: "4h", liquidityRank: 3, fallback: "SOL/USDT" },
+  { symbol: "SOL/USDC", base: "SOL", quote: "USDC", horizon: "long", strategies: ["trend-following", "swift-custom-enhanced"], recommendedTf: "4h", liquidityRank: 3, fallback: "SOL/USDT" },
+  { symbol: "BNB/USDC", base: "BNB", quote: "USDC", horizon: "long", strategies: ["trend-following", "ema-atr"], recommendedTf: "4h", liquidityRank: 4, fallback: "BNB/USDT" },
+  { symbol: "XRP/USDC", base: "XRP", quote: "USDC", horizon: "long", strategies: ["trend-following", "breakout"], recommendedTf: "4h", liquidityRank: 5, fallback: "XRP/USDT" },
+  { symbol: "ADA/USDC", base: "ADA", quote: "USDC", horizon: "long", strategies: ["trend-following", "ema-atr"], recommendedTf: "4h", liquidityRank: 6, fallback: "ADA/USDT" },
+  { symbol: "AVAX/USDC", base: "AVAX", quote: "USDC", horizon: "long", strategies: ["trend-following", "ema-atr"], recommendedTf: "4h", liquidityRank: 7, fallback: "AVAX/USDT" },
+  { symbol: "DOT/USDC", base: "DOT", quote: "USDC", horizon: "long", strategies: ["trend-following", "breakout"], recommendedTf: "4h", liquidityRank: 8, fallback: "DOT/USDT" },
+  { symbol: "LINK/USDC", base: "LINK", quote: "USDC", horizon: "long", strategies: ["trend-following", "ema-atr"], recommendedTf: "4h", liquidityRank: 9, fallback: "LINK/USDT" },
+  { symbol: "MATIC/USDC", base: "MATIC", quote: "USDC", horizon: "long", strategies: ["trend-following", "breakout"], recommendedTf: "4h", liquidityRank: 10, fallback: "MATIC/USDT" },
 ];
 
 /** Labels des horizons. */
@@ -241,7 +263,7 @@ export const STRATEGY_PARAM_FIELDS: Record<StrategyType, StrategyParamField[]> =
     { key: "vol_ceiling", label: "vol_ceiling", default: "6.0", hint: "ATR % max", type: "number" },
   ],
   "swift-custom": [
-    { key: "variant", label: "variant", default: "mid", type: "select", options: ["auto", "fast", "mid", "prudent"], hint: "auto = sélecteur de régime" },
+    { key: "variant", label: "variant", default: "mid", type: "select", options: ["auto", "micro-scalp", "ultra-short", "fast", "mid", "prudent"], hint: "auto = sélecteur de régime" },
     { key: "ema_fast", label: "ema_fast", default: "7", hint: "rapide", type: "number" },
     { key: "ema_slow", label: "ema_slow", default: "20", hint: "lente", type: "number" },
     { key: "min_gap_atr", label: "min_gap_atr", default: "0.4", hint: "écart EMA min (×ATR)", type: "number" },
@@ -260,7 +282,7 @@ export const STRATEGY_PARAM_FIELDS: Record<StrategyType, StrategyParamField[]> =
     { key: "max_leverage", label: "max_leverage", default: "3", type: "number" },
   ],
   "swift-custom-enhanced": [
-    { key: "variant", label: "variant", default: "mid", type: "select", options: ["auto", "fast", "mid", "prudent"], hint: "auto = sélecteur de régime" },
+    { key: "variant", label: "variant", default: "mid", type: "select", options: ["auto", "micro-scalp", "ultra-short", "fast", "mid", "prudent"], hint: "auto = sélecteur de régime" },
     { key: "ema_fast", label: "ema_fast", default: "7", hint: "rapide", type: "number" },
     { key: "ema_slow", label: "ema_slow", default: "20", hint: "lente", type: "number" },
     { key: "min_gap_atr", label: "min_gap_atr", default: "0.4", hint: "écart EMA min (×ATR)", type: "number" },

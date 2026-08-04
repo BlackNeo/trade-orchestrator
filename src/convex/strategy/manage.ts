@@ -349,6 +349,89 @@ export function regimeReadiness(regime: MacroRegime | "unknown" | null | undefin
 }
 
 // ====================================================================
+// 9. P0 — PROJECTION DE COUVERTURE DES FRAIS
+//    Facteur favorable prioritaire ++ : si les frais sont potentiellement
+//    remboursables par un recalcul du SL, on entre.
+//    « Savoir clôturer avant le SL en cas de changement de sentiment. »
+// ====================================================================
+
+export interface FeeCoverageInput {
+  entryPrice: number;
+  stopPrice: number;
+  takeProfitPrice: number;
+  side: "LONG" | "SHORT";
+  size: number;
+  /** Frais estimés en % du notionnel (défaut 0.2 %). */
+  estimatedFeesPct?: number;
+}
+
+export interface FeeCoverageResult {
+  /** Les frais sont-ils couverts par le R:R projeté ? */
+  covered: boolean;
+  /** Ratio de couverture (≥ 1 = frais couverts). */
+  coverageRatio: number;
+  /** Perte max si stop touché (en % du capital). */
+  maxLossPct: number;
+  /** Gain projeté si TP touché (en % du capital). */
+  projectedGainPct: number;
+  /** Verdict lisible. */
+  verdict: string;
+  /** Facteur favorable (true = ++). */
+  favorable: boolean;
+}
+
+/**
+ * Vérifie si un trade potentiel couvre au minimum ses frais.
+ * P0 : si le R:R projeté est ≥ 1.5 (TP = 1.5× le risque), les frais
+ * sont couverts même avec un win rate modeste.
+ *
+ * « Si les projections montrent au moins une potentielle couverture
+ *   des frais, c'est un facteur ++. »
+ */
+export function projectFeeCoverage(input: FeeCoverageInput): FeeCoverageResult {
+  const feesPct = input.estimatedFeesPct ?? 0.2;
+  const riskPerUnit = Math.abs(input.entryPrice - input.stopPrice);
+  const rewardPerUnit = Math.abs(input.takeProfitPrice - input.entryPrice);
+
+  if (riskPerUnit <= 0 || input.entryPrice <= 0 || input.size <= 0) {
+    return {
+      covered: false, coverageRatio: 0, maxLossPct: 0, projectedGainPct: 0,
+      verdict: "Paramètres invalides — impossible de projeter.",
+      favorable: false,
+    };
+  }
+
+  const riskRatio = riskPerUnit / input.entryPrice; // % du prix risqué
+  const rewardRatio = rewardPerUnit / input.entryPrice;
+  const rr = riskRatio > 0 ? rewardRatio / riskRatio : 0;
+
+  // Le R:R doit être au moins 1.5:1 pour que les frais soient couverts
+  // sur une série de trades avec un win rate modeste (35-40%).
+  const coverageRatio = rr / 1.5;
+  const covered = coverageRatio >= 1.0;
+
+  const maxLossPct = riskRatio * 100 + feesPct;
+  const projectedGainPct = rewardRatio * 100 - feesPct;
+
+  let verdict: string;
+  let favorable = false;
+
+  if (covered && projectedGainPct >= feesPct * 3) {
+    verdict = `Frais largement couverts (R:R ${rr.toFixed(1)}:1, gain net projeté ${projectedGainPct.toFixed(2)} %). Facteur favorable ++.`;
+    favorable = true;
+  } else if (covered) {
+    verdict = `Frais couverts (R:R ${rr.toFixed(1)}:1).`;
+    favorable = true;
+  } else if (coverageRatio >= 0.67) {
+    verdict = `Couverture partielle (R:R ${rr.toFixed(1)}:1) — les frais ne sont pas totalement couverts mais le risque est mesuré.`;
+  } else {
+    verdict = `Frais non couverts (R:R ${rr.toFixed(1)}:1 < 1.5:1) — le reward ne compense pas le risque + frais.`;
+  }
+
+  return { covered, coverageRatio, maxLossPct, projectedGainPct, verdict, favorable };
+}
+
+// ====================================================================
 // HELPERS — lecture de configuration depuis les params de stratégie
 // ====================================================================
 

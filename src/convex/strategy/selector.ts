@@ -105,8 +105,15 @@ export function applyPerformanceOverride(
     return { variant: "none", reasons };
   }
   if (perf.winRate20 !== undefined && perf.winRate20 < 40) {
-    const demote: SwiftVariant | "none" =
-      variant === "fast" ? "mid" : variant === "mid" ? "prudent" : "none";
+    // Chaîne de rétrogradation complète : micro-scalp → ultra-short → fast → mid → prudent → none
+    const demotionChain: Record<SwiftVariant, SwiftVariant | "none"> = {
+      "micro-scalp": "ultra-short",
+      "ultra-short": "fast",
+      fast: "mid",
+      mid: "prudent",
+      prudent: "none",
+    };
+    const demote = demotionChain[variant];
     reasons.push(
       `win rate 20 trades ${perf.winRate20.toFixed(1)} % < 40 % → rétrogradation ${variant} → ${demote}`,
     );

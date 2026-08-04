@@ -96,18 +96,17 @@ const STRATEGY_OVERRIDES: Partial<Record<StrategyFamily, Partial<PairConstants>>
     minConfidence: 0.55,
     maxRiskPerTradePct: 1.0,
     maxDailyLossPct: 3.5,
-  },
-  "ema-atr": {
-    emaFast: 12,
-    emaSlow: 26,
-    atrStopMult: 1.8,
-    atrTrailMult: 1.2,
-    cooldownBars: 5,
-    minConfidence: 0.5,
-    maxRiskPerTradePct: 0.75,
-    maxDailyLossPct: 3.0,
-  },
-};
+  },    "ema-atr": {
+      emaFast: 12,
+      emaSlow: 26,
+      atrStopMult: 1.8,
+      atrTrailMult: 1.2,
+      cooldownBars: 5,
+      minConfidence: 0.5,
+      maxRiskPerTradePct: 0.75,
+      maxDailyLossPct: 3.0,
+    },
+  };
 
 // ---- Overrides par horizon ----
 

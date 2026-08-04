@@ -93,8 +93,8 @@ const ROADMAP_PHASES = [
   ["MVP", "Fondations", "✅", "06-07/26"],
   ["v1.0", "Exploitable", "✅", "07-08/26"],
   ["v2.0", "Résilience", "✅", "08-09/26"],
-  ["AVA", "Lancement", "⚡", "08/26"],
-  ["v3.1+", "Scale", "📋", "Q4/26 →"],
+  ["AVA", "Lancement TAO", "⚡", "08/26"],
+  ["v3.1+", "Hub", "📋", "Q4/26 →"],
 ] as const;
 
 const AUDIT_POINTS = [
@@ -709,7 +709,7 @@ export default function Landing() {
               Une revue complète du système : modules, moteurs, sécurité des
               accès, mode démo ouvert à tous, flux marché temps réel. La
               méthode est présentée sobrement — les garde-fous restent sous
-              contrôle. Score global : 8/10 · 269+ tests.
+              contrôle. Score global : 8.5/10 · 370+ tests.
             </p>
           </Reveal>
           <div className="mt-6 grid gap-3 sm:grid-cols-2 md:mt-8 md:gap-4">

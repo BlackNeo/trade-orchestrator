@@ -122,7 +122,7 @@ const PARAM_RULES: Record<string, { min: number; max: number; integer?: boolean 
 const ENUM_KEYS: Record<string, string[]> = {
   trend_filter: ["ema50", "adx", "aucun"],
   regime_filter: ["adx14>22", "adx14>25", "aucun"],
-  variant: ["auto", "fast", "mid", "prudent"],
+  variant: ["auto", "fast", "mid", "prudent", "ultra-short", "micro-scalp"],
   rsi_enabled: ["on", "off"],
   macd_enabled: ["on", "off"],
   bollinger_enabled: ["on", "off"],

@@ -16,10 +16,10 @@ export type SignalDirection = "LONG" | "SHORT" | "NONE";
 
 // ---- Swift Custom family ----
 
-export type SwiftVariant = "fast" | "mid" | "prudent";
+export type SwiftVariant = "fast" | "mid" | "prudent" | "ultra-short" | "micro-scalp";
 export type SwiftVariantOption = "auto" | SwiftVariant;
 
-export const SWIFT_VARIANTS: SwiftVariant[] = ["fast", "mid", "prudent"];
+export const SWIFT_VARIANTS: SwiftVariant[] = ["micro-scalp", "ultra-short", "fast", "mid", "prudent"];
 export const SWIFT_VARIANT_OPTIONS: SwiftVariantOption[] = ["auto", ...SWIFT_VARIANTS];
 
 /**
@@ -82,6 +82,47 @@ export const SWIFT_PRESETS: Record<SwiftVariant, Record<string, string>> = {
     risk_per_trade_pct: "1.0",
     max_trades_day: "8",
     max_leverage: "2",
+  },
+  // ---- Nouveaux presets multi-TF (TAO) ----
+  // 1,3,10 — ordres courts, très réactifs
+  "ultra-short": {
+    variant: "ultra-short",
+    ema_fast: "3",
+    ema_slow: "10",
+    min_gap_atr: "0.25",
+    min_momentum_atr: "0.4",
+    vol_floor_pct: "0.3",
+    vol_ceiling_pct: "3.0",
+    stop_atr: "0.8",
+    take_profit_atr: "1.2",
+    trail_activation_atr: "1.2",
+    trail_distance_atr: "0.8",
+    cooldown_bars: "2",
+    adx_min: "12",
+    volume_mult: "1.1",
+    risk_per_trade_pct: "0.3",
+    max_trades_day: "30",
+    max_leverage: "3",
+  },
+  // 1,4,12 — ordres courts, filtrés
+  "micro-scalp": {
+    variant: "micro-scalp",
+    ema_fast: "4",
+    ema_slow: "12",
+    min_gap_atr: "0.3",
+    min_momentum_atr: "0.45",
+    vol_floor_pct: "0.35",
+    vol_ceiling_pct: "3.5",
+    stop_atr: "0.9",
+    take_profit_atr: "1.4",
+    trail_activation_atr: "1.4",
+    trail_distance_atr: "0.9",
+    cooldown_bars: "3",
+    adx_min: "14",
+    volume_mult: "1.15",
+    risk_per_trade_pct: "0.4",
+    max_trades_day: "25",
+    max_leverage: "3",
   },
 };
 
