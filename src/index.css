@@ -242,6 +242,37 @@
   background: transparent;
 }
 
+/* ============================================================
+   TAO — conteneur Landing
+   Mobile & tablette : 100 % de largeur, padding maîtrisé.
+   Desktop (≥1024px) : width: 90 %, margin: 0 auto, plafonné
+   à 1440px — grille alignée, lisibilité confortable.
+   ============================================================ */
+.tao-shell {
+  width: 100%;
+  margin: 0 auto;
+  padding-left: 0.75rem;
+  padding-right: 0.75rem;
+}
+
+@media (min-width: 1024px) {
+  .tao-shell {
+    width: 90%;
+    max-width: 1440px;
+    padding-left: 1.5rem;
+    padding-right: 1.5rem;
+  }
+}
+
+/* Ancres douces + sélection soignée (accent terminal) */
+html {
+  scroll-behavior: smooth;
+}
+
+::selection {
+  background: oklch(0.52 0.115 152 / 0.22);
+}
+
 /* Subtle reveal for sections */
 @keyframes fade-slide-up {
   from {
