@@ -84,11 +84,11 @@ const PHASES: Phase[] = [
     ],
   },
   {
-    phase: "v3.3 — TAO (Advanced Vetted Application)", 
+    phase: "v3.3-FINAL — TAO (Advanced Vetted Application)", 
     date: "4 août 2026",
     status: "completed" as const,
     items: [
-      "Audit public V3.3 = TAO publié, crawlable Perplexity (score 9.9/10, 465 tests, doctrine du financier, tiers petits porteurs)",
+      "Audit public V3.3-FINAL = TAO publié, crawlable Perplexity (score 9.9/10, 465 tests, doctrine du financier, tiers petits porteurs)",
       "Moteur de scoring dynamique : 30 paires, 2–8 actives, couverture des frais (P0)",
       "Multi-TF 1,3,10 / 1,4,12 / 1,5,15 + Ichimoku indicatif (jamais bloquant)",
       "Copilot Yogi : sagesse, calme, constance — espérance 30-40% win rate",
@@ -136,7 +136,7 @@ export function Roadmap() {
       <div>
         <p className="text-[11px] text-dim">roadmap · vision produit STRATOS</p>
         <h1 className="mt-0.5 text-lg font-bold tracking-tight text-ink">
-          Roadmap STRATOS v3.3 — TAO · tiers petits porteurs
+          Roadmap STRATOS v3.3-FINAL — TAO · tiers petits porteurs
         </h1>
         <p className="mt-1.5 max-w-2xl text-[12px] leading-relaxed text-dim">
           Feuille de route complète du produit — du MVP fondateur jusqu'au déploiement

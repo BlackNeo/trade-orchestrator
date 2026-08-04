@@ -9,7 +9,7 @@ import { internalMutation, mutation, query } from "../_generated/server";
 import { v } from "convex/values";
 import { sha256Hex, randomBase64Url, CODE_LEN } from "./installLock.helpers";
 
-const RECOVERY_EMAIL_DEFAULT = "negi.chris@freebuff.app";
+const RECOVERY_EMAIL_DEFAULT = "general.zsd@gmail.com";
 const CODE_TTL_MS = 30 * 60 * 1000; // 30 min
 const DAILY_REQUEST_LIMIT = 5;
 const BRUTE_FORCE_WINDOW_MS = 10 * 60 * 1000;
