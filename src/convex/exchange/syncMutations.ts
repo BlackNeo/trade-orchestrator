@@ -44,3 +44,50 @@ export const upsertTickers = mutation({
     }
   },
 });
+
+// ---- Sync exchange limits (public, no keys) ----
+
+export const upsertExchangeLimits = mutation({
+  args: {
+    provider: v.union(v.literal("binance"), v.literal("okx")),
+    limits: v.array(
+      v.object({
+        symbol: v.string(),
+        tickSize: v.number(),
+        stepSize: v.number(),
+        minNotional: v.number(),
+        pricePrecision: v.number(),
+        maxLeverage: v.optional(v.number()),
+      }),
+    ),
+  },
+  handler: async (ctx, args) => {
+    const now = Date.now();
+    let upserted = 0;
+    for (const l of args.limits) {
+      const existing = await ctx.db
+        .query("exchangeLimits")
+        .withIndex("by_provider_symbol", (q) =>
+          q.eq("provider", args.provider).eq("symbol", l.symbol),
+        )
+        .first();
+      const doc = {
+        provider: args.provider,
+        symbol: l.symbol,
+        tickSize: l.tickSize,
+        stepSize: l.stepSize,
+        minNotional: l.minNotional,
+        pricePrecision: l.pricePrecision,
+        maxLeverage: l.maxLeverage,
+        updatedAt: now,
+      };
+      if (existing) {
+        await ctx.db.patch(existing._id, doc);
+      } else {
+        await ctx.db.insert("exchangeLimits", doc);
+      }
+      upserted++;
+    }
+    return { provider: args.provider, upserted };
+  },
+});

@@ -492,6 +492,21 @@ export const removeExchangeKey = mutation({
   },
 });
 
+export const getExchangeLimits = query({
+  args: {
+    provider: v.union(v.literal("binance"), v.literal("okx")),
+    symbol: v.string(),
+  },
+  handler: async (ctx, args) => {
+    return await ctx.db
+      .query("exchangeLimits")
+      .withIndex("by_provider_symbol", (q) =>
+        q.eq("provider", args.provider).eq("symbol", args.symbol),
+      )
+      .first();
+  },
+});
+
 export const getKlineByTime = query({
   args: {
     symbol: v.string(),

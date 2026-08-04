@@ -105,6 +105,57 @@ export async function fetchKlines(
   }));
 }
 
+/** Nombre de décimales d'un tick (ex: 0.01 → 2). */
+function decimalsOf(v: number): number {
+  if (!Number.isFinite(v) || v <= 0) return 8;
+  return Math.max(0, String(v).split(".")[1]?.length ?? 0);
+}
+
+export interface ExchangeLimitsDoc {
+  symbol: string;
+  tickSize: number;
+  stepSize: number;
+  minNotional: number;
+  pricePrecision: number;
+  maxLeverage?: number;
+}
+
+/** Parse la réponse brute de /fapi/v1/exchangeInfo (endpoint public, sans clé). */
+export function parseBinanceExchangeInfo(data: any): ExchangeLimitsDoc[] {
+  const out: ExchangeLimitsDoc[] = [];
+  for (const s of data?.symbols ?? []) {
+    if (!s?.symbol) continue;
+    let tickSize: number | undefined;
+    let stepSize: number | undefined;
+    let minNotional: number | undefined;
+    for (const f of s.filters ?? []) {
+      if (f?.filterType === "PRICE_FILTER") tickSize = parseFloat(f.tickSize);
+      else if (f?.filterType === "LOT_SIZE") stepSize = parseFloat(f.stepSize);
+      else if (f?.filterType === "MIN_NOTIONAL") minNotional = parseFloat(f.notional);
+    }
+    if (tickSize === undefined || !(tickSize > 0)) continue;
+    out.push({
+      symbol: s.symbol,
+      tickSize,
+      stepSize: stepSize !== undefined && stepSize > 0 ? stepSize : tickSize,
+      minNotional: minNotional !== undefined && Number.isFinite(minNotional) ? minNotional : 0,
+      pricePrecision: Number.isInteger(s.pricePrecision) ? s.pricePrecision : decimalsOf(tickSize),
+    });
+  }
+  return out;
+}
+
+/**
+ * Récupère les limites d'exécution (tickSize, stepSize, minNotional)
+ * depuis l'endpoint PUBLIC — aucune clé API n'est utilisée.
+ */
+export async function fetchExchangeInfo(env: string = "production"): Promise<ExchangeLimitsDoc[]> {
+  const base = getBaseUrl(env);
+  const res = await fetch(`${base}/fapi/v1/exchangeInfo`);
+  if (!res.ok) await throwApiError("Binance exchangeInfo", res);
+  return parseBinanceExchangeInfo(await res.json());
+}
+
 // ---- Authenticated endpoints ----
 
 export async function fetchAccountBalance(

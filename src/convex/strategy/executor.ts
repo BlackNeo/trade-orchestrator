@@ -473,13 +473,82 @@ export function _resetIdempotencyCache(): void {
 
 // ---- Validation before execution ----
 
-export function validateOrderBasic(order: ExecOrder): { valid: boolean; error?: string } {
+/**
+ * Limites d'exécution réelles de l'exchange (table exchangeLimits,
+ * alimentée par les endpoints PUBLICS — aucune clé API requise).
+ */
+export interface ExchangeLimits {
+  tickSize: number;
+  stepSize: number;
+  minNotional: number;
+  pricePrecision: number;
+  maxLeverage?: number;
+}
+
+/** Multiple de tick ? (tolerance flottante) */
+function isMultiple(value: number, step: number): boolean {
+  if (!(step > 0)) return true;
+  const ratio = value / step;
+  return Math.abs(ratio - Math.round(ratio)) < 1e-6;
+}
+
+/**
+ * Valide un ordre contre les règles basiques ET, si fournies, les
+ * limites réelles de l'exchange (tickSize, stepSize, minNotional,
+ * maxLeverage). Sans limites → comportement historique inchangé.
+ */
+export function validateOrderBasic(
+  order: ExecOrder,
+  limits?: ExchangeLimits | null,
+): { valid: boolean; error?: string } {
   if (order.size <= 0) return { valid: false, error: "Taille invalide" };
   if (order.price <= 0) return { valid: false, error: "Prix invalide" };
   if (order.leverage < 1 || order.leverage > 125) return { valid: false, error: "Levier invalide" };
   if (!order.symbol) return { valid: false, error: "Paire manquante" };
   if (order.type === "STOP" && !order.stopPrice) return { valid: false, error: "Stop price requis" };
+
+  if (limits) {
+    if (limits.maxLeverage && order.leverage > limits.maxLeverage) {
+      return { valid: false, error: `Levier ${order.leverage}x > max ${limits.maxLeverage}x` };
+    }
+    if (!isMultiple(order.price, limits.tickSize)) {
+      return { valid: false, error: `Prix non aligné sur le tickSize ${limits.tickSize}` };
+    }
+    if (!isMultiple(order.size, limits.stepSize)) {
+      return { valid: false, error: `Taille non alignée sur le stepSize ${limits.stepSize}` };
+    }
+    if (limits.minNotional > 0 && order.price * order.size < limits.minNotional) {
+      return {
+        valid: false,
+        error: `Notional ${(order.price * order.size).toFixed(2)} < min ${limits.minNotional}`,
+      };
+    }
+  }
   return { valid: true };
+}
+
+/**
+ * Ajuste prix/taille aux pas réels de l'exchange (tickSize, stepSize)
+ * avant envoi. Retourne l'ordre enrichi (copie) — immuable.
+ */
+export function applyExchangeLimits(
+  order: ExecOrder,
+  limits?: ExchangeLimits | null,
+): ExecOrder {
+  if (!limits) return order;
+  const price =
+    limits.tickSize > 0
+      ? Math.round(order.price / limits.tickSize) * limits.tickSize
+      : order.price;
+  const size =
+    limits.stepSize > 0
+      ? Math.max(0, Math.round(order.size / limits.stepSize)) * limits.stepSize
+      : order.size;
+  const stopPrice =
+    order.stopPrice !== undefined && limits.tickSize > 0
+      ? Math.round(order.stopPrice / limits.tickSize) * limits.tickSize
+      : order.stopPrice;
+  return { ...order, price, size, stopPrice };
 }
 
 // ---- Position sizing ----

@@ -123,6 +123,60 @@ export async function fetchKlines(
   }));
 }
 
+/** Nombre de décimales d'un tick (ex: 0.1 → 1). */
+function decimalsOf(v: number): number {
+  if (!Number.isFinite(v) || v <= 0) return 8;
+  return Math.max(0, String(v).split(".")[1]?.length ?? 0);
+}
+
+export interface ExchangeLimitsDoc {
+  symbol: string;
+  tickSize: number;
+  stepSize: number;
+  minNotional: number;
+  pricePrecision: number;
+  maxLeverage?: number;
+}
+
+/** Parse la réponse brute de /api/v5/public/instruments (endpoint public, sans clé). */
+export function parseOkxInstruments(data: any): ExchangeLimitsDoc[] {
+  const out: ExchangeLimitsDoc[] = [];
+  for (const d of data?.data ?? []) {
+    if (!d?.instId) continue;
+    const tickSize = parseFloat(d.tickSz);
+    const stepSize = parseFloat(d.lotSz);
+    if (!(tickSize > 0)) continue;
+    const minSz = parseFloat(d.minSz);
+    const ctVal = parseFloat(d.ctVal);
+    const maxLeverage = d.lever ? parseInt(d.lever, 10) : undefined;
+    out.push({
+      symbol: d.instId,
+      tickSize,
+      stepSize: stepSize > 0 ? stepSize : tickSize,
+      minNotional:
+        Number.isFinite(minSz) && Number.isFinite(ctVal) && minSz > 0
+          ? minSz * ctVal
+          : 0,
+      pricePrecision: decimalsOf(tickSize),
+      maxLeverage: maxLeverage && maxLeverage > 0 ? maxLeverage : undefined,
+    });
+  }
+  return out;
+}
+
+/**
+ * Récupère les limites d'exécution (tickSz, lotSz, minSz) depuis
+ * l'endpoint PUBLIC — aucune clé API n'est utilisée.
+ */
+export async function fetchExchangeInfo(env: string = "production"): Promise<ExchangeLimitsDoc[]> {
+  const base = getBaseUrl(env);
+  const res = await fetch(`${base}/api/v5/public/instruments?instType=SWAP`);
+  if (!res.ok) await throwApiError("OKX instruments", res);
+  const json = await res.json();
+  if (json.code !== "0") throwOkxCode(json, "OKX instruments");
+  return parseOkxInstruments(json);
+}
+
 // ---- Authenticated endpoints ----
 
 function authHeaders(

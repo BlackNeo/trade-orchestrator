@@ -2,14 +2,31 @@
 
 import { action } from "../_generated/server";
 import { v } from "convex/values";
-import { fetchTicker, fetchKlines, fetchAccountBalance, fetchPositions, fetchOpenOrders, fetchServerTime } from "./binance";
-import { fetchTicker as fetchOkxTicker, fetchKlines as fetchOkxKlines, fetchAccountBalance as fetchOkxBalance, fetchPositions as fetchOkxPositions, fetchOpenOrders as fetchOkxOrders, fetchServerTime as fetchOkxServerTime } from "./okx";
+import { fetchTicker, fetchKlines, fetchAccountBalance, fetchPositions, fetchOpenOrders, fetchServerTime, fetchExchangeInfo as fetchBinanceExchangeInfo } from "./binance";
+import { fetchTicker as fetchOkxTicker, fetchKlines as fetchOkxKlines, fetchAccountBalance as fetchOkxBalance, fetchPositions as fetchOkxPositions, fetchOpenOrders as fetchOkxOrders, fetchServerTime as fetchOkxServerTime, fetchExchangeInfo as fetchOkxExchangeInfo } from "./okx";
 import { classifyExchangeError, type ConnectionStatus } from "./provider";
 import {
   toExchangeSymbol,
   toExchangeBar,
   type ExchangeProvider,
 } from "./normalize";
+
+// ---- Garde de séparation marché/privé ----
+// La couche MARCHÉ (tickers, klines, limites) ne doit JAMAIS toucher
+// aux clés API (exchangeKeys). Ces actions ne prennent aucun keyId en
+// argument — si un futur appel passe un champ de type clé, on le
+// refuse immédiatement. C'est le tripwire de non-régression.
+const KEY_LIKE_FIELDS = ["apiKey", "apiSecret", "passphrase", "keyId", "secret"];
+
+export function assertNoKeyUse(fnName: string, args: Record<string, unknown>): void {
+  for (const field of KEY_LIKE_FIELDS) {
+    if (args[field] !== undefined) {
+      throw new Error(
+        `${fnName}: champ réservé clé privée détecté (${field}) — la couche marché est publique.`,
+      );
+    }
+  }
+}
 
 // ---- Sync tickers from both providers (action layer) ----
 
@@ -18,6 +35,7 @@ export const syncTickers = action({
     symbols: v.array(v.string()),
   },
   handler: async (ctx, args) => {
+    assertNoKeyUse("syncTickers", args);
     const results: Array<{ symbol: string; provider: string; success: boolean; error?: string }> = [];
     const tickersToUpsert: Array<{
       symbol: string;
@@ -89,6 +107,7 @@ export const syncKlines = action({
     limit: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
+    assertNoKeyUse("syncKlines", args);
     const limit = args.limit ?? 100;
     const p = args.provider as ExchangeProvider;
     const symbol = toExchangeSymbol(p, args.symbol);
@@ -436,5 +455,70 @@ export const syncAccountData = action({
     }
 
     return results;
+  },
+});
+
+// ---- Sync exchange limits (public, no keys) ----
+// TTL 1h : rafraîchi par cron `exchange-limits-refresh` (voir crons.ts).
+
+/**
+ * Résout les limites d'exécution réelles (table exchangeLimits) pour une
+ * paire canonique et un provider. Les symboles natifs OKX portent un
+ * suffixe -SWAP → double lookup avec repli. Retourne null si inconnu
+ * (comportement historique : validation basique uniquement).
+ */
+export async function resolveExchangeLimits(
+  ctx: { runQuery: (name: string, args: Record<string, unknown>) => Promise<any> } | any,
+  provider: string,
+  pair: string,
+): Promise<import("../strategy/executor").ExchangeLimits | null> {
+  if (provider !== "binance" && provider !== "okx") return null;
+  const native = toExchangeSymbol(provider, pair);
+  const fetch = async (symbol: string) =>
+    ctx.runQuery("exchange/data:getExchangeLimits" as any, {
+      provider,
+      symbol,
+    });
+  let limits = await fetch(native);
+  if (!limits && provider === "okx") {
+    limits = await fetch(`${native}-SWAP`);
+  }
+  return limits ?? null;
+}
+
+export const syncExchangeLimits = action({
+  args: {
+    env: v.optional(v.union(v.literal("production"), v.literal("testnet"))),
+  },
+  handler: async (ctx, args) => {
+    assertNoKeyUse("syncExchangeLimits", args);
+    const env = args.env ?? "production";
+    const results: Array<{ provider: string; success: boolean; count: number; error?: string }> = [];
+
+    // Binance — exchangeInfo public, pas de clé
+    try {
+      const limits = await fetchBinanceExchangeInfo(env);
+      await ctx.runMutation("exchange/syncMutations:upsertExchangeLimits" as any, {
+        provider: "binance",
+        limits,
+      });
+      results.push({ provider: "binance", success: true, count: limits.length });
+    } catch (e: any) {
+      results.push({ provider: "binance", success: false, count: 0, error: e.message });
+    }
+
+    // OKX — instruments public (SWAP), pas de clé
+    try {
+      const limits = await fetchOkxExchangeInfo(env);
+      await ctx.runMutation("exchange/syncMutations:upsertExchangeLimits" as any, {
+        provider: "okx",
+        limits,
+      });
+      results.push({ provider: "okx", success: true, count: limits.length });
+    } catch (e: any) {
+      results.push({ provider: "okx", success: false, count: 0, error: e.message });
+    }
+
+    return { results, updatedAt: Date.now() };
   },
 });

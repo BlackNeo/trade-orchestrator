@@ -134,6 +134,21 @@ const schema = defineSchema(
       openTime: v.number(),
     }).index("by_symbol_interval", ["symbol", "interval", "openTime"]),
 
+    // --- Exchange execution limits (données publiques, sans clé) ---
+    // Limites d'exécution récupérées depuis les endpoints PUBLICS
+    // (Binance /fapi/v1/exchangeInfo, OKX /api/v5/public/instruments).
+    // Jamais de clé API : le marché est séparé de l'exécution privée.
+    exchangeLimits: defineTable({
+      provider: v.union(v.literal("binance"), v.literal("okx")),
+      symbol: v.string(), // format natif provider (BTCUSDT / BTC-USDT-SWAP)
+      tickSize: v.number(),
+      stepSize: v.number(),
+      minNotional: v.number(),
+      pricePrecision: v.number(),
+      maxLeverage: v.optional(v.number()),
+      updatedAt: v.number(),
+    }).index("by_provider_symbol", ["provider", "symbol"]),
+
     // --- Account data ---
     accountBalances: defineTable({
       userId: v.id("users"),

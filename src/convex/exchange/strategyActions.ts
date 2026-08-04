@@ -18,6 +18,7 @@ import {
   toExchangeBar,
   type ExchangeProvider,
 } from "./normalize";
+import { resolveExchangeLimits } from "./sync";
 import {
   generateSignal,
   paramsToRecord,
@@ -465,7 +466,9 @@ export const runStrategyPipeline = action({
       leverage: args.leverage,
     };
 
-    const basicValidation = validateOrderBasic(order);
+    // Limites réelles de l'exchange (publiques, sans clé) → validation enrichie
+    const limits = await resolveExchangeLimits(ctx, args.provider, args.pair);
+    const basicValidation = validateOrderBasic(order, limits);
     if (!basicValidation.valid) {
       traceSteps.push(step("order", "error", `validation basique: ${basicValidation.error}`));
       await logEvent(ctx, {

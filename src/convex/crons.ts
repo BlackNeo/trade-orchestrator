@@ -74,6 +74,17 @@ crons.interval(
   { cutoffTimestamp: Date.now() - 24 * 60 * 60 * 1000 },
 );
 
+// ── Toutes les heures : refresh des limites d'exécution (publiques, sans clé) ──
+//    Couche MARCHÉ : exchangeLimits est alimenté par les endpoints publics
+//    (Binance exchangeInfo / OKX instruments). Aucune clé API n'est requise,
+//    le budget des clés reste réservé au passage d'ordres.
+crons.interval(
+  "exchange-limits-refresh",
+  { hours: 1 },
+  internal.exchange.sync.syncExchangeLimits,
+  { env: "production" },
+);
+
 // ── Toutes les 5 minutes : tick IRC (Intensive Rehearsal Cycles) ──
 //   V3.3 — Co-pilot ML Learner auto : à chaque tick,
 //     - clôture les sessions expirées (mark outcome + ML sample),
