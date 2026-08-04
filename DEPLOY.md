@@ -166,3 +166,52 @@ En cas de problème :
 2. `docker compose logs nginx` — vérifier les erreurs Nginx
 3. `curl -I http://localhost` — tester en local
 4. Vérifier la propagation DNS : `dig votre-domaine.com`
+
+## Bootstrap du verrou d'installation (V3.3-FINAL)
+
+Depuis la V3, le compte administrateur (« GOD ») est **verrouillé par défaut** sur
+une installation fraîche : la promotion du rôle GOD est refusée tant que le verrou
+n'est pas levé. C'est un garde-fou anti-intrusion : même un attaquant qui prendrait
+le contrôle de la base ne peut pas se promouvoir admin sans la procédure de
+validation par email.
+
+### Procédure de première mise en service
+
+```bash
+# 1. Après déploiement, ouvrir la page publique de levée du verrou :
+curl -I https://votre-domaine.com/install-lift
+
+# 2. Sur cette page :
+#    - Saisir l'email de secours (par défaut la valeur de STRATOS_RECOVERY_EMAIL)
+#    - Cliquer « Demander le code » → un code OTP à usage unique (TTL 30 min) est émis
+#    - Saisir le code → le verrou est levé → redirection vers /auth
+
+# 3. Se connecter avec le compte GOD, puis terminer la configuration
+```
+
+### Variables d'environnement recommandées
+
+```bash
+STRATOS_RECOVERY_EMAIL=general.zsd@gmail.com   # email de secours pour le code de levée
+STRATOS_ADMIN_USERNAME=stratos-root            # username GOD (jamais « admin »)
+STRATOS_SECRETS_KEY=<openssl rand -hex 32>     # clé AES-256-GCM (chiffrement secrets au repos)
+```
+
+### Sécurité réseau (toggle serveur de dev)
+
+Si un serveur de dev est exposé, bloquer l'accès direct et ne laisser passer que
+le reverse-proxy HTTPS :
+
+```bash
+ufw deny 5173/tcp   # bloque l'accès direct au serveur de dev
+ufw allow 80,443/tcp
+ufw enable
+```
+
+### Rappel V3.3-FINAL
+
+- **IRC ML Learner** : 3 états (Stop / Auto / Manuel), OKX par défaut, auto-tune Co-pilot ≥ 55 %
+- **Panneau admin IRC** : `dashboard/irc-admin` (toggle ON/OFF, paramètres, dernières exécutions, décisions ML)
+- **Panneau Sécurité GOD** : dans `dashboard/admin` (état du verrou, demande de code, levée)
+- **Doc technique publique** : `/tech` accessible depuis la landing (sans dévoiler la méthode)
+- **Audit** : 9.9/10 · 465 tests · rapport public `/audit-stratos-v3.html`

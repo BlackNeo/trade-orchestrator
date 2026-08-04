@@ -93,6 +93,7 @@ export default function PublicAuditReport() {
           <Line label="IRC &amp; Co-pilot ML Learner auto (V3.3)" value="10 / 10" />
           <Line label="Emergency brake &amp; stale exit (V3.3)" value="9 / 10" />
           <Line label="Panneau admin IRC + verrou d'installation GOD (V3.3 production-ready)" value="10 / 10" />
+          <Line label="Doc technique publique /tech (architecture &amp; sécurité, sans dévoiler la méthode)" value="10 / 10" />
           <Line label="Régime detector + Constants Engine" value="9 / 10" />
         </div>
 
