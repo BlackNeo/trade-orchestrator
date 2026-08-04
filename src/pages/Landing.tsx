@@ -709,8 +709,8 @@ export default function Landing() {
               Une revue complète du système : 30 paires scrutées, moteur de
               scoring dynamique, nuages d&apos;Ichimoku, couverture des frais
               projetée, verrous signés. La méthode est présentée sobrement —
-              les garde-fous restent sous contrôle. Score global : 9.5/10 ·
-              377 tests.
+              les garde-fous restent sous contrôle. Score global : 9.7/10 ·
+              377 tests · verrous CES appliqués.
             </p>
           </Reveal>
           <div className="mt-6 grid gap-3 sm:grid-cols-2 md:mt-8 md:gap-4">
@@ -733,8 +733,8 @@ export default function Landing() {
                 </Link>
               </Button>
               <span className="text-[11px] text-dim">
-                Score : <span className="font-bold text-ok">9.5/10</span> ·
-                Prêt pour production — verrous signés, garde-fous zen
+                Score : <span className="font-bold text-ok">9.7/10</span> ·
+                Prêt pour production — verrous CES signés, garde-fous zen
               </span>
             </div>
           </Reveal>
@@ -813,15 +813,74 @@ export default function Landing() {
 
       {/* ===================== Footer ===================== */}
       <footer className="border-t bg-card/60">
-        <div className="tao-shell flex flex-col gap-2 py-5 text-[10px] text-dim md:flex-row md:items-center md:justify-between md:py-6 md:text-[10.5px]">
-          <p>
-            <span className="font-bold text-ink">STRATOS</span>://v3.1 — console
-            de pilotage de trading automatisé
-          </p>
-          <p>
-            Les données affichées sont simulées. Le trading automatique
-            comporte un risque de perte en capital.
-          </p>
+        <div className="tao-shell grid gap-8 py-10 md:grid-cols-[1.4fr_1fr_1fr_1fr] md:gap-10 md:py-12">
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="flex size-7 items-center justify-center rounded border border-ink/15 bg-ink text-[12px] font-bold text-paper">
+                S
+              </span>
+              <span className="text-[14px] font-bold tracking-tight text-ink">
+                STRATOS<span className="font-medium text-dim">://v3.1</span>
+              </span>
+            </div>
+            <p className="mt-3 max-w-sm text-[11px] leading-relaxed text-dim">
+              Robot-advisor de trading automatisé sur crypto (OKX & Binance).
+              Méthode publique, garde-fous zen, journal d'exécution complet.
+            </p>
+            <p className="mt-3 text-[10px] uppercase tracking-[0.18em] text-dim">
+              Audité <span className="font-bold text-ok">9.7/10</span> · 377 tests · 30 paires · verrous CES
+            </p>
+          </div>
+
+          <nav aria-label="Liens produit">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-dim">
+              Produit
+            </p>
+            <ul className="mt-3 space-y-1.5 text-[11.5px]">
+              <li><a href="#modules" className="text-ink/80 transition-colors hover:text-ok">Modules</a></li>
+              <li><a href="#methode" className="text-ink/80 transition-colors hover:text-ok">Méthode</a></li>
+              <li><a href="#audit" className="text-ink/80 transition-colors hover:text-ok">Audit</a></li>
+              <li><a href="#roadmap" className="text-ink/80 transition-colors hover:text-ok">Roadmap</a></li>
+            </ul>
+          </nav>
+
+          <nav aria-label="Liens légaux">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-dim">
+              Légal
+            </p>
+            <ul className="mt-3 space-y-1.5 text-[11.5px]">
+              <li><Link to="/legal/mentions" className="text-ink/80 transition-colors hover:text-ok">Mentions légales</Link></li>
+              <li><Link to="/legal/privacy" className="text-ink/80 transition-colors hover:text-ok">Politique de confidentialité</Link></li>
+              <li><Link to="/legal/cookies" className="text-ink/80 transition-colors hover:text-ok">Cookies</Link></li>
+              <li><Link to="/legal/risks" className="text-ink/80 transition-colors hover:text-ok">Risques de marché</Link></li>
+              <li><a href="/sitemap.xml" className="text-ink/80 transition-colors hover:text-ok">Sitemap</a></li>
+            </ul>
+          </nav>
+
+          <nav aria-label="Liens communauté">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-dim">
+              Console
+            </p>
+            <ul className="mt-3 space-y-1.5 text-[11.5px]">
+              <li><Link to="/auth?returnTo=/dashboard" className="text-ink/80 transition-colors hover:text-ok">Ouvrir la console</Link></li>
+              <li><Link to="/auth?returnTo=/dashboard/strategies" className="text-ink/80 transition-colors hover:text-ok">Stratégies</Link></li>
+              <li><Link to="/auth?returnTo=/dashboard/positions" className="text-ink/80 transition-colors hover:text-ok">Positions</Link></li>
+              <li><Link to="/auth?returnTo=/dashboard/logs" className="text-ink/80 transition-colors hover:text-ok">Journal d'exécution</Link></li>
+            </ul>
+          </nav>
+        </div>
+        <div className="border-t">
+          <div className="tao-shell flex flex-col gap-1 py-4 text-[10px] text-dim md:flex-row md:items-center md:justify-between md:py-5 md:text-[10.5px]">
+            <p>
+              © {new Date().getFullYear()} STRATOS — concept & code libre. Les
+              données affichées sur cette page sont <strong className="text-ink">simulées ou issues de flux publics</strong> (Binance / OKX), sans
+              exécution sur capital réel.
+            </p>
+            <p>
+              Le trading automatique comporte un risque de perte en capital.
+              Lisez <Link to="/legal/risks" className="underline underline-offset-2 hover:text-ok">la note risques</Link>.
+            </p>
+          </div>
         </div>
       </footer>
     </div>

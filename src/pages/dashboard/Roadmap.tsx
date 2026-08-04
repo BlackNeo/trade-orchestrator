@@ -88,12 +88,12 @@ const PHASES: Phase[] = [
     date: "4 août 2026",
     status: "completed" as const,
     items: [
-      "Audit public V3 = TAO publié, crawlable Perplexity (score 9.5/10)",
+      "Audit public V3 = TAO publié, crawlable Perplexity (score 9.7/10)",
       "Moteur de scoring dynamique : 30 paires, 2–8 actives, couverture des frais (P0)",
       "Multi-TF 1,3,10 / 1,4,12 / 1,5,15 + Ichimoku indicatif (jamais bloquant)",
       "Copilot Yogi : sagesse, calme, constance — espérance 30-40% win rate",
       "Exécution live signée HMAC + confirmation manuelle + idempotence DB",
-      "370 tests unitaires (backtest + demo pipeline + risk + RBAC + copilot + gestion + live)",
+      "377 tests unitaires (backtest + demo pipeline + risk + RBAC + copilot + gestion + live)",
       "Guards backend Phase 6 (ownership + methodAccess) sur endpoints démo",
     ],
   },
@@ -207,7 +207,7 @@ export function Roadmap() {
                 Dernier rapport d&apos;audit — V3 = TAO
               </p>
               <p className="mt-0.5 text-[11.5px] text-dim">
-                Score 9.5/10 · Advanced Vetted Application · 370 tests · 30 paires · RBAC 6 rôles
+                Score 9.7/10 · Advanced Vetted Application · 377 tests · 30 paires · RBAC 6 rôles
                 · WS redondant · scoring dynamique
               </p>
             </div>

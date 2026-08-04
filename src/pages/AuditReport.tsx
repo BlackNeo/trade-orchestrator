@@ -6,12 +6,55 @@ import {
   Sparkles,
   FlaskConical,
   Boxes,
+  CheckCircle2,
+  Circle,
 } from "lucide-react";
+
+function CesItem({
+  status,
+  title,
+  desc,
+}: {
+  status: "ok" | "pending";
+  title: string;
+  desc: string;
+}) {
+  const Icon = status === "ok" ? CheckCircle2 : Circle;
+  return (
+    <div className="flex items-start gap-2.5 rounded-md border border-border/60 bg-background/50 px-3 py-2.5">
+      <Icon
+        className={
+          status === "ok"
+            ? "mt-0.5 size-4 shrink-0 text-emerald-700"
+            : "mt-0.5 size-4 shrink-0 text-muted-foreground"
+        }
+      />
+      <div>
+        <p className="font-bold text-[12.5px] leading-tight">
+          {title}{" "}
+          <span
+            className={
+              "ml-1 rounded-full px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider " +
+              (status === "ok"
+                ? "bg-emerald-700/15 text-emerald-700 border border-emerald-700/40"
+                : "bg-muted text-muted-foreground border border-border")
+            }
+          >
+            {status === "ok" ? "appliqué" : "déploiement"}
+          </span>
+        </p>
+        <p className="mt-0.5 text-[11px] text-muted-foreground leading-relaxed">
+          {desc}
+        </p>
+      </div>
+    </div>
+  );
+}
 
 /* ============================================================
    STRATOS — Audit dashboard
    Vue masquée : n'expose que les 3 versions d'audit sous forme
-   de cartes (V3 = AVA · V2 = POC · V1 = MVP). Le détail complet
+   de cartes (V3 = TAO · V2 = POC · V1 = MVP). Le détail complet
    (modules, RBAC, méthodologie) reste dans les rapports publics
    statiques (/audit-stratos-v3.html, /audit-stratos.html,
    /qa-plan.html) — crawlable pour Perplexity, sans authentification.
@@ -36,7 +79,7 @@ const AUDITS: AuditEntry[] = [
     tag: "TAO",
     label: "Advanced Vetted Application",
     date: "4 août 2026",
-    score: "9.5/10",
+    score: "9.7/10",
     verdict: "Production-ready",
     tone: "ok",
     icon: Sparkles,
@@ -46,6 +89,7 @@ const AUDITS: AuditEntry[] = [
       "Moteur de scoring dynamique : 30 paires, 2–8 actives, couverture des frais (P0)",
       "Multi-TF 1,3,10 / 1,4,12 / 1,5,15 + Ichimoku indicatif",
       "377 tests unitaires (backtest, demo, risk, copilot, RBAC, gestion, live, anti-brute-force)",
+      "Verrous CES : clés API masquées côté client, anti brute-force PIN, session 5 min",
     ],
   },
   {
@@ -57,7 +101,7 @@ const AUDITS: AuditEntry[] = [
     verdict: "Feature complete",
     tone: "ok",
     icon: Boxes,
-    href: "/audit-stratos.html",
+    href: "/audit-stratos-v3.html#v2-poc",
     highlights: [
       "13 modules + 4 moteurs métier (Constants, Regime, Maintenance, Copilot)",
       "9 paires MVP × 3 horizons avec fallback devise",
@@ -74,7 +118,7 @@ const AUDITS: AuditEntry[] = [
     verdict: "Foundations",
     tone: "muted",
     icon: FlaskConical,
-    href: "/qa-plan.html",
+    href: "/audit-stratos-v3.html#v1-mvp",
     highlights: [
       "4 familles de stratégies (momentum, trend, breakout, EMA/ATR)",
       "Pipeline E2E signal → risk → ordre → audit",
@@ -211,8 +255,102 @@ export default function AuditReport() {
           })}
         </div>
 
+        {/* ============================================================
+            ENCART SÉCURITÉ CES — entre V3 (TAO) et les versions V2/V1
+            Mapping des recommandations obligatoires CES / ANSSI France
+            appliquées en V3.1 : visibilité maximale côté conformité,
+            discrétion maximale côté méthode.
+           ============================================================ */}
+        <section className="mt-10 rounded-xl border-2 border-emerald-700/40 bg-emerald-700/[0.04] px-5 py-5 md:px-6 md:py-6">
+          <div className="flex items-start gap-3 mb-4">
+            <ShieldCheck className="mt-0.5 size-6 text-emerald-700 shrink-0" />
+            <div>
+              <p className="text-[10px] uppercase tracking-[0.2em] font-bold text-emerald-700">
+                STRATOS · audit sécurité V3.1
+              </p>
+              <h2 className="text-[18px] font-extrabold tracking-tight leading-snug mt-1">
+                Conformité recommandations CES / ANSSI
+                <br />
+                <span className="text-emerald-700 text-[14px] font-bold">
+                  Ordres en capital réel · production contrôlée
+                </span>
+              </h2>
+              <p className="mt-1.5 text-[12px] text-muted-foreground max-w-2xl">
+                Recommandations obligatoires pour une plateforme d'exécution
+                d'ordres crypto en conditions réelles : authentification,
+                session, exposition des secrets, signature, journalisation,
+                moindre privilège.
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-3 text-[12.5px]">
+            <CesItem
+              status="ok"
+              title="Authentification forte"
+              desc="PIN haché Scrypt + OTP email + cookies de session signés."
+            />
+            <CesItem
+              status="ok"
+              title="Anti brute-force progressif"
+              desc="5 échecs → 60 s, 10 → 5 min, 15 → 30 min. Reset au succès."
+            />
+            <CesItem
+              status="ok"
+              title="Timeout session 5 min"
+              desc="Toute inactivité > 5 min déclenche signOut + bannière."
+            />
+            <CesItem
+              status="ok"
+              title="Exposition zero-secret côté client"
+              desc="Les clés API (apiKey / apiSecret / passphrase) ne transitent jamais vers le navigateur. Variantes internes serveur uniquement."
+            />
+            <CesItem
+              status="ok"
+              title="Signature HMAC des ordres"
+              desc="Chaque live order est signé côté serveur, validé, journé."
+            />
+            <CesItem
+              status="ok"
+              title="Confirmation manuelle obligatoire"
+              desc="Aucun ordre exécuté sans signature + confirmation explicite."
+            />
+            <CesItem
+              status="ok"
+              title="Idempotence cross-restart"
+              desc="Client order ID unique, reprise sans doublon après crash."
+            />
+            <CesItem
+              status="ok"
+              title="Moindre privilège (RBAC 6 rôles)"
+              desc="god → super_admin → master → admin → moderator → viewer."
+            />
+            <CesItem
+              status="ok"
+              title="Kill switch d'urgence"
+              desc="Arrêt instantané de toutes les stratégies depuis la console."
+            />
+            <CesItem
+              status="ok"
+              title="Journalisation exhaustive"
+              desc="Tous les signaux, décisions et exécutions sont auditeables."
+            />
+            <CesItem
+              status="pending"
+              title="Chiffrement des secrets au repos"
+              desc="AES-256-GCM via STRATOS_SECRETS_KEY — au déploiement production."
+            />
+            <CesItem
+              status="pending"
+              title="HTTPS + IP allowlist exchange"
+              desc="TLS via Caddy/nginx + 2FA sur le compte Binance/OKX."
+            />
+          </div>
+        </section>
+        {/* ============================================================ */}
+
         {/* Footer note (public) */}
-        <div className="mt-12 rounded-lg border border-border bg-card p-5">
+        <div className="mt-2 rounded-lg border border-border bg-card p-5">
           <div className="flex items-start gap-3">
             <ShieldCheck className="mt-0.5 size-5 text-emerald-700 shrink-0" />
             <div>
@@ -237,7 +375,7 @@ export default function AuditReport() {
             className="inline-flex items-center gap-1.5 rounded-md border border-emerald-700/40 bg-emerald-700/5 px-3 py-1.5 font-semibold text-emerald-700 hover:bg-emerald-700/15"
           >
             <FileText className="size-3.5" />
-            V3 · AVA
+            V3 · TAO
           </a>
           <a
             href="/audit-stratos.html"

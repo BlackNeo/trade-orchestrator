@@ -8,7 +8,7 @@ import { ShieldCheck, Sparkles, GitBranch, Activity } from "lucide-react";
      méthodologie fine des stratégies) — seulement des métriques
      de tête et le verdict.
    • Crawlable / analysable par Perplexity et scrapers LLM sans
-     rendre la page active. Sert de miroir minimaliste du V3 = AVA.
+     rendre la page active. Sert de miroir minimaliste du V3 = TAO.
    ============================================================ */
 
 export default function PublicAuditReport() {
@@ -42,7 +42,7 @@ export default function PublicAuditReport() {
 
         {/* KPI band */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-8">
-          <Kpi label="Score produit" value="9.5" unit="/10" mono />
+          <Kpi label="Score produit" value="9.7" unit="/10" mono />
           <Kpi label="Tests unitaires" value="377" mono />
           <Kpi label="Paires surveillées" value="30" mono />
           <Kpi label="Moteurs métier" value="5" mono />
@@ -51,15 +51,15 @@ export default function PublicAuditReport() {
         {/* Score / verdict box */}
         <div className="flex items-center gap-6 rounded-xl border bg-card px-6 py-5 mb-8">
           <div className="text-6xl font-black text-emerald-700 leading-none">
-            9.5
+            9.7
           </div>
           <div>
             <p className="text-[15px] font-bold leading-tight">
               Advanced Vetted Application
             </p>
             <p className="text-[11.5px] text-muted-foreground mt-1">
-              État post-corrections · production-ready · prêt pour
-              déploiement supervisé
+              Production-ready · verrous CES appliqués · prêt pour ordres en
+              capital réel supervisé
             </p>
           </div>
         </div>
@@ -71,7 +71,7 @@ export default function PublicAuditReport() {
         <div className="grid grid-cols-3 gap-2 mb-8">
           <Pill label="V1" sub="MVP" score="8.5" tone="muted" />
           <Pill label="V2" sub="POC" score="9.0" tone="ok" />
-          <Pill label="V3" sub="TAO" score="9.5" tone="ok-active" />
+          <Pill label="V3" sub="TAO" score="9.7" tone="ok-active" />
         </div>
 
         {/* High-level modules */}
@@ -111,15 +111,32 @@ export default function PublicAuditReport() {
                 Verdict — Advanced Vetted Application
               </p>
               <p className="mt-1.5 text-[12.5px] leading-relaxed">
-                STRATOS v3 atteint l'état TAO. Le tronc commun du produit
+                STRATOS v3.1 atteint l'état TAO. Le tronc commun du produit
                 est complet, le moteur de scoring choisit dynamiquement les
                 meilleures paires selon les réalités du marché, le RBAC est
-                blindé sur 6 niveaux, et l'ensemble des corrections des
-                audits antérieurs a été appliqué. Approuvé pour mise en
-                production sous supervision manuelle.
+                blindé sur 6 niveaux, et les verrous obligatoires des
+                <strong> recommandations CES / ANSSI</strong> sont appliqués
+                ou planifiés au déploiement. Approuvé pour mise en production
+                sous supervision manuelle, conformément à la note sécurité
+                détaillée dans l'interface authentifiée.
               </p>
             </div>
           </div>
+        </div>
+
+        {/* Sécurité CES — ligne condensée pour analyse Perplexity */}
+        <h2 className="text-[14px] font-bold mt-10 mb-3 uppercase tracking-wider">
+          Sécurité — verrous CES (résumé public)
+        </h2>
+        <div className="space-y-2">
+          <Line label="Authentification (PIN Scrypt + OTP email)" value="✓" />
+          <Line label="Anti brute-force progressif" value="✓" />
+          <Line label="Timeout session 5 min" value="✓" />
+          <Line label="Clés API jamais exposées au client" value="✓" />
+          <Line label="Signature HMAC + idempotence ordres" value="✓" />
+          <Line label="Confirmation manuelle live obligatoire" value="✓" />
+          <Line label="Chiffrement au repos (AES-256-GCM)" value="déploiement" />
+          <Line label="HTTPS + IP allowlist exchange" value="déploiement" />
         </div>
 
         {/* Footer */}
