@@ -32,6 +32,7 @@ import {
 import { useCallback, useEffect, useLayoutEffect, useState, lazy, Suspense } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router";
 import { useSession } from "@/hooks/use-session";
+import { useIdleTimeout } from "@/hooks/use-idle-timeout";
 import { useEmergencyStop, useSettings } from "@/hooks/use-business";
 import { PAGE_MIN_ACCESS, canAccess, userMethodAccess } from "@/lib/access";
 
@@ -230,6 +231,15 @@ function DashboardInner() {
     navigate("/");
   };
 
+  // CES — session max 5 min sans activité, sinon relog automatique.
+  const SESSION_IDLE_MS = 5 * 60 * 1000;
+  const handleSessionTimeout = useCallback(async () => {
+    await signOut();
+    navigate("/auth?reason=timeout", { replace: true });
+  }, [signOut, navigate]);
+  const { remainingMs } = useIdleTimeout(SESSION_IDLE_MS, handleSessionTimeout);
+  const sessionExpiring = remainingMs > 0 && remainingMs <= 30_000;
+
   const { dataSource, isDemo, kpis } = useOverview();
   const connectors = CONNECTORS.filter((c) => c.status === "connected");
   const active = ALL_NAV.find((n) => n.path === section) ?? ALL_NAV[0];
@@ -364,6 +374,14 @@ function DashboardInner() {
 
   return (
     <div className="flex min-h-screen bg-background text-foreground">
+      {/* CES — avertissement avant expiration de session (5 min inactivité) */}
+      {sessionExpiring && (
+        <div className="fixed inset-x-0 top-0 z-[60] border-b border-warn/40 bg-warn/10 px-4 py-2 text-center text-[11.5px] font-semibold text-warn backdrop-blur">
+          Session expirera dans {Math.ceil(remainingMs / 1000)} s sans
+          activité — utilisez la console pour rester connecté.
+        </div>
+      )}
+
       {/* ---- Mobile Sidebar (Sheet) ---- */}
       {mobileMenuOpen && (
         <>

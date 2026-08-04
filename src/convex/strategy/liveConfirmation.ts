@@ -341,8 +341,9 @@ export const confirmLiveOrder = action({
       };
     }
 
-    // 3. Récupérer les credentials de l'exchange pour cet utilisateur
-    const keys = (await ctx.runQuery("exchange/data:getUserKeys" as any, {
+    // 3. Récupérer les credentials de l'exchange pour cet utilisateur.
+    //    NB : query INTERNE (secrets) — jamais accessible depuis le client.
+    const keys = (await ctx.runQuery("exchange/data:_getUserKeysInternal" as any, {
       userId: args.userId,
     })) as Array<{
       _id: string;

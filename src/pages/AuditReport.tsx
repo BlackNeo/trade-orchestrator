@@ -45,7 +45,7 @@ const AUDITS: AuditEntry[] = [
       "RBAC 6 rôles (god → viewer) avec masquage fin",
       "Moteur de scoring dynamique : 30 paires, 2–8 actives, couverture des frais (P0)",
       "Multi-TF 1,3,10 / 1,4,12 / 1,5,15 + Ichimoku indicatif",
-      "370 tests unitaires (backtest, demo, risk, copilot, RBAC, gestion, live)",
+      "377 tests unitaires (backtest, demo, risk, copilot, RBAC, gestion, live, anti-brute-force)",
     ],
   },
   {

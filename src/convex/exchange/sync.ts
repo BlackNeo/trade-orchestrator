@@ -255,7 +255,7 @@ export const diagnoseExchangeConnection = action({
     checkedAt: v.number(),
   }),
   handler: async (ctx, args) => {
-    const key = await ctx.runQuery("exchange/data:getKeyById" as any, { keyId: args.keyId });
+    const key = await ctx.runQuery("exchange/data:_getKeyByIdInternal" as any, { keyId: args.keyId });
     if (!key) throw new Error("Clé introuvable");
 
     const diag = await diagnoseKey(ctx, key);
@@ -307,7 +307,7 @@ export const testExchangeConnection = action({
     message: v.string(),
   }),
   handler: async (ctx, args) => {
-    const key = await ctx.runQuery("exchange/data:getKeyById" as any, { keyId: args.keyId });
+    const key = await ctx.runQuery("exchange/data:_getKeyByIdInternal" as any, { keyId: args.keyId });
     if (!key) throw new Error("Clé introuvable");
 
     const diag = await diagnoseKey(ctx, key);
@@ -345,7 +345,7 @@ export const syncAccountData = action({
   },
   handler: async (ctx, args) => {
     // Get the exchange key
-    const key = await ctx.runQuery("exchange/data:getKeyById" as any, { keyId: args.keyId });
+    const key = await ctx.runQuery("exchange/data:_getKeyByIdInternal" as any, { keyId: args.keyId });
     if (!key) throw new Error("Exchange key not found");
 
     const results = {

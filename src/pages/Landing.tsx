@@ -710,7 +710,7 @@ export default function Landing() {
               scoring dynamique, nuages d&apos;Ichimoku, couverture des frais
               projetée, verrous signés. La méthode est présentée sobrement —
               les garde-fous restent sous contrôle. Score global : 9.5/10 ·
-              370 tests.
+              377 tests.
             </p>
           </Reveal>
           <div className="mt-6 grid gap-3 sm:grid-cols-2 md:mt-8 md:gap-4">

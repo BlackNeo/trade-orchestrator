@@ -1,5 +1,5 @@
 import { getAuthUserId } from "@convex-dev/auth/server";
-import { mutation, query } from "../_generated/server";
+import { internalQuery, mutation, query } from "../_generated/server";
 import { v } from "convex/values";
 import {
   redactSensitiveParams,
@@ -363,7 +363,78 @@ export const getUserOrders = query({
 
 // ---- Exchange key management ----
 
+/** Masque une clé API pour l'affichage : `abcd****efgh`. */
+export function maskKeyValue(key: string): string {
+  if (key.length <= 8) return "***";
+  return `${key.slice(0, 4)}****${key.slice(-4)}`;
+}
+
+/**
+ * CES obligatoire — JAMAIS de secret côté client.
+ * Vue publique : le champ `apiKey` est MASQUÉ, `apiSecret` / `passphrase`
+ * sont absents. Seul le propriétaire peut lire ses propres clés (le
+ * `userId` doit être le sien, sinon liste vide).
+ */
 export const getUserKeys = query({
+  args: { userId: v.id("users") },
+  handler: async (ctx, args) => {
+    const auth = await getAuthUserId(ctx);
+    if (auth === null || auth !== args.userId) return [];
+    const rows = await ctx.db
+      .query("exchangeKeys")
+      .withIndex("by_user", (q) => q.eq("userId", args.userId))
+      .collect();
+    return rows.map((k) => ({
+      _id: k._id,
+      provider: k.provider,
+      label: k.label,
+      apiKey: maskKeyValue(k.apiKey),
+      env: k.env,
+      isActive: k.isActive,
+      permissions: k.permissions,
+      status: k.status,
+      lastCheckedAt: k.lastCheckedAt,
+      lastError: k.lastError,
+      latencyMs: k.latencyMs,
+      detectedPermissions: k.detectedPermissions,
+      createdAt: k.createdAt,
+    }));
+  },
+});
+
+/** Vue publique d'une clé par id — masquée, ownership vérifiée. */
+export const getKeyById = query({
+  args: { keyId: v.id("exchangeKeys") },
+  handler: async (ctx, args) => {
+    const auth = await getAuthUserId(ctx);
+    const key = await ctx.db.get(args.keyId);
+    if (!key) return null;
+    if (auth === null || auth !== key.userId) return null;
+    return {
+      _id: key._id,
+      userId: key.userId,
+      provider: key.provider,
+      label: key.label,
+      apiKey: maskKeyValue(key.apiKey),
+      env: key.env,
+      isActive: key.isActive,
+      permissions: key.permissions,
+      status: key.status,
+      lastCheckedAt: key.lastCheckedAt,
+      lastError: key.lastError,
+      latencyMs: key.latencyMs,
+      detectedPermissions: key.detectedPermissions,
+      createdAt: key.createdAt,
+    };
+  },
+});
+
+/**
+ * INTERNE (actions serveur uniquement) : clés COMPLÈTES pour signer
+ * les requêtes. Jamais exposé au client — uniquement appelable via
+ * `ctx.runQuery` depuis une action.
+ */
+export const _getUserKeysInternal = internalQuery({
   args: { userId: v.id("users") },
   handler: async (ctx, args) => {
     return await ctx.db
@@ -373,7 +444,8 @@ export const getUserKeys = query({
   },
 });
 
-export const getKeyById = query({
+/** INTERNE : clé complète par id (signature / sync serveur). */
+export const _getKeyByIdInternal = internalQuery({
   args: { keyId: v.id("exchangeKeys") },
   handler: async (ctx, args) => {
     return await ctx.db.get(args.keyId);

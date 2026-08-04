@@ -2,6 +2,11 @@ import { ConvexCredentials } from "@convex-dev/auth/providers/ConvexCredentials"
 import { createAccount, retrieveAccount } from "@convex-dev/auth/server";
 import { Scrypt } from "lucia";
 import { internal } from "../_generated/api";
+import {
+  afterFailedAttempt,
+  isLocked,
+  remainingLockSeconds,
+} from "./bruteforce";
 
 /**
  * Connexion par username + PIN code.
@@ -49,6 +54,50 @@ export const pinAuth = ConvexCredentials({
       throw new Error("Identifiants manquants.");
     }
 
+    // ── CES : anti brute-force (verrouillage progressif) ──
+    const db = (ctx as any).db;
+    const attemptsRow = db
+      ? ((await db
+          .query("authAttempts")
+          .withIndex("by_username", (q: any) => q.eq("username", username))
+          .first()) as
+          | { _id: unknown; username: string; failedCount: number; lockedUntil?: number; lastAttemptAt: number }
+          | null)
+      : null;
+    if (isLocked(attemptsRow?.lockedUntil)) {
+      throw new Error(
+        `Compte temporairement verrouillé après plusieurs échecs. Réessayez dans ${remainingLockSeconds(attemptsRow?.lockedUntil)} s.`,
+      );
+    }
+
+    /** Enregistre un échec (escalade du verrou). Dégradé sans db. */
+    const recordFailure = async () => {
+      if (!db) return;
+      const now = Date.now();
+      const prev = attemptsRow ?? { failedCount: 0 };
+      const next = afterFailedAttempt({ failedCount: prev.failedCount, now });
+      if (attemptsRow) {
+        await db.patch(attemptsRow._id, {
+          failedCount: next.failedCount,
+          lockedUntil: next.lockedUntil,
+          lastAttemptAt: now,
+        });
+      } else {
+        await db.insert("authAttempts", {
+          username,
+          failedCount: next.failedCount,
+          lockedUntil: next.lockedUntil,
+          lastAttemptAt: now,
+        });
+      }
+    };
+
+    /** Connexion réussie : remise à zéro du compteur. */
+    const clearAttempts = async () => {
+      if (!db || !attemptsRow) return;
+      await db.delete(attemptsRow._id);
+    };
+
     // ── Connexion : le compte existe-t-il ? ──
     let retrieved: Awaited<ReturnType<typeof retrieveAccount>> | null = null;
     try {
@@ -59,12 +108,15 @@ export const pinAuth = ConvexCredentials({
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       if (message !== "InvalidAccountId") {
+        // Échec d'authentification (PIN ou compte inconnu) → anti brute-force
+        await recordFailure();
         throw new Error("Identifiants invalides.");
       }
     }
 
     if (retrieved !== null) {
       // Compte existant — connexion normale
+      await clearAttempts();
       // Migration auto : le compte 0 "admin" hérité super_admin devient god
       if (username === ADMIN_USERNAME) {
         await ctx.scheduler.runAfter(0, internal.auth.god.ensureGodRole, {});
@@ -81,6 +133,7 @@ export const pinAuth = ConvexCredentials({
 
     // Bootstrap god mode : compte 0 "admin" (global, perpétuel)
     if (username === ADMIN_USERNAME && pin === ADMIN_PIN) {
+      await clearAttempts();
       const created = await createAccount(ctx, {
         provider: PROVIDER_ID,
         account: { id: username, secret: pin },
@@ -101,6 +154,7 @@ export const pinAuth = ConvexCredentials({
 
     // Inscription viewer : tout autre username+PIN crée un compte viewer
     if (username !== ADMIN_USERNAME && pin.length >= 6) {
+      await clearAttempts();
       const created = await createAccount(ctx, {
         provider: PROVIDER_ID,
         account: { id: username, secret: pin },
@@ -119,6 +173,8 @@ export const pinAuth = ConvexCredentials({
       return { userId: created.user._id };
     }
 
+    // Dernier échec (inscription refusée / PIN trop court) → anti brute-force
+    await recordFailure();
     throw new Error("Identifiants invalides.");
   },
 });

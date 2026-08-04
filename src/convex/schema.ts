@@ -516,6 +516,14 @@ const schema = defineSchema(
       .index("by_status", ["status"])
       .index("by_token", ["token"]),
 
+    // --- Auth brute-force guard (CES : verrouillage anti forçage du PIN) ---
+    authAttempts: defineTable({
+      username: v.string(),
+      failedCount: v.number(),
+      lockedUntil: v.optional(v.number()), // timestamp ms ; absent = pas de verrou
+      lastAttemptAt: v.number(),
+    }).index("by_username", ["username"]),
+
     // --- Constants override (per strategy+pair) ---
     constantsOverrides: defineTable({
       userId: v.id("users"),

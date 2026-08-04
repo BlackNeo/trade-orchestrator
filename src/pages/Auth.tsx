@@ -147,6 +147,17 @@ function Auth({ redirectAfterAuth }: AuthProps = {}) {
           </span>
         </Link>
 
+        {searchParams.get("reason") === "timeout" && (
+          <div className="mb-4 rounded-lg border border-warn/40 bg-warn/10 px-4 py-3 text-center">
+            <p className="text-[12px] font-semibold text-warn">
+              Session expirée après 5 minutes d&apos;inactivité
+            </p>
+            <p className="mt-0.5 text-[11px] text-dim">
+              Pour la sécurité de vos ordres, reconnectez-vous pour continuer.
+            </p>
+          </div>
+        )}
+
         <Card className="border shadow-[0_16px_44px_-22px_rgba(28,27,24,0.4)]">
           <CardHeader className="text-center">
             <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-ok">
