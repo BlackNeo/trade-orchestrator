@@ -596,20 +596,48 @@ export const runIrcTick = internalMutation({
       }
     }
 
-    // 3. Démarre de nouvelles sessions si on est en dessous de IRC_MIN_GAP
-    const startableUsers = await ctx.db
+    // 3. Démarre de nouvelles sessions si on est en dessous de IRC_MIN_GAP.
+    //    Population startable :
+    //      - tout user avec un compte démo actif (démo invités),
+    //      - les comptes staff (god / super_admin) MÊME sans compte démo :
+    //        pour eux l'IRC est la simulation testnet du GOD mode — elle doit
+    //        tourner sans dépendre d'un compte démo provisionné (sinon la vue
+    //        d'ensemble GOD reste vide, aucun cycle ne démarre jamais).
+    const activeDemoAccounts = await ctx.db
       .query("demoAccounts")
       .withIndex("by_user_active", (q: any) => q.eq("isActive", true))
       .collect();
+    const staffUsers = [
+      ...(await ctx.db
+        .query("users")
+        .withIndex("by_role", (q: any) => q.eq("role", "god"))
+        .collect()),
+      ...(await ctx.db
+        .query("users")
+        .withIndex("by_role", (q: any) => q.eq("role", "super_admin"))
+        .collect()),
+    ];
+    const userIdsWithDemo = new Set(activeDemoAccounts.map((a: any) => a.userId.toString()));
+    const startableUsers = [
+      ...activeDemoAccounts.map((a: any) => a.userId),
+      ...staffUsers
+        .filter((u: any) => !userIdsWithDemo.has(u._id.toString()))
+        .map((u: any) => u._id),
+    ];
+    const staffIds = new Set(staffUsers.map((u: any) => u._id.toString()));
 
     let startedNow = 0;
-    for (const user of startableUsers) {
+    for (const userId of startableUsers) {
+      const isStaff = staffIds.has(userId.toString());
       // Respect du toggle admin : on lit le userSettings de l'utilisateur.
+      // IRC en STOP par défaut pour tout le monde SAUF staff (god/super_admin) :
+      // pour eux, la simulation testnet tourne tant qu'ils ne l'ont pas
+      // explicitement mise en stop depuis le panneau IRC.
       const userSettings = await ctx.db
         .query("userSettings")
-        .withIndex("by_user", (q: any) => q.eq("userId", user.userId))
+        .withIndex("by_user", (q: any) => q.eq("userId", userId))
         .first();
-      const userIrcState = userSettings?.ircState ?? "auto";
+      const userIrcState = userSettings?.ircState ?? (isStaff ? "auto" : "stop");
       if (userIrcState === "stop") {
         continue; // IRC à l'arrêt
       }
@@ -628,7 +656,7 @@ export const runIrcTick = internalMutation({
       const userMode = userSettings?.ircMode ?? mode;
       const last = await ctx.db
         .query("ircSessions")
-        .withIndex("by_user_time", (q: any) => q.eq("userId", user.userId))
+        .withIndex("by_user_time", (q: any) => q.eq("userId", userId))
         .order("desc")
         .first();
       if (last && now - (last.createdAt ?? 0) < IRC_MIN_GAP_SEC * 1000) continue;
@@ -638,7 +666,7 @@ export const runIrcTick = internalMutation({
         maxDurationSec: userSettings?.ircMaxDurationSec,
       });
       const id = await ctx.db.insert("ircSessions", {
-        userId: user.userId as any,
+        userId: userId as any,
         origin: "demo",
         provider: userSettings?.ircProvider ?? "okx",
         tier: plan.tier,
@@ -656,7 +684,7 @@ export const runIrcTick = internalMutation({
       startedNow += 1;
 
       await ctx.db.insert("executionLogs", {
-        userId: user.userId as any,
+        userId: userId as any,
         level: "INFO",
         source: "irc-scheduler",
         message: `IRC session planifiée — ${plan.pair} · ${plan.strategyType} · ${(plan.durationSec / 60).toFixed(0)} min · tier ${plan.tier} · mode ${userMode}`,
@@ -669,7 +697,7 @@ export const runIrcTick = internalMutation({
       // Notifications push (toggle par utilisateur)
       if (userSettings?.ircNotifyOnStart !== false) {
         await ctx.db.insert("notifications", {
-          userId: user.userId as any,
+          userId: userId as any,
           severity: "info",
           category: "system",
           title: "IRC démarrée",
@@ -779,7 +807,7 @@ export const runIrcTickAction = internalAction({
 // ─────────────────────────────────────────────────────────────
 
 const IRC_DEFAULT_SETTINGS = {
-  ircState: "auto" as "stop" | "auto" | "manual",
+  ircState: "stop" as "stop" | "auto" | "manual",
   ircProvider: "okx" as "okx" | "binance",
   // Legacy (conservé pour rétrocompatibilité) :
   ircEnabled: true,
@@ -793,7 +821,11 @@ const IRC_DEFAULT_SETTINGS = {
   ircNotifyOnAutoTune: true,
 };
 
-async function loadIrcSettings(ctx: any, userId: any) {
+async function loadIrcSettings(
+  ctx: any,
+  userId: any,
+  defaultState: "stop" | "auto" | "manual" = "stop",
+) {
   const row = await ctx.db
     .query("userSettings")
     .withIndex("by_user", (q: any) => q.eq("userId", userId))
@@ -804,7 +836,7 @@ async function loadIrcSettings(ctx: any, userId: any) {
   if (!ircState && row.ircEnabled !== undefined) {
     ircState = row.ircEnabled ? "auto" : "stop";
   }
-  if (!ircState) ircState = IRC_DEFAULT_SETTINGS.ircState;
+  if (!ircState) ircState = defaultState;
   const ircProvider = (row.ircProvider as "okx" | "binance" | undefined) ?? IRC_DEFAULT_SETTINGS.ircProvider;
   return {
     ircState,
@@ -827,7 +859,12 @@ export const getIrcSettings = query({
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) return { authenticated: false as const, defaults: IRC_DEFAULT_SETTINGS };
     const userId = identity.subject;
-    const settings = await loadIrcSettings(ctx, userId);
+    const actor = (await ctx.db.get(userId as any)) as { role?: string } | null;
+    // IRC en STOP par défaut pour tout le monde ; staff (god/super_admin) :
+    // la simulation testnet du GOD mode est active par défaut (réglage
+    // stocké prioritaire).
+    const isStaff = actor?.role === "god" || actor?.role === "super_admin";
+    const settings = await loadIrcSettings(ctx, userId, isStaff ? "auto" : "stop");
     return { authenticated: true as const, userId, settings };
   },
 });
