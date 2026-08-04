@@ -1,0 +1,15 @@
+User-agent: *
+Allow: /
+Disallow: /dashboard
+Disallow: /fr/dashboard
+Disallow: /en/dashboard
+Disallow: /es/dashboard
+Disallow: /api/
+
+# Pages d'audit (publiques)
+Allow: /audit-stratos-v3.html
+Allow: /audit-public
+# Pages légales
+Allow: /legal
+
+Sitemap: https://stratos.app/sitemap.xml

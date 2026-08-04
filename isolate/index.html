@@ -4,11 +4,13 @@
 <head>
   <meta charset="UTF-8" />
   <link rel="icon" type="image/svg+xml" href="/logo.svg" />
+  <link rel="apple-touch-icon" href="/logo.svg" />
   <link rel="manifest" href="/manifest.webmanifest" />
+  <meta name="application-name" content="TradeYogi" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 
   <!-- Primary SEO -->
-  <meta name="description" content="STRATOS — Console de pilotage, supervision et amélioration continue de vos stratégies de trading automatisé sur OKX et Binance. Dashboard PWA, backtesting, risk management." />
+  <meta name="description" content="TradeYogi — Console de pilotage, supervision et amélioration continue de vos stratégies de trading automatisé sur OKX et Binance. Dashboard PWA, backtesting, risk management." />
   <meta name="robots" content="index, follow" />
   <link rel="canonical" href="https://stratos.freebuff.dev" />
 
@@ -18,20 +20,20 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-  <meta name="apple-mobile-web-app-title" content="STRATOS" />
+  <meta name="apple-mobile-web-app-title" content="TradeYogi" />
 
   <!-- Open Graph -->
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://stratos.freebuff.dev" />
-  <meta property="og:title" content="STRATOS — Console de pilotage de trading automatisé" />
+  <meta property="og:title" content="TradeYogi — Console de pilotage de trading automatisé" />
   <meta property="og:description" content="Dashboard PWA pour piloter, superviser et améliorer vos stratégies de trading automatique sur OKX et Binance." />
   <meta property="og:image" content="/logo.svg" />
-  <meta property="og:site_name" content="STRATOS" />
+  <meta property="og:site_name" content="TradeYogi" />
   <meta property="og:locale" content="fr_FR" />
 
   <!-- Twitter Card -->
   <meta name="twitter:card" content="summary" />
-  <meta name="twitter:title" content="STRATOS — Console de pilotage de trading automatisé" />
+  <meta name="twitter:title" content="TradeYogi — Console de pilotage de trading automatisé" />
   <meta name="twitter:description" content="Dashboard PWA pour piloter vos stratégies de trading automatique sur OKX et Binance." />
   <meta name="twitter:image" content="/logo.svg" />
 
@@ -40,7 +42,7 @@
   {
     "@context": "https://schema.org",
     "@type": "WebApplication",
-    "name": "STRATOS",
+    "name": "TradeYogi",
     "url": "https://stratos.freebuff.dev",
     "description": "Console de pilotage de trading automatisé crypto",
     "applicationCategory": "FinanceApplication",
@@ -65,21 +67,23 @@
     />
   </noscript>
 
-  <!-- Inline critical CSS: ensures first paint is never blank while JS loads -->
+  <!-- Inline critical CSS: ensures first paint is never blank while JS loads.
+       NB : #root doit rester en flux bloc normal — un display:flex avec
+       justify-content:center sur #root casse le centrage de l'app une fois
+       React monté (la largeur devient celle du contenu et la page colle à gauche). -->
   <style>
     html,body{margin:0;padding:0;background:#f7f6f1;color:#1c1b18;font-family:ui-sans-serif,system-ui,-apple-system,sans-serif}
     @media(prefers-color-scheme:dark){html,body{background:#1a1a16;color:#e8e6dd}}
-    #root{min-height:100vh;display:flex;align-items:center;justify-content:center}
-    #root::after{content:"STRATOS";font-size:18px;font-weight:700;letter-spacing:-0.02em;opacity:0.3;animation:pulse 2s infinite}
-    @keyframes pulse{0%,100%{opacity:0.3}50%{opacity:0.6}}
+    #root{min-height:100vh}
   </style>
 
-  <title>STRATOS — Console de pilotage de trading automatisé</title>
-  <script type="module" crossorigin src="/assets/index-DQHLm4Vo.js"></script>
-  <link rel="modulepreload" crossorigin href="/assets/react-vendor-DWmdoNvE.js">
-  <link rel="modulepreload" crossorigin href="/assets/framer-motion-DrmEB3m9.js">
-  <link rel="modulepreload" crossorigin href="/assets/charts-C1B9qOHu.js">
-  <link rel="stylesheet" crossorigin href="/assets/index-PIqeuRmq.css">
+  <title>TradeYogi — Console de pilotage de trading automatisé | OKX · Binance</title>
+  <script type="module" crossorigin src="/assets/index-Bo_ZkgR2.js"></script>
+  <link rel="modulepreload" crossorigin href="/assets/react-vendor-C-f6X06p.js">
+  <link rel="modulepreload" crossorigin href="/assets/framer-motion-7jaDAkVK.js">
+  <link rel="modulepreload" crossorigin href="/assets/charts-BM_LwklL.js">
+  <link rel="modulepreload" crossorigin href="/assets/radix-ui-BkUuR22V.js">
+  <link rel="stylesheet" crossorigin href="/assets/index-CQ7gMTXY.css">
 </head>
 
 <body>
