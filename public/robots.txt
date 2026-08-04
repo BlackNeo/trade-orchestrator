@@ -9,6 +9,8 @@ Disallow: /api/
 # Pages d'audit (publiques)
 Allow: /audit-stratos-v3.html
 Allow: /audit-public
+# Documentation technique publique
+Allow: /tech
 # Pages légales
 Allow: /legal
 

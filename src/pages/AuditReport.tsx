@@ -91,6 +91,8 @@ const AUDITS: AuditEntry[] = [
       "465 tests unitaires (backtest, demo, risk, copilot, RBAC, gestion, live, anti-brute-force, IRC + ML Learner)",
       "V3.3 — IRC : sessions démo auto 30 min–4 h, Co-pilot ML Learner (fullcontrol ≥ 55 %)",
       "V3.3 — Panneau admin IRC + verrou d'installation GOD (procédure email de secours)",
+      "V3.3 — Doc technique publique /tech (architecture & sécurité, sans dévoiler la méthode)",
+      "V3.3 — Fix runtime : CookieBanner sous BrowserRouter + config Vite hmr:false conforme",
     ],
   },
   {

@@ -299,3 +299,28 @@ When using convex, make sure:
 - This includes importing generated files like `@/convex/_generated/server`, `@/convex/_generated/api`
 - Remember to import functions like useQuery, useMutation, useAction, etc. from `convex/react`
 - NEVER have return type validators.
+
+## État du produit — V3.3-FINAL (TAO)
+
+Le produit est scellé et audité **9.9/10 · 465 tests unitaires** (20 fichiers).
+
+### Ce qui est en place
+
+| Bloc | Détail |
+|---|---|
+| **Console PWA** | 21 modules : overview, providers, stratégies, positions, ordres, portefeuille, backtests, analytics, regime, constants engine, maintenance, copilot, risk, signal journal, logs, notifications, roadmap, settings, tests IRC, administration |
+| **Méthode « zen »** | régimes bull / bear / neutre traduits en règles ; 10–15 % = très bon score ; rentable dès 30–40 % de trades gagnés ; euphorie tempérée ; stop recalculé dès 1R |
+| **Garde-fous auto** | emergency brake (drawdown), circuit breaker (volatilité), pause après stop-outs, sortie anticipée des positions stagnantes |
+| **IRC ML Learner** | cycles de test 30 min → 4 h, 3 états (Stop / Auto / Manuel), provider OKX par défaut, auto-tune Co-pilot fullcontrol ≥ 55 % de confiance, journal des décisions |
+| **Sécurité (CES)** | session 5 min d'inactivité, PIN Scrypt + anti brute-force, verrou d'installation GOD (levée par email), ordres signés HMAC + idempotents + confirmation manuelle, placeholders admin supprimés |
+| **Données** | flux WebSocket publics Binance/OKX avec repli complet, mode démo paramétrable pour tous les visiteurs |
+
+### Documentation publique
+
+- `/tech` — documentation technique accessible aux visiteurs (architecture, sécurité, philosophie — sans dévoiler les réglages fins de la méthode)
+- `/audit` + `/audit-public` + `/audit-stratos-v3.html` — rapport d'audit public analysable par IA et moteurs de recherche
+- `/legal/*` — mentions légales, confidentialité, cookies, risques
+
+### Déploiement
+
+Voir `DEPLOY.md` pour la procédure complète VPS OVH (Docker Compose + Caddy + verrou d'installation).
