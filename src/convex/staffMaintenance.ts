@@ -9,10 +9,9 @@
         aucune position/ordre/compte démo ne doit survivre sur un compte
         staff (c'est l'origine des « positions résiduelles ») ;
       - referme les positions IRC orphelines (session clôturée) ;
-      - force `ircState = "auto"` pour le staff (simulation testnet) ;
-      - planifie un tick IRC immédiat → la vue d'ensemble GOD se peuple
-        sans attendre le cron toutes les 5 min (manqué quand le
-        déploiement dev est recyclé avant — symptôme « vue vide »).
+      - ramène `ircState = "stop"` (IRC arrêté par défaut pour tout le
+        monde — zéro consommation en arrière-plan ; le démarrage est
+        manuel : panneau IRC ou bouton « démarrer la simulation »).
 
    2. `adminResetWorkspace` (mutation, GOD only) :
       - purge TOUTE la donnée de test/paper de la base : démo (comptes,
@@ -51,8 +50,7 @@ export const staffLoginSelfHeal = internalMutation({
       demoAccountsDeleted: 0,
       legacyDemoPositionsDeleted: 0,
       orphanIrcPositionsClosed: 0,
-      ircStateSet: false,
-      ircTickScheduled: false,
+      ircStateSetToStop: false,
     };
 
     // 1. Ordres démo — résidu de test pur pour le staff → suppression.
@@ -124,7 +122,9 @@ export const staffLoginSelfHeal = internalMutation({
       }
     }
 
-    // 6. Settings : démo off, IRC auto (simulation testnet du staff).
+    // 6. Settings : démo off, IRC en STOP — zéro consommation en
+    //    arrière-plan. Le démarrage reste manuel (panneau IRC / bouton
+    //    « démarrer la simulation » dans la vue d'ensemble GOD).
     const settings = await ctx.db
       .query("userSettings")
       .withIndex("by_user", (q) => q.eq("userId", args.userId))
@@ -132,20 +132,11 @@ export const staffLoginSelfHeal = internalMutation({
     if (settings) {
       await ctx.db.patch(settings._id, {
         demoMode: false,
-        ircState: "auto",
+        ircState: "stop",
         updatedAt: now,
       });
-      counters.ircStateSet = true;
+      counters.ircStateSetToStop = true;
     }
-
-    // 7. Tick IRC immédiat : la vue d'ensemble GOD se peuple en quelques
-    //    secondes, sans dépendre du cron (déploiement dev recyclé ~2 min).
-    await ctx.scheduler.runAfter(5_000, internal.strategy.ircActions.runForceTickAction, {
-      nowMs: now + 5_000,
-      mode: "fullcontrol",
-      capitalPolicyTier: "small",
-    });
-    counters.ircTickScheduled = true;
 
     return { ok: true, role, counters };
   },
