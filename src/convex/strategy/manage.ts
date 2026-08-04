@@ -24,6 +24,93 @@
 import type { MacroRegime } from "./regime";
 
 // ====================================================================
+// TIER INVESTISSEUR — « permettre à des petits porteurs de bénéficier
+//   de cette logique, à partir d'un investissement minimum. »
+//
+// Le financier : « le pire c'était les marché plat, parce que personne
+//   ne joue sur un marché plat. » Le tier starter rend la méthode
+//   accessible avec un capital de départ modeste, tout en conservant
+//   les mêmes garde-fous zen que les autres tiers.
+// ====================================================================
+
+export type InvestorTier = "starter" | "small" | "standard" | "large";
+
+export interface TierLimits {
+  /** Investissement minimum recommandé (en USD). */
+  minInvestment: number;
+  /** Levier maximum conseillé. */
+  maxLeverage: number;
+  /** Risque maximum par trade (en % du capital). */
+  maxRiskPerTradePct: number;
+  /** Perte journalière maximum (en % du capital). */
+  maxDailyLossPct: number;
+  /** Perte weekly max en % du capital (garde-fou). */
+  maxWeeklyLossPct: number;
+  /** Décrit le tier en langage clair. */
+  label: string;
+  description: string;
+}
+
+export const TIER_LIMITS: Record<InvestorTier, TierLimits> = {
+  starter: {
+    minInvestment: 100,
+    maxLeverage: 2,
+    maxRiskPerTradePct: 0.5,
+    maxDailyLossPct: 1.5,
+    maxWeeklyLossPct: 4,
+    label: "Démarrage",
+    description:
+      "Premier contact avec un capital modeste (100–250 USD). Levier plafonné à 2×, risque par trade 0,5 % — la méthode reste intacte, le sizing protège le buffer.",
+  },
+  small: {
+    minInvestment: 250,
+    maxLeverage: 3,
+    maxRiskPerTradePct: 0.75,
+    maxDailyLossPct: 2,
+    maxWeeklyLossPct: 5,
+    label: "Petit porteur",
+    description:
+      "Pour les investisseurs particuliers qui veulent mettre la méthode au travail avec un capital de 250–1 000 USD. Sizing calibré, levier modéré, journal d'exécution visible.",
+  },
+  standard: {
+    minInvestment: 1000,
+    maxLeverage: 5,
+    maxRiskPerTradePct: 1.0,
+    maxDailyLossPct: 3,
+    maxWeeklyLossPct: 8,
+    label: "Standard",
+    description:
+      "Pour un capital de 1 000 à 10 000 USD. Le sizing reflète la juste part de risque, le journal devient un outil d'apprentissage continu.",
+  },
+  large: {
+    minInvestment: 3000,
+    maxLeverage: 7,
+    maxRiskPerTradePct: 1.5,
+    maxDailyLossPct: 5,
+    maxWeeklyLossPct: 12,
+    label: "Confirmé",
+    description:
+      "Pour un capital supérieur à 10 000 USD. Accès aux leviers plus élevés, exposition croisée multi-paires, réglages fins débloqués.",
+  },
+};
+
+/** Détermine le tier à partir du capital (logique de bord, pas une règle dure). */
+export function investorTierFromCapital(
+  capital: number,
+): { tier: InvestorTier; limits: TierLimits } {
+  if (capital >= TIER_LIMITS.standard.minInvestment * 10) {
+    return { tier: "large", limits: TIER_LIMITS.large };
+  }
+  if (capital >= TIER_LIMITS.standard.minInvestment) {
+    return { tier: "standard", limits: TIER_LIMITS.standard };
+  }
+  if (capital >= TIER_LIMITS.small.minInvestment) {
+    return { tier: "small", limits: TIER_LIMITS.small };
+  }
+  return { tier: "starter", limits: TIER_LIMITS.starter };
+}
+
+// ====================================================================
 // CONFIGURATION — les garde-fous par défaut (modulables par le Master)
 // ====================================================================
 
@@ -349,7 +436,29 @@ export function regimeReadiness(regime: MacroRegime | "unknown" | null | undefin
 }
 
 // ====================================================================
-// 9. P0 — PROJECTION DE COUVERTURE DES FRAIS
+// 9. TIERS + CITATION FINANCIER
+//    « On faisait de l'argent avec des bouts de papiers, mais la finance
+//      en vrai c'est très simple : quand ça monte, tu montes ; quand ça
+//      descend, tu descends ; quand c'est neutre, tu joues pas. On est
+//      des escrocs. » — attribué à un financier légendaire
+//
+// • Bull / Bear → on joue selon le sens du marché (toujours présent).
+// • Neutre      → silence. Le buffer se repose, les frais s'épargnent.
+// • Starter + Small → mêmes garde-fous, sizing calibré pour petits
+//                    porteurs (capital minimum 100 USD / 250 USD).
+// ====================================================================
+
+/** Cite la doctrine du financier pour la rendre lisible côté UI. */
+export const FINANCIER_QUOTE = {
+  text:
+    "On faisait de l'argent avec des bouts de papiers, mais la finance en vrai c'est très simple : quand ça monte, tu montes, quand ça descend, tu descends, quand c'est neutre, tu joues pas.",
+  author: "un financier légendaire",
+  clientRule:
+    "Tenir compte du sens. Manquer un bull run coûte cher. Jouer un marché plat coûte plus cher encore.",
+} as const;
+
+// ====================================================================
+// 9b. P0 — PROJECTION DE COUVERTURE DES FRAIS
 //    Facteur favorable prioritaire ++ : si les frais sont potentiellement
 //    remboursables par un recalcul du SL, on entre.
 //    « Savoir clôturer avant le SL en cas de changement de sentiment. »
@@ -429,6 +538,40 @@ export function projectFeeCoverage(input: FeeCoverageInput): FeeCoverageResult {
   }
 
   return { covered, coverageRatio, maxLossPct, projectedGainPct, verdict, favorable };
+}
+
+// ====================================================================
+// 10. TIER GATING — applique les limites du tier au sizing demandé.
+//     Le Master peut overrider, mais le copilote pointe la dérive.
+// ====================================================================
+
+export interface TieringResult {
+  tier: InvestorTier;
+  limits: TierLimits;
+  /** Sizing corrigé (sera appliqué si le Master n'a pas overridé). */
+  cappedLeverage: number;
+  cappedRiskPct: number;
+  /** Avertissement : capital sous le minimum du tier courant. */
+  underMin: boolean;
+}
+
+/**
+ * Cap le sizing selon le tier. Utilisé par l'exécuteur et le copilote :
+ * tout trade dont le sizing dépassait les limites sera ramené à la borne.
+ */
+export function capForTier(
+  capital: number,
+  requestedLeverage: number,
+  requestedRiskPct: number,
+): TieringResult {
+  const { tier, limits } = investorTierFromCapital(capital);
+  return {
+    tier,
+    limits,
+    cappedLeverage: Math.min(Math.max(1, requestedLeverage), limits.maxLeverage),
+    cappedRiskPct: Math.min(requestedRiskPct, limits.maxRiskPerTradePct),
+    underMin: capital < limits.minInvestment,
+  };
 }
 
 // ====================================================================

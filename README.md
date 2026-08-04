@@ -30,6 +30,35 @@ The convex server has a separate set of environment variables that are accessibl
 Currently, these variables include auth-specific keys: JWKS, JWT_PRIVATE_KEY, and SITE_URL.
 
 
+## État d'esprit (philosophie produit)
+
+> « J'ai construit une petite coupé sport. Le but n'était pas d'aller vite : c'était d'apprendre à aller loin. La finance en vrai c'est très simple : quand ça monte, tu montes, quand ça descend, tu descends, quand c'est neutre, tu joues pas. »
+> — un financier légendaire, rapporté à titre privé
+
+Cette phrase est devenue une **règle d'architecture**, pas un slogan. Chaque décision du système défend l'un de ces principes :
+
+| Régime | Action | Code |
+|---|---|---|
+| **Bull run** confirmé | Présence légitime, sizing légèrement augmenté | `calmMarketGate` oublie le blocage quand `regime === "bull" && adx ≥ 25` |
+| **Bear market** | Sobriété, shorts serrés, risque plafonné à 0,5 % | `soberRisk(regime='bear', requested)` |
+| **Neutre / range** | Silence : pas de signal, cooldown ×2, le buffer se repose | `calmMarketGate` + `signalThrottle('neutral'\|'bear')` |
+| **Euphorique** (extension > 3,5 ATR) | Taille réduite de 50 %, pas augmentée | `temperEuphoria` |
+| 1R atteint | Stop recalculé au point d'entrée (`breakeven`) | `manageStopLevel(inputR=1.0)` |
+| 1,5R atteint | Stop verrouillé à entrée + 0,5R (gain sécurisé) | `manageStopLevel(inputR=1.5)` |
+
+### Tiers petits porteurs (à partir de 100 USD)
+
+La méthode doit rester accessible à tous les investisseurs particuliers, pas seulement aux gros wallets :
+
+| Tier | Capital min. | Levier max | Risque/trade max | Perte journalière max |
+|---|---|---|---|---|
+| **starter** | 100 USD | 2× | 0,5 % | 1,5 % |
+| **small** (petit porteur) | 250 USD | 3× | 0,75 % | 2 % |
+| **standard** | 1 000 USD | 5× | 1 % | 3 % |
+| **large** (confirmé) | 10 000 USD+ | 7× | 1,5 % | 5 % |
+
+Le tier courant est dérivé automatiquement du capital via `investorTierFromCapital(capital)` ; `capForTier(capital, leverage, riskPct)` plafonne le sizing. Le copilote remonte toute dérive en critique (`leverage > limits.maxLeverage`, `risk_per_trade_pct > limits.maxRiskPerTradePct`, etc.). On peut être rentable dès 30–40 % de trades gagnés si le reward compense (`expectancy({ winRate, avgWin, avgLoss })`).
+
 # Using Authentication (Important!)
 
 You must follow these conventions when using authentication.

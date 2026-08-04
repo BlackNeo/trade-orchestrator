@@ -41,6 +41,14 @@ import {
 } from "./manage";
 import type { Provider, TradeHorizon } from "../../lib/trading-data";
 import { MVP_PAIRS, HORIZON_LABEL } from "../../lib/trading-data";
+import {
+  type InvestorTier,
+  type TierLimits,
+  TIER_LIMITS,
+  investorTierFromCapital,
+  capForTier,
+  FINANCIER_QUOTE,
+} from "./manage";
 
 // ====================================================================
 // TYPES
@@ -133,6 +141,8 @@ export interface CopilotContext {
   // Contraintes
   capital: number;
   leverage: number;
+  /** Tier investisseur, déduit du capital si non précisé. */
+  tier?: InvestorTier;
 }
 
 // ====================================================================
@@ -243,6 +253,9 @@ export function analyzeStrategy(
 
   // ---- Gestion de la méthode (Phase 7 — philosophie zen) ----
   findings.push(...checkManagement(ctx, ref, th));
+
+  // ---- Tier investisseur (petits / gros porteurs : petits montants OK) ----
+  findings.push(...checkTierAlignment(ctx));
 
   // ---- NIVEAU 3 : Score & Santé ----
 
@@ -593,10 +606,17 @@ function checkManagement(
   // 3. Marché calme — ne pas jouer, réduire la cadence (libérer le buffer)
   if (ctx.adx !== undefined && ctx.atrPct !== undefined) {
     const gate = calmMarketGate({ adx: ctx.adx, atrPct: ctx.atrPct, regime });
-    if (!gate.tradable && ctx.mode === "live") {
-      f.push(warn("calm_market", `${gate.reason ?? "calme"}`, "attendre",
+    if (!gate.tradable) {
+      f.push(warn(
+        "calm_market",
+        `${gate.reason ?? "calme"}`,
+        "attendre / ralentir",
         gate.reason ?? "Marché trop calme.",
-        "Jouer un marché sans direction, c'est parier. Le buffer se repose, les frais s'épargnent.", "monitor"));
+        // Citation du financier : la doctrine absolue
+        `« ${FINANCIER_QUOTE.text} » ` +
+          `On ne joue pas un marché neutre : le buffer se repose, les frais s'épargnent, et la prochaine oscillation nous retrouve frais.`,
+        "monitor",
+      ));
     }
     const throttle = signalThrottle(regime, Number(paramRec.get("cooldown_bars") ?? 5));
     if (throttle.throttled) {
@@ -620,6 +640,100 @@ function checkManagement(
     f.push(info("risk_taking", "aligné", "maintenir",
       `Signaux alignés (confiance ${((ctx.regimeConfidence ?? 0) * 100).toFixed(0)} %) : la prise de risque est prioritaire tant qu'aucun indicateur bloquant ne contredit (Ichimoku, RSI, MACD, volume).`,
       "On ne réduit pas un trade juste par peur : on le laisse respirer jusqu'à son objectif, garde-fous actifs.", tpOk ? "keep" : "monitor"));
+  }
+
+  return f;
+}
+
+// ====================================================================
+// NIVEAU 2ter — TIER ALIGNMENT (Phase 8 — petits porteurs)
+// ====================================================================
+
+/**
+ * Vérifie que le sizing demandé respecte les bornes du tier investisseur.
+ * Le tier est dérivé du capital si non fourni (capital < 250 USD → starter).
+ *
+ * Citation du financier :
+ *   « On faisait de l'argent avec des bouts de papiers, mais la finance
+ *     en vrai c'est très simple : quand ça monte, tu montes, quand ça
+ *     descend, tu descends, quand c'est neutre, tu joues pas. »
+ *
+ * Le tier starter protège les petits porteurs sans leur demander d'y
+ * connaître davantage : le sizing est borné, le levier plafonné.
+ */
+function checkTierAlignment(ctx: CopilotContext): CopilotFinding[] {
+  const f: CopilotFinding[] = [];
+  const computed = investorTierFromCapital(ctx.capital);
+  const tier: InvestorTier = ctx.tier ?? computed.tier;
+  const limits: TierLimits = TIER_LIMITS[tier];
+  const riskPct = Number(
+    (ctx.params.find((p) => p.key === "risk_per_trade_pct")?.value ?? "1.0"),
+  );
+  const cap = capForTier(ctx.capital, ctx.leverage, riskPct);
+
+  // Investissement sous le minimum du tier : note informative (pas bloquant)
+  if (cap.underMin) {
+    f.push(info(
+      "capital",
+      `${ctx.capital} USD`,
+      `≥ ${limits.minInvestment} USD (${limits.label})`,
+      `Capital inférieur au minimum recommandé du tier ${limits.label} (${limits.minInvestment} USD). ` +
+        `Vous pouvez quand même essayer en démo, mais avec un capital de ${limits.minInvestment} USD le sizing devient plus cohérent.`,
+      `Le tier starter (≥ 100 USD) reste jouable : il limite le levier et le risque par trade pour compenser la taille modeste.`,
+      "monitor",
+    ));
+  }
+
+  if (ctx.leverage > limits.maxLeverage) {
+    f.push(crit(
+      "leverage",
+      `${ctx.leverage}×`,
+      `≤ ${limits.maxLeverage}×`,
+      `Levier ${ctx.leverage}× dépasse la limite du tier ${limits.label} (${limits.maxLeverage}×).`,
+      `Le tier plafonne le levier pour protéger le buffer : un levier plus élevé amplifierait les stop-outs.`,
+      "adjust",
+    ));
+  } else if (ctx.leverage === limits.maxLeverage && tier !== "large") {
+    f.push(info(
+      "leverage",
+      `${ctx.leverage}×`,
+      `≤ ${limits.maxLeverage}×`,
+      `Tier ${limits.label} : vous êtes au plafond de levier (${limits.maxLeverage}×). Considérez un sizing en capital plutôt qu'en levier.`,
+      `Le plancher du tier suivant vous donnerait plus de marge sans augmenter le risque.`,
+      "monitor",
+    ));
+  }
+
+  if (Number.isFinite(riskPct) && riskPct > limits.maxRiskPerTradePct) {
+    f.push(crit(
+      "risk_per_trade_pct",
+      `${riskPct.toFixed(2)} %`,
+      `≤ ${limits.maxRiskPerTradePct.toFixed(2)} %`,
+      `Risque par trade (${riskPct.toFixed(2)} %) dépasse le plafond du tier ${limits.label} (${limits.maxRiskPerTradePct.toFixed(2)} %).`,
+      `Le cap du tier garantit qu'une série de pertes ne vide pas le buffer — c'est un garde-fou, pas une contrainte arbitraire.`,
+      "adjust",
+    ));
+  }
+
+  // Citation du financier — affirmation du tier si le capital est suffisant
+  if (tier === "starter") {
+    f.push(info(
+      "tier",
+      "starter",
+      "small (≥ 250 USD)",
+      `Capital de ${ctx.capital} USD : tier starter (mise en bouche). Vous appliquez la méthode avec un sizing calibré ; passez à ≥ ${TIER_LIMITS.small.minInvestment} USD pour débloquer le tier « petit porteur ».`,
+      `Tout le monde commence petit : ce que le financier appelait « bouts de papiers » peut devenir un capital entier en gardant la même discipline.`,
+      "keep",
+    ));
+  } else if (tier === "small") {
+    f.push(info(
+      "tier",
+      "small",
+      "standard (≥ 1 000 USD)",
+      `Tier « petit porteur » (${ctx.capital} USD) : sizing 0,75 % / trade, levier 3× max, c'est la porte d'entrée officielle pour les investisseurs particuliers.`,
+      `${FINANCIER_QUOTE.clientRule}`,
+      "keep",
+    ));
   }
 
   return f;
@@ -666,6 +780,15 @@ function buildSummary(
     disable: "🛑 Désactivation — la constance l'emporte sur l'espoir",
   };
 
+  // Citation du financier si le régime est neutre (silence) ou bull (présence)
+  const regimeLine = ctx.regime === "neutral"
+    ? `« Quand c'est neutre, on joue pas. » Le copilote recommande une pause jusqu'au prochain signal de direction.`
+    : ctx.regime === "bull"
+      ? `« Quand ça monte, tu montes. » Confiance ≥ ${((ctx.regimeConfidence ?? 0) * 100).toFixed(0)} % : la présence est légitime.`
+      : ctx.regime === "bear"
+        ? `« Quand ça descend, tu descends. » Sobriété requise : risque plafonné, stops élargis.`
+        : ``;
+
   // Voie du Yogi : si le sentiment (metrics) est corrélé, on y va sans hésiter
   const yogiLine = health === "valid"
     ? "\n\nLe sentiment est corrélé par les metrics : la voie est claire. On y va, on n'hésite pas."
@@ -677,6 +800,7 @@ function buildSummary(
     `${healthLabel[health]} — Score Copilot : ${score}/100`,
     `${ctx.strategyName} · ${ctx.pair} · ${ctx.timeframe} · mode ${ctx.mode}`,
     ctx.regime ? `Régime : ${ctx.regime} (confiance ${((ctx.regimeConfidence ?? 0) * 100).toFixed(0)}%)` : "",
+    regimeLine,
     `${critCount} critique(s) · ${warnCount} avertissement(s) · ${infoCount} information(s)`,
     findings.length === 0 ? "Aucun problème détecté. Le marché parle, la stratégie écoute." : "",
     yogiLine,

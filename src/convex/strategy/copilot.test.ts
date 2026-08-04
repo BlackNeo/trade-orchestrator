@@ -149,3 +149,82 @@ describe("analyzeStrategy — findings", () => {
     expect(r.summary.length).toBeGreaterThan(5);
   });
 });
+
+describe("analyzeStrategy — tier investisseur (petits porteurs)", () => {
+  it("capital 150 USD → tier starter, finding capital", () => {
+    const r = analyzeStrategy(ctx({ capital: 150 }));
+    expect(r.findings.some((f) => f.title.includes("capital"))).toBe(true);
+  });
+
+  it("capital 600 USD → tier small, finding 'tier small'", () => {
+    const r = analyzeStrategy(ctx({ capital: 600 }));
+    expect(r.findings.some((f) => f.title.toLowerCase().includes("small"))).toBe(true);
+  });
+
+  it("levier 7× avec capital 150 USD → critique (dépasse starter.maxLeverage)", () => {
+    const r = analyzeStrategy(ctx({ capital: 150, leverage: 7 }));
+    expect(r.findings.some((f) => f.title.includes("leverage") && f.severity === "critical")).toBe(true);
+  });
+
+  it("risk_per_trade_pct = 5 % avec capital 150 USD → critique (dépasse 0,5 %)", () => {
+    const r = analyzeStrategy(ctx({
+      capital: 150,
+      params: [{ key: "risk_per_trade_pct", value: "5" }],
+    }));
+    expect(r.findings.some((f) => f.title.includes("risk_per_trade_pct") && f.severity === "critical")).toBe(true);
+  });
+
+  it("risk_per_trade_pct = 0,5 % avec capital 600 USD → pas de critique tier", () => {
+    const r = analyzeStrategy(ctx({
+      capital: 600,
+      leverage: 2,
+      params: [{ key: "risk_per_trade_pct", value: "0.5" }],
+    }));
+    const tierCrits = r.findings.filter(
+      (f) => f.severity === "critical" && (f.title.includes("risk_per_trade_pct") || f.title.includes("leverage")),
+    );
+    expect(tierCrits.length).toBe(0);
+  });
+
+  it("capital 600 USD → tier small : on cite la doctrine du financier dans le finding", () => {
+    const r = analyzeStrategy(ctx({ capital: 600, leverage: 2 }));
+    const tierFinding = r.findings.find((f) => f.title.includes("small"));
+    expect(tierFinding).toBeDefined();
+    expect(tierFinding!.detail).toContain("petit porteur");
+  });
+});
+
+describe("analyzeStrategy — citation du financier et doctrine 'marché plat = silence'", () => {
+  it("régime neutre → résumé cite la doctrine 'quand c'est neutre, on joue pas'", () => {
+    const r = analyzeStrategy(ctx({
+      regime: "neutral",
+      params: [{ key: "atr_stop", value: "2" }],
+      adx: 14,
+      atrPct: 0.3,
+    }));
+    expect(
+      r.summary.includes("neutre") && r.summary.includes("joue pas"),
+    ).toBe(true);
+  });
+
+  it("bull run → résumé contient la citation 'tu montes'", () => {
+    const r = analyzeStrategy(ctx({
+      regime: "bull",
+      regimeConfidence: 0.8,
+      winRate: 50,
+      trades30d: 20,
+      pnl30dPct: 8,
+    }));
+    expect(r.summary).toContain("tu montes");
+  });
+
+  it("marché baissier → résumé contient 'tu descends' et la sobriété", () => {
+    const r = analyzeStrategy(ctx({
+      regime: "bear",
+      regimeConfidence: 0.7,
+      leverage: 2,
+      params: [{ key: "risk_per_trade_pct", value: "0.5" }],
+    }));
+    expect(r.summary).toContain("tu descends");
+  });
+});

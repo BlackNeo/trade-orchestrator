@@ -12,6 +12,10 @@ import {
   signalThrottle,
   regimeReadiness,
   managementConfigFromParams,
+  TIER_LIMITS,
+  investorTierFromCapital,
+  capForTier,
+  FINANCIER_QUOTE,
 } from "./manage";
 
 /* ============================================================
@@ -192,6 +196,122 @@ describe("regimeReadiness — ne pas rater un bull run", () => {
     expect(regimeReadiness("bear")).toBe(0.6);
     expect(regimeReadiness("neutral")).toBe(0.0);
     expect(regimeReadiness(null)).toBe(0.0);
+  });
+});
+
+describe("TIER_LIMITS — capital minimum pour petits porteurs", () => {
+  it("définit 4 tiers : starter (100) → small (250) → standard (1000) → large (3000+)", () => {
+    expect(TIER_LIMITS.starter.minInvestment).toBe(100);
+    expect(TIER_LIMITS.small.minInvestment).toBe(250);
+    expect(TIER_LIMITS.standard.minInvestment).toBe(1000);
+    expect(TIER_LIMITS.large.minInvestment).toBe(3000);
+  });
+
+  it("starter : levier 2× / 0,5 % par trade / 1,5 % perte journalière max", () => {
+    expect(TIER_LIMITS.starter.maxLeverage).toBe(2);
+    expect(TIER_LIMITS.starter.maxRiskPerTradePct).toBe(0.5);
+    expect(TIER_LIMITS.starter.maxDailyLossPct).toBe(1.5);
+  });
+
+  it("small : levier 3× / 0,75 % par trade / 2 % perte journalière max", () => {
+    expect(TIER_LIMITS.small.maxLeverage).toBe(3);
+    expect(TIER_LIMITS.small.maxRiskPerTradePct).toBe(0.75);
+    expect(TIER_LIMITS.small.maxDailyLossPct).toBe(2);
+  });
+
+  it("chaque tier porte un label et une description", () => {
+    expect(TIER_LIMITS.starter.label).toBe("Démarrage");
+    expect(TIER_LIMITS.small.label).toBe("Petit porteur");
+    expect(TIER_LIMITS.standard.label).toBe("Standard");
+    expect(TIER_LIMITS.large.label).toBe("Confirmé");
+    for (const t of Object.values(TIER_LIMITS)) {
+      expect(t.description.length).toBeGreaterThan(20);
+    }
+  });
+});
+
+describe("investorTierFromCapital — dérive le tier à partir du capital", () => {
+  it("capital 50 USD → starter", () => {
+    const r = investorTierFromCapital(50);
+    expect(r.tier).toBe("starter");
+    expect(r.limits.minInvestment).toBe(100);
+  });
+
+  it("capital 150 USD → starter (en dessous de 250)", () => {
+    const r = investorTierFromCapital(150);
+    expect(r.tier).toBe("starter");
+  });
+
+  it("capital 250 USD → small (porte d'entrée petit porteur)", () => {
+    const r = investorTierFromCapital(250);
+    expect(r.tier).toBe("small");
+  });
+
+  it("capital 999 USD → small", () => {
+    expect(investorTierFromCapital(999).tier).toBe("small");
+  });
+
+  it("capital 1 000 USD → standard", () => {
+    const r = investorTierFromCapital(1000);
+    expect(r.tier).toBe("standard");
+  });
+
+  it("capital 10 000 USD → large (à partir de 10× standard)", () => {
+    expect(investorTierFromCapital(10000).tier).toBe("large");
+  });
+
+  it("capital 100 000 USD → large", () => {
+    expect(investorTierFromCapital(100000).tier).toBe("large");
+  });
+});
+
+describe("capForTier — plafonne le sizing selon le tier", () => {
+  it("starter : levier 5× demandé → ramené à 2×", () => {
+    const r = capForTier(150, 5, 1.5);
+    expect(r.cappedLeverage).toBe(2);
+    expect(r.tier).toBe("starter");
+    expect(r.underMin).toBe(false);
+  });
+
+  it("starter : risque 2 % demandé → ramené à 0,5 %", () => {
+    const r = capForTier(150, 1, 2);
+    expect(r.cappedRiskPct).toBe(0.5);
+  });
+
+  it("small : risque 1,5 % demandé → ramené à 0,75 %", () => {
+    const r = capForTier(500, 1, 1.5);
+    expect(r.cappedRiskPct).toBe(0.75);
+    expect(r.tier).toBe("small");
+  });
+
+  it("standard : respects the requested limits", () => {
+    const r = capForTier(2000, 3, 0.9);
+    expect(r.tier).toBe("standard");
+    expect(r.cappedLeverage).toBe(3);
+    expect(r.cappedRiskPct).toBe(0.9);
+  });
+
+  it("levier 0 → ramené au minimum 1×", () => {
+    const r = capForTier(500, 0, 0.5);
+    expect(r.cappedLeverage).toBe(1);
+  });
+
+  it("capital sous le minimum du tier courant → underMin true", () => {
+    const r = capForTier(50, 1, 0.5);
+    expect(r.underMin).toBe(true);
+    expect(r.tier).toBe("starter");
+  });
+});
+
+describe("FINANCIER_QUOTE — citation du financier légendaire", () => {
+  it("contient la doctrine des trois états (monte / descend / neutre)", () => {
+    expect(FINANCIER_QUOTE.text).toContain("neutre");
+    expect(FINANCIER_QUOTE.text).toContain("tu joues pas");
+  });
+
+  it("règle cliente claire : tenir compte du sens, pas du bruit", () => {
+    expect(FINANCIER_QUOTE.clientRule).toContain("bull run");
+    expect(FINANCIER_QUOTE.clientRule).toContain("plat");
   });
 });
 

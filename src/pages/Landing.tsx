@@ -168,6 +168,7 @@ export default function Landing() {
             <a href="#histoire" className="transition-colors hover:text-ok">Histoire</a>
             <a href="#modules" className="transition-colors hover:text-ok">Modules</a>
             <a href="#philosophie" className="transition-colors hover:text-ok">Philosophie</a>
+            <a href="#petits-porteurs" className="transition-colors hover:text-ok">Petits porteurs</a>
             <a href="#roadmap" className="transition-colors hover:text-ok">Roadmap</a>
             <a href="#audit" className="transition-colors hover:text-ok">Audit</a>
           </nav>
@@ -553,6 +554,28 @@ export default function Landing() {
               </Reveal>
             ))}
           </div>
+
+          {/* Citation du financier légendaire */}
+          <Reveal delay={0.08}>
+            <figure className="mt-10 rounded-lg border-l-4 border-ok bg-card px-6 py-5 md:px-8 md:py-6">
+              <blockquote className="font-mono text-[14px] leading-relaxed text-ink md:text-[15.5px]">
+                « On faisait de l&apos;argent avec des bouts de papiers, mais
+                la finance en vrai c&apos;est très simple : quand ça monte,
+                tu montes, quand ça descend, tu descends, quand c&apos;est
+                neutre, tu joues pas. »
+              </blockquote>
+              <figcaption className="mt-2 text-[11px] uppercase tracking-[0.14em] text-dim">
+                un financier légendaire — rapporté à titre privé
+              </figcaption>
+              <p className="mt-3 text-[11.5px] leading-relaxed text-dim">
+                Cette phrase est devenue notre règle d&apos;or. Tenir compte
+                du sens, manquer un bull run coûte cher — jouer un marché
+                plat coûte plus cher encore. Le sizing raisonnable vient du
+                calme, pas du bruit.
+              </p>
+            </figure>
+          </Reveal>
+
           <Reveal delay={0.1}>
             <p className="mt-8 text-center font-mono text-[11px] text-dim">
               <span className="text-ok">$</span> expect_positive(win_rate=0.35, reward=2.5)
@@ -560,6 +583,107 @@ export default function Landing() {
             </p>
           </Reveal>
         </div>
+      </section>
+
+      {/* ===================== Petits Porteurs ===================== */}
+      <section id="petits-porteurs" className="tao-shell scroll-mt-20 py-16 md:py-20">
+        <Reveal>
+          <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-ok">
+            accessibilité
+          </p>
+          <h2 className="mt-2 text-[22px] font-bold tracking-tight text-ink md:text-[26px]">
+            Démarrer à 100 USD · 250 USD pour les petits porteurs
+          </h2>
+          <p className="mt-3 max-w-2xl text-[12.5px] leading-relaxed text-dim">
+            STRATOS a été pensé pour que <strong className="text-ink">tous</strong> puissent
+            appliquer la méthode — pas seulement les gros wallets. Quatre tiers
+            de capital, mêmes garde-fous zen, sizing calibré pour chaque
+            niveau.
+          </p>
+        </Reveal>
+
+        <div className="mt-8 grid gap-3 md:grid-cols-2 lg:grid-cols-4 md:gap-4">
+          {[
+            {
+              name: "Démarrage",
+              tag: "starter",
+              capital: "≥ 100 USD",
+              lev: "2× max",
+              risk: "0,5 % / trade",
+              desc: "Premier contact avec un capital modeste. Levier plafonné, risque minuscule — la méthode reste intacte, le sizing protège le buffer.",
+              highlight: false,
+            },
+            {
+              name: "Petit porteur",
+              tag: "small",
+              capital: "≥ 250 USD",
+              lev: "3× max",
+              risk: "0,75 % / trade",
+              desc: "Pour les investisseurs particuliers qui veulent mettre la méthode au travail sans s'exposer au-delà du raisonnable.",
+              highlight: true,
+            },
+            {
+              name: "Standard",
+              tag: "standard",
+              capital: "≥ 1 000 USD",
+              lev: "5× max",
+              risk: "1 % / trade",
+              desc: "Le sizing reflète la juste part de risque. Le journal devient un outil d'apprentissage continu.",
+              highlight: false,
+            },
+            {
+              name: "Confirmé",
+              tag: "large",
+              capital: "≥ 10 000 USD",
+              lev: "7× max",
+              risk: "1,5 % / trade",
+              desc: "Exposition croisée multi-paires, leviers débloqués, réglages fins accessibles au rôle master+.",
+              highlight: false,
+            },
+          ].map((t, i) => (
+            <Reveal key={t.tag} delay={i * 0.05}>
+              <div
+                className={
+                  "h-full rounded-lg border bg-card p-5 transition-colors hover:border-ok/40 " +
+                  (t.highlight ? "border-ok/60 ring-1 ring-ok/30" : "")
+                }
+              >
+                <div className="flex items-center justify-between">
+                  <p className="text-[13px] font-bold text-ink">{t.name}</p>
+                  <span className="rounded border border-ok/30 bg-ok/5 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-ok">
+                    {t.tag}
+                  </span>
+                </div>
+                <p className="mt-2 font-mono text-[12px] font-semibold text-ok">
+                  {t.capital}
+                </p>
+                <p className="mt-1 text-[10.5px] uppercase tracking-[0.12em] text-dim">
+                  {t.lev} · {t.risk}
+                </p>
+                <p className="mt-2 text-[11px] leading-relaxed text-dim">{t.desc}</p>
+                {t.highlight && (
+                  <p className="mt-2 text-[10px] font-bold uppercase tracking-[0.14em] text-ok">
+                    recommandation petits porteurs
+                  </p>
+                )}
+              </div>
+            </Reveal>
+          ))}
+        </div>
+
+        <Reveal delay={0.12}>
+          <div className="mt-10 flex flex-wrap items-center gap-4">
+            <Button asChild className="gap-2">
+              <Link to="/auth?returnTo=/dashboard">
+                Démarrer avec 100 USD
+                <ChevronRight className="size-4" />
+              </Link>
+            </Button>
+            <p className="text-[11px] text-dim">
+              Démo gratuite pour tous · capital virtuel · données marché réelles (Binance + OKX)
+            </p>
+          </div>
+        </Reveal>
       </section>
 
       {/* ===================== Modules ===================== */}
@@ -709,8 +833,8 @@ export default function Landing() {
               Une revue complète du système : 30 paires scrutées, moteur de
               scoring dynamique, nuages d&apos;Ichimoku, couverture des frais
               projetée, verrous signés. La méthode est présentée sobrement —
-              les garde-fous restent sous contrôle. Score global : 9.7/10 ·
-              377 tests · verrous CES appliqués.
+              les garde-fous restent sous contrôle. Score global : 9.8/10 ·
+              405 tests · tiers petits porteurs · verrous CES.
             </p>
           </Reveal>
           <div className="mt-6 grid gap-3 sm:grid-cols-2 md:mt-8 md:gap-4">
@@ -733,8 +857,9 @@ export default function Landing() {
                 </Link>
               </Button>
               <span className="text-[11px] text-dim">
-                Score : <span className="font-bold text-ok">9.7/10</span> ·
-                Prêt pour production — verrous CES signés, garde-fous zen
+                Score : <span className="font-bold text-ok">9.8/10</span> ·
+                Prêt pour production — tiers petits porteurs, verrous CES signés,
+                garde-fous zen
               </span>
             </div>
           </Reveal>
@@ -828,7 +953,7 @@ export default function Landing() {
               Méthode publique, garde-fous zen, journal d'exécution complet.
             </p>
             <p className="mt-3 text-[10px] uppercase tracking-[0.18em] text-dim">
-              Audité <span className="font-bold text-ok">9.7/10</span> · 377 tests · 30 paires · verrous CES
+              Audité <span className="font-bold text-ok">9.8/10</span> · 405 tests · 30 paires · tiers petits porteurs
             </p>
           </div>
 

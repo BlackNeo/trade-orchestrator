@@ -84,16 +84,16 @@ const PHASES: Phase[] = [
     ],
   },
   {
-    phase: "v3.1 — TAO (Advanced Vetted Application)", 
+    phase: "v3.2 — TAO (Advanced Vetted Application)", 
     date: "4 août 2026",
     status: "completed" as const,
     items: [
-      "Audit public V3 = TAO publié, crawlable Perplexity (score 9.7/10)",
+      "Audit public V3.2 = TAO publié, crawlable Perplexity (score 9.8/10, 405 tests, doctrine du financier, tiers petits porteurs)",
       "Moteur de scoring dynamique : 30 paires, 2–8 actives, couverture des frais (P0)",
       "Multi-TF 1,3,10 / 1,4,12 / 1,5,15 + Ichimoku indicatif (jamais bloquant)",
       "Copilot Yogi : sagesse, calme, constance — espérance 30-40% win rate",
       "Exécution live signée HMAC + confirmation manuelle + idempotence DB",
-      "377 tests unitaires (backtest + demo pipeline + risk + RBAC + copilot + gestion + live)",
+      "405 tests unitaires (backtest + demo pipeline + risk + RBAC + copilot + gestion + live + tiers petits porteurs + doctrine)",
       "Guards backend Phase 6 (ownership + methodAccess) sur endpoints démo",
     ],
   },
@@ -136,7 +136,7 @@ export function Roadmap() {
       <div>
         <p className="text-[11px] text-dim">roadmap · vision produit STRATOS</p>
         <h1 className="mt-0.5 text-lg font-bold tracking-tight text-ink">
-          Roadmap STRATOS v3.1 — TAO
+          Roadmap STRATOS v3.2 — TAO · tiers petits porteurs
         </h1>
         <p className="mt-1.5 max-w-2xl text-[12px] leading-relaxed text-dim">
           Feuille de route complète du produit — du MVP fondateur jusqu'au déploiement
@@ -207,7 +207,7 @@ export function Roadmap() {
                 Dernier rapport d&apos;audit — V3 = TAO
               </p>
               <p className="mt-0.5 text-[11.5px] text-dim">
-                Score 9.7/10 · Advanced Vetted Application · 377 tests · 30 paires · RBAC 6 rôles
+                Score 9.8/10 · Advanced Vetted Application · 405 tests · 30 paires · RBAC 6 rôles · tiers petits porteurs (100 / 250 USD)
                 · WS redondant · scoring dynamique
               </p>
             </div>

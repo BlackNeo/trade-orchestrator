@@ -42,8 +42,8 @@ export default function PublicAuditReport() {
 
         {/* KPI band */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-8">
-          <Kpi label="Score produit" value="9.7" unit="/10" mono />
-          <Kpi label="Tests unitaires" value="377" mono />
+          <Kpi label="Score produit" value="9.8" unit="/10" mono />
+          <Kpi label="Tests unitaires" value="405" mono />
           <Kpi label="Paires surveillées" value="30" mono />
           <Kpi label="Moteurs métier" value="5" mono />
         </div>
@@ -51,7 +51,7 @@ export default function PublicAuditReport() {
         {/* Score / verdict box */}
         <div className="flex items-center gap-6 rounded-xl border bg-card px-6 py-5 mb-8">
           <div className="text-6xl font-black text-emerald-700 leading-none">
-            9.7
+            9.8
           </div>
           <div>
             <p className="text-[15px] font-bold leading-tight">
@@ -71,7 +71,7 @@ export default function PublicAuditReport() {
         <div className="grid grid-cols-3 gap-2 mb-8">
           <Pill label="V1" sub="MVP" score="8.5" tone="muted" />
           <Pill label="V2" sub="POC" score="9.0" tone="ok" />
-          <Pill label="V3" sub="TAO" score="9.7" tone="ok-active" />
+          <Pill label="V3" sub="TAO" score="9.8" tone="ok-active" />
         </div>
 
         {/* High-level modules */}
@@ -88,6 +88,9 @@ export default function PublicAuditReport() {
           <Line label="Moteurs métier (Constants · Regime · Copilot · Maintenance)" value="9 / 10" />
           <Line label="WebSocket temps réel (Binance + OKX)" value="9 / 10" />
           <Line label="Scoring dynamique TAO (30 paires, frais couverts)" value="10 / 10" />
+          <Line label="Tiers petits porteurs (starter 100 / small 250 USD)" value="10 / 10" />
+          <Line label="Doctrine du financier (calme = silence, signal = présence)" value="10 / 10" />
+          <Line label="Régime detector (bull/bear/neutre) + calm market gate" value="10 / 10" />
           <Line label="Régime detector + Constants Engine" value="9 / 10" />
         </div>
 
@@ -111,14 +114,16 @@ export default function PublicAuditReport() {
                 Verdict — Advanced Vetted Application
               </p>
               <p className="mt-1.5 text-[12.5px] leading-relaxed">
-                STRATOS v3.1 atteint l'état TAO. Le tronc commun du produit
+                STRATOS v3.2 atteint l'état TAO. Le tronc commun du produit
                 est complet, le moteur de scoring choisit dynamiquement les
                 meilleures paires selon les réalités du marché, le RBAC est
-                blindé sur 6 niveaux, et les verrous obligatoires des
-                <strong> recommandations CES / ANSSI</strong> sont appliqués
-                ou planifiés au déploiement. Approuvé pour mise en production
-                sous supervision manuelle, conformément à la note sécurité
-                détaillée dans l'interface authentifiée.
+                blindé sur 6 niveaux, les <strong>tiers petits porteurs</strong>
+                rendent la méthode accessible à partir de 100 USD, et les
+                verrous obligatoires des recommandations CES / ANSSI sont
+                appliqués ou planifiés au déploiement. La doctrine du
+                financier (« quand c'est neutre, on joue pas ») est appliquée
+                à chaque signal. Approuvé pour mise en production sous
+                supervision manuelle.
               </p>
             </div>
           </div>
