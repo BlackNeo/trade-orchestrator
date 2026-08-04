@@ -4,7 +4,7 @@
    + Force run now + notifications.
    ============================================================ */
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import {
@@ -18,6 +18,8 @@ import {
   RefreshCcw,
   Settings2,
   Square,
+  Timer,
+  Radio,
   Zap,
 } from "lucide-react";
 import { SectionHeading } from "@/components/terminal/SectionHeading";
@@ -141,6 +143,16 @@ export function IrcAdmin() {
 
   const sessions = (lastSessions as any[]) ?? [];
   const tune = (autoTuneLog as any[]) ?? [];
+  const activeSession = sessions.find((s) => !s.closedAt && s.endsAt > Date.now());
+  const ircEvents = useQuery(
+    api.strategy.ircActions.getIrcEvents,
+    activeSession ? { sessionId: activeSession._id, n: 30 } : "skip",
+  );
+  const [clockMs, setClockMs] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setClockMs(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const statePill = {
     stop: { tone: "muted" as const, label: "Stop", pulse: false },
@@ -253,6 +265,64 @@ export function IrcAdmin() {
         )}
       </div>
 
+      {/* ==================== POC OBSERVABLE ==================== */}
+      <div className="rounded-md border border-ok/40 bg-ok/[0.04] p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div className="flex items-center gap-2">
+            <Radio className="size-4 text-ok" />
+            <h3 className="text-[12px] font-semibold tracking-tight text-ink">POC simulation observable</h3>
+            {activeSession && <Pill tone="ok" pulse>RUNNING · PAPER</Pill>}
+          </div>
+          <span className="text-[10px] text-dim">aucun ordre réel · données réactives</span>
+        </div>
+        {!activeSession ? (
+          <div className="rounded border border-dashed border-ink/30 bg-card/30 p-4 text-center text-[11.5px] text-dim">
+            <Timer className="mx-auto mb-1 size-4" />
+            Aucune session IRC active. Passez en Auto et lancez un compte démo ; le prochain tick
+            créera une session de 30 min à 4 h.
+          </div>
+        ) : (() => {
+          const elapsed = Math.max(0, clockMs - activeSession.startedAt);
+          const remaining = Math.max(0, activeSession.endsAt - clockMs);
+          const progress = Math.min(100, Math.max(0, (elapsed / Math.max(1, activeSession.durationSec * 1000)) * 100));
+          const formatClock = (ms: number) => {
+            const total = Math.floor(ms / 1000);
+            const h = Math.floor(total / 3600);
+            const m = Math.floor((total % 3600) / 60);
+            const s = total % 60;
+            return h > 0 ? `${h}h ${String(m).padStart(2, "0")}m` : `${m}m ${String(s).padStart(2, "0")}s`;
+          };
+          return (
+            <div className="space-y-3">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                <Metric label="Mise" value={`${Number(activeSession.capitalUsd ?? 0).toLocaleString("fr-FR")} USD`} />
+                <Metric label="Durée" value={`${Math.round(activeSession.durationSec / 60)} min`} />
+                <Metric label="Écoulé" value={formatClock(elapsed)} />
+                <Metric label="Restant" value={formatClock(remaining)} accent />
+              </div>
+              <div className="h-2 overflow-hidden rounded-full bg-ink/10">
+                <div className="h-full rounded-full bg-ok transition-all" style={{ width: `${progress}%` }} />
+              </div>
+              <div className="grid gap-2 text-[11px] sm:grid-cols-2 lg:grid-cols-4">
+                <div><span className="text-dim">Pair</span> <strong className="font-mono text-ink">{activeSession.pair}</strong></div>
+                <div><span className="text-dim">Provider</span> <strong className="font-mono text-ink">{(activeSession.provider ?? ircProvider).toUpperCase()}</strong></div>
+                <div><span className="text-dim">Signal</span> <strong className="font-mono text-ok">{activeSession.currentSignal ?? "—"}</strong></div>
+                <div><span className="text-dim">Action</span> <strong className="font-mono text-ink">{activeSession.currentAction ?? "WAIT"}</strong></div>
+              </div>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 border-t border-ok/20 pt-3">
+                <Metric label="Prix simulé" value={activeSession.currentPrice ? activeSession.currentPrice.toFixed(4) : "—"} />
+                <Metric label="Equity IRC" value={activeSession.currentEquity ? `${activeSession.currentEquity.toFixed(2)} USD` : "—"} />
+                <Metric label="PnL courant" value={activeSession.currentPnlPct !== undefined ? `${activeSession.currentPnlPct >= 0 ? "+" : ""}${activeSession.currentPnlPct.toFixed(3)} %` : "—"} accent />
+                <Metric label="Ticks / événements" value={`${activeSession.ticksProcessed ?? 0} / ${(ircEvents as any[] | undefined)?.length ?? 0}`} />
+              </div>
+              <p className="text-[10px] text-dim">
+                Simulation alimentée par le cron IRC · dernier tick : {activeSession.lastTickAt ? new Date(activeSession.lastTickAt).toLocaleTimeString("fr-FR") : "en attente"} · les ordres paper/equity alimentent les vues démo réactives.
+              </p>
+            </div>
+          );
+        })()}
+      </div>
+
       {/* ==================== PARAMÈTRES ==================== */}
       <div className="rounded-md border border-ink/30 bg-card/40 p-4">
         <div className="mb-3 flex items-center gap-2">
@@ -319,6 +389,40 @@ export function IrcAdmin() {
           </button>
         </div>
       </div>
+
+      {/* ==================== TIMELINE IRC ==================== */}
+      {activeSession && (
+        <div className="rounded-md border border-ink/30 bg-card/40 p-4">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Activity className="size-3 text-ok" />
+              <h3 className="text-[12px] font-semibold tracking-tight text-ink">Contenu en action</h3>
+            </div>
+            <span className="text-[10px] text-dim">timeline IRC · session {activeSession._id.toString().slice(-6)}</span>
+          </div>
+          {!(ircEvents as any[])?.length ? (
+            <div className="rounded border border-dashed border-ink/30 bg-card/30 p-3 text-center text-[11px] text-dim">
+              Premier événement en attente du prochain tick de simulation.
+            </div>
+          ) : (
+            <div className="max-h-72 space-y-1.5 overflow-y-auto pr-1">
+              {(ircEvents as any[]).map((event) => (
+                <div key={event._id} className="grid grid-cols-[auto_1fr] gap-2 rounded border border-ink/15 bg-card/30 px-2.5 py-2 text-[11px]">
+                  <span className="font-mono text-[10px] text-dim">{new Date(event.timestamp).toLocaleTimeString("fr-FR")}</span>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Pill tone={event.action === "WAIT" ? "muted" : "ok"}>{event.kind}</Pill>
+                      {event.signal && <span className="font-mono text-ok">{event.signal}</span>}
+                      {event.price !== undefined && <span className="font-mono text-dim">@ {Number(event.price).toFixed(4)}</span>}
+                    </div>
+                    <p className="mt-0.5 break-words text-dim">{event.message}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* ==================== DERNIÈRES EXÉCUTIONS ==================== */}
       <div className="rounded-md border border-ink/30 bg-card/40 p-4">
@@ -478,6 +582,15 @@ export function IrcAdmin() {
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+function Metric({ label, value, accent = false }: { label: string; value: string; accent?: boolean }) {
+  return (
+    <div className="rounded border border-ink/15 bg-card/40 px-2.5 py-2">
+      <p className="text-[9px] uppercase tracking-[0.14em] text-dim">{label}</p>
+      <p className={cn("mt-0.5 truncate font-mono text-[12px] font-semibold", accent ? "text-ok" : "text-ink")}>{value}</p>
     </div>
   );
 }

@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useOrdersEnriched, useLogs } from "@/hooks/use-business";
 import { useAccountOrders } from "@/hooks/use-exchange";
+import { useDemoOrders } from "@/hooks/use-demo";
 import { useLiveTickers } from "@/hooks/use-live-tickers";
 import { ORDERS, fmtNum, fmtPrice, type OrderStatus } from "@/lib/trading-data";
 import { cn } from "@/lib/utils";
@@ -56,30 +57,51 @@ const FILTERS = [
 export function Orders() {
   const { tickers: liveTickers } = useLiveTickers();
   const { orders: liveOrders, isLoading: liveLoading } = useAccountOrders();
-  const { orders: enrichedOrders, stats, isLoading: enrichedLoading } = useOrdersEnriched();
+  const { orders: enrichedOrders, isLoading: enrichedLoading } = useOrdersEnriched();
+  const { orders: demoOrders, isLoading: demoLoading } = useDemoOrders(50);
   const { logs } = useLogs("ORDER", 20);
 
-  const real = enrichedOrders.length > 0 || liveOrders.length > 0;
-  const source = enrichedOrders.length > 0 ? enrichedOrders : liveOrders;
-  const displayOrders = real
-    ? source.map((o: any) => ({
-        id: o.orderId,
-        time: o.timestamp,
-        strategy: o.linkedStrategyId ?? "—",
-        pair: o.symbol,
-        side: o.side,
-        type: o.type,
-        price: o.price,
-        qty: o.qty,
-        filledQty: o.filledQty ?? (o.status === "FILLED" ? o.qty : 0),
-        avgFillPrice: o.avgFillPrice,
-        status: o.status,
-        provider: o.provider,
-        error: o.error,
-        retries: o.retries ?? 0,
-        cancelable: o.status === "NEW" || o.status === "PARTIALLY_FILLED" || o.status === "PENDING",
-        positionId: o.linkedPositionId,
-      }))
+  const exchangeSource = enrichedOrders.length > 0 ? enrichedOrders : liveOrders;
+  const exchangeRows = exchangeSource.map((o: any) => ({
+    id: o.orderId,
+    time: o.timestamp,
+    strategy: o.linkedStrategyId ?? "—",
+    pair: o.symbol,
+    side: o.side,
+    type: o.type,
+    price: o.price,
+    qty: o.qty,
+    filledQty: o.filledQty ?? (o.status === "FILLED" ? o.qty : 0),
+    avgFillPrice: o.avgFillPrice,
+    status: o.status,
+    provider: o.provider,
+    error: o.error,
+    retries: o.retries ?? 0,
+    cancelable: o.status === "NEW" || o.status === "PARTIALLY_FILLED" || o.status === "PENDING",
+    positionId: o.linkedPositionId,
+  }));
+  const demoRows = demoOrders.map((o: any) => ({
+    id: o.orderId,
+    time: o.timestamp,
+    strategy: o.linkedStrategyId ?? "irc-paper",
+    pair: o.symbol,
+    side: o.side,
+    type: o.type,
+    price: o.price,
+    qty: o.qty,
+    filledQty: o.filledQty,
+    avgFillPrice: o.avgFillPrice,
+    status: o.status,
+    provider: `${o.provider} · paper`,
+    error: undefined,
+    retries: 0,
+    cancelable: false,
+    positionId: o.linkedPositionId,
+  }));
+  const hasData = exchangeRows.length > 0 || demoRows.length > 0;
+  const real = exchangeRows.length > 0;
+  const displayOrders = hasData
+    ? [...exchangeRows, ...demoRows]
     : ORDERS.map((o) => ({
         ...o,
         filledQty: o.status === "filled" ? o.qty : 0,
@@ -90,6 +112,19 @@ export function Orders() {
         positionId: undefined,
         strategy: o.strategy,
       }));
+  const stats = useMemo(() => {
+    const list = displayOrders;
+    const upper = (status: string) => status.toUpperCase();
+    return {
+      total: hasData ? list.length : 0,
+      pending: hasData ? list.filter((o) => upper(o.status) === "NEW" || upper(o.status) === "PENDING").length : 0,
+      partial: hasData ? list.filter((o) => upper(o.status) === "PARTIALLY_FILLED").length : 0,
+      filled: hasData ? list.filter((o) => upper(o.status) === "FILLED").length : 0,
+      canceled: hasData ? list.filter((o) => upper(o.status) === "CANCELED").length : 0,
+      rejected: hasData ? list.filter((o) => upper(o.status) === "REJECTED").length : 0,
+      todayCount: hasData ? list.filter((o) => new Date(o.time).toDateString() === new Date().toDateString()).length : 0,
+    };
+  }, [displayOrders, hasData]);
 
   const [filter, setFilter] = useState("all");
   const [q, setQ] = useState("");
@@ -120,7 +155,7 @@ export function Orders() {
     });
   };
 
-  const isLoading = real ? enrichedLoading : liveLoading;
+  const isLoading = enrichedLoading || liveLoading || demoLoading;
 
   return (
     <div className="fade-up space-y-6">
@@ -137,26 +172,26 @@ export function Orders() {
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         <Stat
           label="Total"
-          value={String(real ? stats.total : displayOrders.length)}
-          hint={`${real ? stats.todayCount : 0} aujourd'hui`}
+          value={String(hasData ? stats.total : displayOrders.length)}
+          hint={`${hasData ? stats.todayCount : 0} aujourd'hui`}
         />
         <Stat
           label="En attente"
-          value={String(real ? stats.pending + stats.partial : displayOrders.filter((o) => o.status === "NEW" || o.status === "PENDING" || o.status === "PARTIALLY_FILLED").length)}
-          hint={real ? `${stats.partial} partiels` : undefined}
+          value={String(hasData ? stats.pending + stats.partial : displayOrders.filter((o) => o.status === "NEW" || o.status === "PENDING" || o.status === "PARTIALLY_FILLED").length)}
+          hint={hasData ? `${stats.partial} partiels` : undefined}
         />
         <Stat
           label="Remplis"
-          value={String(real ? stats.filled : displayOrders.filter((o) => o.status === "FILLED" || o.status === "filled").length)}
+          value={String(hasData ? stats.filled : displayOrders.filter((o) => o.status === "FILLED" || o.status === "filled").length)}
         />
         <Stat
           label="Annulés"
-          value={String(real ? stats.canceled : displayOrders.filter((o) => o.status === "CANCELED" || o.status === "canceled").length)}
+          value={String(hasData ? stats.canceled : displayOrders.filter((o) => o.status === "CANCELED" || o.status === "canceled").length)}
         />
         <Stat
           label="Rejetés"
-          value={String(real ? stats.rejected : displayOrders.filter((o) => o.status === "REJECTED" || o.status === "rejected").length)}
-          delta={real && stats.rejected > 0 ? "⚠" : undefined}
+          value={String(hasData ? stats.rejected : displayOrders.filter((o) => o.status === "REJECTED" || o.status === "rejected").length)}
+          delta={hasData && stats.rejected > 0 ? "⚠" : undefined}
         />
       </div>
 
@@ -338,7 +373,7 @@ export function Orders() {
       </TermTable>
 
       {/* Rejected Orders Alert */}
-      {real && stats.rejected > 0 && (
+      {hasData && stats.rejected > 0 && (
         <div className="flex items-center gap-3 rounded-lg border border-danger/40 bg-danger/10 px-4 py-3">
           <AlertTriangle className="size-5 shrink-0 text-danger" />
           <div>

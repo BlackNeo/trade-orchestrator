@@ -115,9 +115,25 @@ export function useAccountPositions() {
     api.exchange.data.getUserPositions,
     user ? { userId: user._id } : "skip"
   );
+  const demoPositions = useQuery(
+    api.demo.accounts.getDemoPositions,
+    user ? { userId: user._id } : "skip"
+  );
+  const livePositions = (positions ?? []).map((position: any) => ({
+    ...position,
+    source: "live" as const,
+  }));
+  const paperPositions = (demoPositions ?? []).map((position: any) => ({
+    ...position,
+    // Keep paper rows in the shared view without making them look like
+    // exchange positions to callers that use _id as the live marker.
+    _id: undefined,
+    source: "demo" as const,
+    strategy: position.strategyId ?? "irc-paper",
+  }));
   return {
-    positions: positions ?? [],
-    isLoading: positions === undefined,
+    positions: [...livePositions, ...paperPositions],
+    isLoading: positions === undefined || demoPositions === undefined,
   };
 }
 

@@ -117,6 +117,177 @@ export const runIrcTick = internalMutation({
     const learnedByUser = new Map<string, SessionSample[]>();
 
     for (const s of openSessions) {
+      // ─────────────────────────────────────────────────────────
+      // POC OBSERVABLE — tick de simulation pour chaque session ouverte.
+      // Aucun appel exchange et aucun ordre réel : tout est paper/demo.
+      // ─────────────────────────────────────────────────────────
+      const tickNumber = (s.ticksProcessed ?? 0) + 1;
+      const tickAlreadyProcessed = s.lastTickAt !== undefined && now - s.lastTickAt < 4 * 60 * 1000;
+      if (!tickAlreadyProcessed) {
+        const seedBase = Math.abs((s.seed ?? 1) % 10000);
+        const anchor = s.currentPrice ?? (100 + (seedBase % 900));
+        const wave = Math.sin((tickNumber + seedBase) / 2.7) * 0.006;
+        const bias = ((seedBase % 9) - 4) * 0.00045;
+        const price = Math.max(0.0001, anchor * (1 + wave + bias));
+        const pnlPct = ((price - anchor) / anchor) * 100;
+        const signal = tickNumber % 7 === 0 ? "SELL" : tickNumber % 5 === 0 ? "BUY" : "HOLD";
+        const action = signal === "HOLD" ? "WAIT" : signal === "BUY" ? "PAPER_BUY" : "PAPER_SELL";
+        const equity = s.capitalUsd * (1 + pnlPct / 100);
+        const provider = s.provider ?? "okx";
+        const account = await ctx.db
+          .query("demoAccounts")
+          .withIndex("by_user_active", (q: any) => q.eq("userId", s.userId).eq("isActive", true))
+          .first();
+        const ircStrategyId = `irc:${s._id.toString()}`;
+        const qty = Math.max(0.001, s.capitalUsd / price * 0.02);
+        const openPositions = await ctx.db
+          .query("demoPositions")
+          .withIndex("by_user_status", (q: any) => q.eq("userId", s.userId).eq("status", "open"))
+          .collect();
+        const openPosition = openPositions.find((p: any) => p.strategyId === ircStrategyId && p.symbol === s.pair);
+        let positionId = openPosition?._id;
+
+        // Une session IRC ne touche jamais un provider réel : elle maintient
+        // une position paper observable, en alternant LONG/SHORT sur les
+        // changements de signal et en réévaluant le mark à chaque tick.
+        if (signal === "BUY" || signal === "SELL") {
+          const nextSide = signal === "BUY" ? "LONG" : "SHORT";
+          if (openPosition && openPosition.side !== nextSide) {
+            await ctx.db.patch(openPosition._id, {
+              status: "closed",
+              markPrice: price,
+              unrealizedPnl: 0,
+              realizedPnl: openPosition.side === "LONG"
+                ? (price - openPosition.entryPrice) * openPosition.size
+                : (openPosition.entryPrice - price) * openPosition.size,
+              closePrice: price,
+              closedAt: now,
+              timestamp: now,
+            });
+            positionId = undefined;
+          }
+          if (!positionId) {
+            positionId = await ctx.db.insert("demoPositions", {
+              userId: s.userId as any,
+              provider,
+              symbol: s.pair,
+              side: nextSide,
+              size: qty,
+              entryPrice: price,
+              markPrice: price,
+              unrealizedPnl: 0,
+              leverage: 3,
+              margin: s.capitalUsd * 0.02,
+              liquidationPrice: nextSide === "LONG" ? price * 0.75 : price * 1.25,
+              stopLoss: nextSide === "LONG" ? price * 0.98 : price * 1.02,
+              takeProfit: nextSide === "LONG" ? price * 1.05 : price * 0.95,
+              trailingStop: nextSide === "LONG" ? price * 0.96 : price * 1.04,
+              status: "open",
+              openedAt: now,
+              fees: s.capitalUsd * 0.0004,
+              strategyId: ircStrategyId,
+              timestamp: now,
+            });
+          }
+        } else if (openPosition) {
+          positionId = openPosition._id;
+        }
+
+        if (positionId) {
+          const currentPosition = openPosition && openPosition._id === positionId
+            ? openPosition
+            : await ctx.db.get(positionId);
+          if (currentPosition && currentPosition.status === "open") {
+            const positionPnl = currentPosition.side === "LONG"
+              ? (price - currentPosition.entryPrice) * currentPosition.size
+              : (currentPosition.entryPrice - price) * currentPosition.size;
+            await ctx.db.patch(positionId, {
+              markPrice: price,
+              unrealizedPnl: positionPnl,
+              timestamp: now,
+            });
+          }
+        }
+
+        let orderId: string | undefined;
+        if (signal !== "HOLD") {
+          orderId = `irc-${s._id.toString().slice(-8)}-${tickNumber}`;
+          await ctx.db.insert("demoOrders", {
+            userId: s.userId as any,
+            provider,
+            orderId,
+            symbol: s.pair,
+            side: signal === "BUY" ? "BUY" : "SELL",
+            type: "MARKET",
+            price,
+            qty,
+            status: "FILLED",
+            filledQty: qty,
+            avgFillPrice: price,
+            fees: s.capitalUsd * 0.0004,
+            slippage: 0.0002,
+            latencyMs: 35 + (seedBase % 80),
+            linkedStrategyId: ircStrategyId,
+            linkedPositionId: positionId?.toString(),
+            timestamp: now,
+          });
+        }
+
+        if (account) {
+          const accountEquity = account.initialCapital + (equity - s.capitalUsd);
+          const peak = Math.max(account.peakCapital, accountEquity);
+          const dd = peak > 0 ? ((peak - accountEquity) / peak) * 100 : 0;
+          await ctx.db.patch(account._id, {
+            currentCapital: accountEquity,
+            unrealizedPnl: accountEquity - account.initialCapital,
+            peakCapital: peak,
+            drawdownPct: -dd,
+            maxDrawdownPct: Math.min(account.maxDrawdownPct, -dd),
+            totalTrades: account.totalTrades + (signal === "HOLD" ? 0 : 1),
+            updatedAt: now,
+          });
+          await ctx.db.insert("demoEquityCurve", {
+            userId: s.userId as any,
+            accountId: account._id.toString(),
+            timestamp: now,
+            equity: accountEquity,
+            drawdown: -dd,
+            realizedPnl: account.realizedPnl,
+            unrealizedPnl: accountEquity - account.initialCapital,
+            tradesCount: account.totalTrades + (signal === "HOLD" ? 0 : 1),
+          });
+        }
+
+        await ctx.db.patch(s._id, {
+          provider,
+          demoAccountId: account?._id,
+          demoPositionId: positionId,
+          currentPrice: price,
+          currentEquity: equity,
+          currentPnlPct: pnlPct,
+          currentSignal: signal,
+          currentAction: action,
+          ticksProcessed: tickNumber,
+          lastTickAt: now,
+        });
+        await ctx.db.insert("ircEvents", {
+          sessionId: s._id,
+          userId: s.userId as any,
+          timestamp: now,
+          tickNumber,
+          kind: signal === "HOLD" ? "market_observation" : "paper_order",
+          message: signal === "HOLD"
+            ? `Observation ${s.pair} · signal HOLD · marché calme/attente · equity ${equity.toFixed(2)} USD`
+            : `${signal} simulé sur ${s.pair} · ${provider.toUpperCase()} · prix ${price.toFixed(4)} · ordre paper ${orderId}`,
+          price,
+          signal,
+          action,
+          equity,
+          pnlPct,
+          orderId,
+        });
+      }
+
       if (s.endsAt > now) continue; // encore en cours
 
       // Lecture des performances sur la fenêtre (ordres et courbe equity)
@@ -802,6 +973,21 @@ export const getIrcLastSessions = query({
       .order("desc")
       .take(args.n ?? 10);
     return recent;
+  },
+});
+
+export const getIrcEvents = query({
+  args: { sessionId: v.id("ircSessions"), n: v.optional(v.number()) },
+  handler: async (ctx, args) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) return [];
+    const session = await ctx.db.get(args.sessionId);
+    if (!session || session.userId !== identity.subject) return [];
+    return await ctx.db
+      .query("ircEvents")
+      .withIndex("by_session_time", (q: any) => q.eq("sessionId", args.sessionId))
+      .order("desc")
+      .take(args.n ?? 30);
   },
 });
 

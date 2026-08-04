@@ -778,6 +778,17 @@ const schema = defineSchema(
       durationSec: v.number(),
       startedAt: v.number(),
       endsAt: v.number(),
+      // POC observable : état courant de la simulation et liaison au compte démo.
+      provider: v.optional(v.union(v.literal("binance"), v.literal("okx"))),
+      demoAccountId: v.optional(v.id("demoAccounts")),
+      demoPositionId: v.optional(v.id("demoPositions")),
+      currentPrice: v.optional(v.number()),
+      currentEquity: v.optional(v.number()),
+      currentPnlPct: v.optional(v.number()),
+      currentSignal: v.optional(v.string()),
+      currentAction: v.optional(v.string()),
+      ticksProcessed: v.optional(v.number()),
+      lastTickAt: v.optional(v.number()),
       closedAt: v.optional(v.number()),
       outcome: v.optional(v.union(
         v.literal("positive"), v.literal("flat"),
@@ -798,6 +809,24 @@ const schema = defineSchema(
       .index("by_user", ["userId"])
       .index("by_user_origin", ["userId", "origin"])
       .index("by_user_time", ["userId", "createdAt"]),
+
+    // Timeline observable d'une session IRC (simulation démo/testnet).
+    ircEvents: defineTable({
+      sessionId: v.id("ircSessions"),
+      userId: v.id("users"),
+      timestamp: v.number(),
+      tickNumber: v.number(),
+      kind: v.string(),
+      message: v.string(),
+      price: v.optional(v.number()),
+      signal: v.optional(v.string()),
+      action: v.optional(v.string()),
+      equity: v.optional(v.number()),
+      pnlPct: v.optional(v.number()),
+      orderId: v.optional(v.string()),
+    })
+      .index("by_session_time", ["sessionId", "timestamp"])
+      .index("by_user_time", ["userId", "timestamp"]),
 
     // Journal des auto-tunings proposés par le ML Learner.
     // Lisible côté Audit / Roadmap pour prouver l'apprentissage.
