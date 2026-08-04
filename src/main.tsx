@@ -139,11 +139,12 @@ createRoot(document.getElementById("root")!).render(
               <Route path="*" element={<NotFound />} />
             </Routes>
           </Suspense>
+          {/* CookieBanner DOIT être sous BrowserRouter — il utilise <Link> */}
+          <Suspense fallback={null}>
+            <CookieBanner />
+          </Suspense>
           </I18nProvider>
         </BrowserRouter>
-        <Suspense fallback={null}>
-          <CookieBanner />
-        </Suspense>
         <Toaster />
         </ThemeProvider>
       </ConvexAuthProvider>

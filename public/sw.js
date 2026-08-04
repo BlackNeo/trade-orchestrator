@@ -4,7 +4,7 @@
 
 // Bump = purge du cache des anciennes versions côté client (activate efface
 // toute cache dont le nom diffère). Les assets Vite sont hashés de toute façon.
-const CACHE = "stratos-tao-v1";
+const CACHE = "stratos-tao-v3-final";
 
 self.addEventListener("install", (event) => {
   self.skipWaiting();
