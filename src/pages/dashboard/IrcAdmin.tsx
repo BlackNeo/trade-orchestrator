@@ -73,16 +73,17 @@ export function IrcAdmin() {
       nTune: settings.ircNotifyOnAutoTune,
     };
   }, [settings]);
-  if (synced && Number.isFinite(synced.minD) && Number.isFinite(synced.maxD)) {
-    if (synced.mode !== mode) setMode(synced.mode as any);
-    if (synced.tier !== tier) setTier(synced.tier as any);
-    if (synced.minD !== minD) setMinD(synced.minD);
-    if (synced.maxD !== maxD) setMaxD(synced.maxD);
-    if (synced.nStart !== nStart) setNStart(synced.nStart);
-    if (synced.nStop !== nStop) setNStop(synced.nStop);
-    if (synced.nHalt !== nHalt) setNHalt(synced.nHalt);
-    if (synced.nTune !== nTune) setNTune(synced.nTune);
-  }
+  useEffect(() => {
+    if (!synced || !Number.isFinite(synced.minD) || !Number.isFinite(synced.maxD)) return;
+    setMode(synced.mode as "observe" | "fullcontrol");
+    setTier(synced.tier as "starter" | "small" | "standard" | "large");
+    setMinD(synced.minD);
+    setMaxD(synced.maxD);
+    setNStart(synced.nStart);
+    setNStop(synced.nStop);
+    setNHalt(synced.nHalt);
+    setNTune(synced.nTune);
+  }, [synced]);
 
   const onStateChange = async (state: IrcState) => {
     setBusy(true);
@@ -167,7 +168,7 @@ export function IrcAdmin() {
         title="Tests automatiques (Co-pilot ML)"
         right={
           <span className="text-[10px] text-dim">
-            sessions démo auto · 30 min à 4 h · capital petits porteurs (défaut 250 USD)
+            sessions IRC auto · 30 min à 4 h · capital petits porteurs (défaut 250 USD)
           </span>
         }
       />
@@ -270,7 +271,7 @@ export function IrcAdmin() {
         <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
           <div className="flex items-center gap-2">
             <Radio className="size-4 text-ok" />
-            <h3 className="text-[12px] font-semibold tracking-tight text-ink">POC simulation observable</h3>
+            <h3 className="text-[12px] font-semibold tracking-tight text-ink">POC IRC observable</h3>
             {activeSession && <Pill tone="ok" pulse>RUNNING · PAPER</Pill>}
           </div>
           <span className="text-[10px] text-dim">aucun ordre réel · données réactives</span>
@@ -278,7 +279,7 @@ export function IrcAdmin() {
         {!activeSession ? (
           <div className="rounded border border-dashed border-ink/30 bg-card/30 p-4 text-center text-[11.5px] text-dim">
             <Timer className="mx-auto mb-1 size-4" />
-            Aucune session IRC active. Passez en Auto et lancez un compte démo ; le prochain tick
+            Aucune session IRC active. Passez en Auto et activez un compte paper ; le prochain tick
             créera une session de 30 min à 4 h.
           </div>
         ) : (() => {
@@ -316,7 +317,7 @@ export function IrcAdmin() {
                 <Metric label="Ticks / événements" value={`${activeSession.ticksProcessed ?? 0} / ${(ircEvents as any[] | undefined)?.length ?? 0}`} />
               </div>
               <p className="text-[10px] text-dim">
-                Simulation alimentée par le cron IRC · dernier tick : {activeSession.lastTickAt ? new Date(activeSession.lastTickAt).toLocaleTimeString("fr-FR") : "en attente"} · les ordres paper/equity alimentent les vues démo réactives.
+                Simulation alimentée par le cron IRC · dernier tick : {activeSession.lastTickAt ? new Date(activeSession.lastTickAt).toLocaleTimeString("fr-FR") : "en attente"} · les données paper/equity alimentent les vues réactives.
               </p>
             </div>
           );
@@ -439,7 +440,7 @@ export function IrcAdmin() {
           <div className="rounded border border-dashed border-ink/30 bg-card/30 p-4 text-center text-[11.5px] text-dim">
             <CircleDashed className="mx-auto mb-1 size-4" />
             Aucune session pour l'instant. Le tick IRC (5 min) en planifie une dès qu'un compte
-            démo est actif et que l'état IRC est sur Auto.
+            paper est actif et que l'état IRC est sur Auto.
           </div>
         ) : (
           <div className="overflow-x-auto -mx-1">

@@ -631,7 +631,7 @@ function IrcGodObservability({ overview }: { overview: any }) {
             <span className="mr-1.5 text-ok">##</span> Observabilité IRC
           </p>
           <p className="mt-0.5 text-[10px] text-dim">
-            Source IRC uniquement · lecture seule · aucune donnée de compte démo
+            Source IRC uniquement · lecture seule · aucune donnée de compte utilisateur
           </p>
         </div>
         <Pill tone="ok">GOD · READ ONLY</Pill>
@@ -646,7 +646,7 @@ function IrcGodObservability({ overview }: { overview: any }) {
 
       {sessions.length === 0 ? (
         <div className="rounded border border-dashed border-ink/25 px-3 py-4 text-center text-[11px] text-dim">
-          Aucune session IRC observée pour le moment. Ce panneau n&apos;affiche pas les comptes démo.
+          Aucune session IRC observée pour le moment. Ce panneau n&apos;affiche ni comptes ni positions utilisateur.
         </div>
       ) : (
         <div className="space-y-2">

@@ -1010,7 +1010,7 @@ export const getIrcGodOverview = query({
     const eventLimit = Math.min(Math.max(args.eventLimit ?? 40, 1), 100);
     const sessions = await ctx.db
       .query("ircSessions")
-      .withIndex("by_user_time")
+      .withIndex("by_time")
       .order("desc")
       .take(sessionLimit);
 

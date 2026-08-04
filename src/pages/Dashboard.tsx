@@ -471,7 +471,7 @@ function DashboardInner() {
               dataSource === "demo" && "border-warn/30 bg-warn/5 text-warn",
             )}>
               <span className={cn("size-1.5 rounded-full", dataSource === "live" ? "bg-ok" : "bg-warn")} />
-              {dataSource === "live" ? "LIVE" : "DEMO"}
+              {dataSource === "live" ? "LIVE" : "PAPER"}
             </span>
             <span className={cn(
               "hidden shrink-0 items-center gap-1 text-dim sm:flex",
@@ -511,7 +511,7 @@ function DashboardInner() {
         </main>
 
         <footer className="border-t px-3 py-3 text-[10px] text-dim md:px-6 md:text-[10.5px]">
-          TradeYogi v1.0.0 — simulation locale · les données affichées sont fictives · le trading automatique comporte des risques de perte en capital.
+          TradeYogi v1.0.0 — environnement paper · aucune position réelle depuis cet espace · le trading automatique comporte des risques de perte en capital.
         </footer>
       </div>
     </div>

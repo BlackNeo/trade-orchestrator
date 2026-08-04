@@ -808,7 +808,8 @@ const schema = defineSchema(
     })
       .index("by_user", ["userId"])
       .index("by_user_origin", ["userId", "origin"])
-      .index("by_user_time", ["userId", "createdAt"]),
+      .index("by_user_time", ["userId", "createdAt"])
+      .index("by_time", ["createdAt"]),
 
     // Timeline observable d'une session IRC (simulation démo/testnet).
     ircEvents: defineTable({
