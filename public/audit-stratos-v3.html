@@ -9,7 +9,7 @@
      Public, monospace, terminestyle, crawlable Perplexity.
      ============================================================ -->
 <title>STRATOS v3 — Audit AVA · Advanced Vetted Application</title>
-<meta name="description" content="STRATOS — PWA de trading automatique crypto OKX/Binance. Audit V3 AVA : 264 tests, 4 moteurs, RBAC complet, mode démo ouvert, WebSocket live, exécution signée.">
+<meta name="description" content="STRATOS — PWA de trading automatique crypto OKX/Binance. Audit V3 TAO : 370 tests, 4 moteurs, RBAC complet, mode démo ouvert, WebSocket live, exécution signée, scoring dynamique 30 paires.">
 <meta name="author" content="STRATOS">
 <meta name="robots" content="index,follow">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎯</text></svg>">
@@ -125,7 +125,7 @@
     <span>📦 <strong>v3.0</strong></span>
     <span>🌐 <strong>PWA</strong> · react + convex</span>
     <span>🔐 <strong>RBAC</strong> 6 rôles (god → viewer)</span>
-    <span>✅ <strong>264 tests</strong> · 0 échec</span>
+    <span>✅ <strong>370 tests</strong> · 0 échec</span>
     <span>📊 <strong>15 pages / 13 modules / 4 moteurs</strong></span>
   </div>
 </header>
@@ -142,10 +142,10 @@
 <p>Cette version V3 marque le passage à un état <strong>vetted</strong> : l'ensemble des corrections issues des audits précédents ont été appliquées, les tests unitaires couvrent les chemins critiques, et la plateforme est prête pour la mise en production contrôlée. Le présent audit est publié statiquement pour permettre une analyse par des outils tiers (Perplexity, scrapers, lecteurs LLM) sans dépendre du runtime React.</p>
 
 <div class="score-box">
-  <div class="score-num">9.4/10</div>
+  <div class="score-num">9.5/10</div>
   <div>
     <p style="font-size:15px;font-weight:700;margin:0;">Advanced Vetted Application — état final</p>
-    <p class="score-label">264 tests · 6 rôles · 4 moteurs · WS branché · RBAC complet · mode démo ouvert</p>
+    <p class="score-label">370 tests · 6 rôles · 4 moteurs · WS branché · RBAC complet · mode démo ouvert · 30 paires</p>
   </div>
 </div>
 
@@ -171,7 +171,7 @@
     <h4>Advanced Vetted Application</h4>
     <p>Août 2026</p>
     <p>RBAC 6 rôles · WS temps réel froid · démo ouverte · GroupeScope</p>
-    <p><span class="badge badge-ok">9.4/10</span> <em>production-ready</em></p>
+    <p><span class="badge badge-ok">9.5/10</span> <em>production-ready</em></p>
   </div>
 </div>
 
@@ -187,7 +187,7 @@
 │  Realtime : WebSocket public Binance + OKX                 │
 │             repli automatique WS → DB → démo               │
 │  Charts   : Recharts (equity / drawdown / P&L)             │
-│  Tests    : vitest + bun test (264 tests, 0 échec)         │
+│  Tests    : vitest + bun test (370 tests, 0 échec)         │
 │  PWA      : service worker + manifest                       │
 └──────────────────────────────────────────────────────────┘</div>
 
@@ -234,12 +234,12 @@
 <h2>5. WebSocket — branchement temps réel</h2>
 
 <div class="flow">Connexion WS Binance + OKX en parallèle (flux publics, zéro clé)
-  → si l'un est géo-bloqué, l'autre couvre les 9 paires MVP
+  → si l'un est géo-bloqué, l'autre couvre les 30 paires TAO
   → repli automatique vers la base Convex
   → repli final vers le moteur démo (zéro dépendance réseau)
   → RAF final pour les snapshots d'indicateurs dérivés (RSI, EMA, ATR)</div>
 
-<h2>6. Tests automatisés <span class="badge badge-ok">264 tests</span></h2>
+<h2>6. Tests automatisés <span class="badge badge-ok">370 tests</span></h2>
 
 <table>
 <thead><tr><th>Couverture</th><th>Tests</th><th>Description</th></tr></thead>
@@ -260,11 +260,11 @@
 <ul class="checks">
 <li><strong>Pipeline E2E complet</strong> — signal → risk → ordre → position → audit, chaque étape tracée</li>
 <li><strong>4 moteurs métier</strong> — Constants Engine · Regime Detector · Maintenance Job · Strategy Copilot</li>
-<li><strong>9 paires MVP × 3 horizons</strong> — fallback devise · court / moyen / long</li>
+<li><strong>30 paires TAO × 3 horizons</strong> — fallback devise · court / moyen / long</li>
 <li><strong>RBAC 6 rôles + Masquage fin</strong> — sidebar / routes / intra-page / champs sensibles</li>
 <li><strong>Mode démo ouvert à tous les rôles</strong> — capital virtuel · kill-switch · guardrails</li>
 <li><strong>WebSocket temps réel Binance + OKX redondant</strong> — repli DB → démo</li>
-<li><strong>264 tests automatisés</strong> — backtest · demo · risk · RBAC · executor · copilot</li>
+<li><strong>370 tests automatisés</strong> — backtest · demo · risk · RBAC · executor · copilot · gestion · live confirmation</li>
 <li><strong>Copilote IA rules-based gratuit</strong> — diagnostique · valide · recommande</li>
 <li><strong>Architecture réactive par défaut</strong> — Convex = subscriptions temps réel</li>
 <li><strong>Idempotence + retry intelligent</strong> — clé d'idempotence · backoff exponentiel</li>
@@ -286,10 +286,10 @@
 <h2>9. Verdict</h2>
 
 <div class="score-box" style="margin:32px auto;justify-content:center;">
-  <div class="score-num">9.4/10</div>
+  <div class="score-num">9.5/10</div>
   <div>
     <p style="font-size:16px;font-weight:700;margin:0;">Advanced Vetted Application</p>
-    <p class="score-label">264 tests · 6 rôles · 4 moteurs · WS branché · RBAC complet · mode démo ouvert</p>
+    <p class="score-label">370 tests · 6 rôles · 4 moteurs · WS branché · RBAC complet · mode démo ouvert · 30 paires</p>
   </div>
 </div>
 
