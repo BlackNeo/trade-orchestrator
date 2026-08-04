@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router";
 import { motion, AnimatePresence } from "framer-motion";
 import { Cookie } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -71,12 +70,12 @@ export function CookieBanner() {
                     Ce site n'utilise aucun cookie de mesure ni tracker tiers.
                     Seule une préférence locale est mémorisée pour ne pas
                     afficher ce bandeau à chaque visite.{" "}
-                    <Link
-                      to="/legal/cookies"
+                    <a
+                      href="/legal/cookies"
                       className="underline underline-offset-2 hover:no-underline"
                     >
                       En savoir plus
-                    </Link>
+                    </a>
                   </p>
                 </div>
                 <div className="flex shrink-0 gap-2">
