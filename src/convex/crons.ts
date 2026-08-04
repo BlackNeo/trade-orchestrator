@@ -84,7 +84,7 @@ crons.interval(
   "irc-cycle",
   { minutes: 5 },
   internal.strategy.ircActions.runIrcTickAction,
-  { seed: Date.now() },
+  {},
 );
 
 export default crons;

@@ -24,6 +24,8 @@ import { v } from "convex/values";
 import {
   IRC_DEFAULT_CAPITAL_POLICY,
   IRC_MIN_GAP_SEC,
+  IRC_MIN_DURATION_SEC,
+  IRC_MAX_DURATION_SEC,
   planIrcSession,
   shouldHaltIrcSession,
   ircRandomSessionDuration,
@@ -60,12 +62,25 @@ function buildPlan(
   policy: IrcCapitalPolicy,
   overrides: {
     durationSec?: number;
+    minDurationSec?: number;
+    maxDurationSec?: number;
     pair?: string;
     strategy?: StrategyType;
     horizon?: TradeHorizon;
   } = {},
 ): IrcSessionPlan {
-  const duration = overrides.durationSec ?? ircRandomSessionDuration(rand());
+  const minimum = Math.min(
+    IRC_MAX_DURATION_SEC,
+    Math.max(IRC_MIN_DURATION_SEC, overrides.minDurationSec ?? IRC_MIN_DURATION_SEC),
+  );
+  const maximum = Math.min(
+    IRC_MAX_DURATION_SEC,
+    Math.max(minimum, overrides.maxDurationSec ?? IRC_MAX_DURATION_SEC),
+  );
+  const duration = Math.min(
+    IRC_MAX_DURATION_SEC,
+    Math.max(IRC_MIN_DURATION_SEC, overrides.durationSec ?? Math.round(minimum + rand() * (maximum - minimum))),
+  );
   return planIrcSession({
     rand,
     durationSec: duration,
@@ -539,9 +554,8 @@ export const runIrcTick = internalMutation({
       if (userIrcState === "stop") {
         continue; // IRC à l'arrêt
       }
-      if (userIrcState === "manual") {
-        // En mode manuel, on ne démarre pas automatiquement
-        // (l'utilisateur doit cliquer "Force run now")
+      if (userIrcState === "manual" && args.trigger !== "manual") {
+        // En mode manuel, seul "Force run now" peut créer une session.
         continue;
       }
       const userTier =
@@ -560,11 +574,14 @@ export const runIrcTick = internalMutation({
         .first();
       if (last && now - (last.createdAt ?? 0) < IRC_MIN_GAP_SEC * 1000) continue;
       if (last && !last.closedAt) continue; // déjà en cours
-
-      const plan = buildPlan(rand, now, userPolicy);
+      const plan = buildPlan(rand, now, userPolicy, {
+        minDurationSec: userSettings?.ircMinDurationSec,
+        maxDurationSec: userSettings?.ircMaxDurationSec,
+      });
       const id = await ctx.db.insert("ircSessions", {
         userId: user.userId as any,
         origin: "demo",
+        provider: userSettings?.ircProvider ?? "okx",
         tier: plan.tier,
         capitalUsd: plan.capitalUsd,
         pair: plan.pair,
@@ -649,6 +666,10 @@ export const startIrcSessionForUser = mutation({
       capitalUsd: TIER_LIMITS[tier].minInvestment,
       rationale: `IRC manuel · tier ${tier}`,
     };
+    const userSettings = await ctx.db
+      .query("userSettings")
+      .withIndex("by_user", (q: any) => q.eq("userId", userId))
+      .first();
     const now = Date.now();
     const plan = buildPlan(Math.random, now, policy, {
       durationSec: args.durationSec,
@@ -659,6 +680,7 @@ export const startIrcSessionForUser = mutation({
     const id = await ctx.db.insert("ircSessions", {
       userId,
       origin: "demo",
+      provider: userSettings?.ircProvider ?? "okx",
       tier: plan.tier,
       capitalUsd: plan.capitalUsd,
       pair: plan.pair,

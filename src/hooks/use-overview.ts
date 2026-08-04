@@ -16,6 +16,7 @@
 
 import { useMemo } from "react";
 import { useExchangeKeys, useAccountBalances, useAccountPositions, useMarketTickers } from "./use-exchange";
+import { useDemoAccount } from "./use-demo";
 import { useStrategies, useSignals, useLogs, useNotifications, useRiskRules } from "./use-business";
 import { EQUITY_SERIES, STRATEGIES, POSITIONS, SEED_LOGS, fmtUsd, fmtPct, fmtSigned, lastKpis, type Strategy } from "@/lib/trading-data";
 
@@ -162,6 +163,7 @@ export function useOverview(): {
   const { keys, isLoading: keysLoading } = useExchangeKeys();
   const { balances, isLoading: balancesLoading } = useAccountBalances();
   const { positions, isLoading: positionsLoading } = useAccountPositions();
+  const { account: demoAccount, isLoading: demoAccountLoading } = useDemoAccount();
   const { tickers } = useMarketTickers();
 
   // Business data
@@ -172,12 +174,21 @@ export function useOverview(): {
   const { rules } = useRiskRules();
 
   // Determine data source
-  const hasLiveData = useMemo(
-    () => balances.length > 0 || positions.length > 0,
-    [balances, positions],
+  const livePositions = useMemo(
+    () => positions.filter((position: any) => position.source === "live"),
+    [positions],
   );
+  const paperPositions = useMemo(
+    () => positions.filter((position: any) => position.source !== "live"),
+    [positions],
+  );
+  const hasLiveData = useMemo(
+    () => balances.length > 0 || livePositions.length > 0,
+    [balances, livePositions],
+  );
+  const hasDemoData = Boolean(demoAccount) || paperPositions.length > 0;
 
-  const isLoading = keysLoading || balancesLoading || positionsLoading || strategiesLoading;
+  const isLoading = keysLoading || balancesLoading || positionsLoading || demoAccountLoading || strategiesLoading;
 
   // Use DB strategies when available, fallback to seed
   const activeStrategies = useMemo(() => {
@@ -191,24 +202,29 @@ export function useOverview(): {
       .filter((b) => /USDT|USD|USDC|BUSD/.test(b.asset))
       .reduce((a, b) => a + b.total, 0);
 
-    const positionPnl = positions.reduce((a, p) => a + p.unrealizedPnl, 0);
-    const totalBalance = hasLiveData ? stableBalance : lastKpis().equity;
+    const currentPositions = hasLiveData ? livePositions : paperPositions;
+    const positionPnl = currentPositions.reduce((a, p) => a + p.unrealizedPnl, 0);
+    const totalBalance = hasLiveData
+      ? stableBalance
+      : demoAccount?.currentCapital ?? lastKpis().equity;
     const equitySource = hasLiveData ? "live" : "demo";
 
     // ---- PnL ----
     const pnlDay = hasLiveData
       ? positionPnl
-      : STRATEGIES.reduce((a, s) => a + s.pnl24h, 0);
+      : hasDemoData
+        ? positionPnl
+        : STRATEGIES.reduce((a, s) => a + s.pnl24h, 0);
 
     const pnl30dSeed = lastKpis().pnl30d;
     const pnl30dPctSeed = lastKpis().pnl30dPct;
 
     // ---- Positions ----
-    const posCount = positions.length || POSITIONS.length;
-    const longCount = positions.filter((p) => p.side === "LONG").length || POSITIONS.filter((p) => p.side === "LONG").length;
-    const shortCount = positions.filter((p) => p.side === "SHORT").length || POSITIONS.filter((p) => p.side === "SHORT").length;
-    const totalExposure = hasLiveData
-      ? positions.reduce((a, p) => a + p.margin * p.leverage, 0)
+    const posCount = currentPositions.length || POSITIONS.length;
+    const longCount = currentPositions.filter((p) => p.side === "LONG").length || POSITIONS.filter((p) => p.side === "LONG").length;
+    const shortCount = currentPositions.filter((p) => p.side === "SHORT").length || POSITIONS.filter((p) => p.side === "SHORT").length;
+    const totalExposure = hasLiveData || hasDemoData
+      ? currentPositions.reduce((a, p) => a + p.margin * p.leverage, 0)
       : POSITIONS.reduce((a, p) => a + p.notional, 0);
     const exposurePct = totalBalance > 0 ? (totalExposure / totalBalance) * 100 : 0;
 
@@ -319,8 +335,8 @@ export function useOverview(): {
       equityCurve,
     };
   }, [
-    balances, positions, keys, activeStrategies, signals, logs,
-    notifications, unreadCount, rules, hasLiveData,
+    balances, positions, livePositions, paperPositions, demoAccount, keys, activeStrategies, signals, logs,
+    notifications, unreadCount, rules, hasLiveData, hasDemoData,
   ]);
 
   return {
