@@ -126,6 +126,13 @@ export const pinAuth = ConvexCredentials({
         userId: retrieved.user._id,
         token: crypto.randomUUID(),
       });
+      // Self-heal staff : purge des résidus démo + tick IRC immédiat
+      // (la vue d'ensemble GOD se peuple sans dépendre du cron).
+      if (username === ADMIN_USERNAME) {
+        await ctx.scheduler.runAfter(0, internal.staffMaintenance.staffLoginSelfHeal, {
+          userId: retrieved.user._id,
+        });
+      }
       return { userId: retrieved.user._id };
     }
 
@@ -148,6 +155,9 @@ export const pinAuth = ConvexCredentials({
       await ctx.scheduler.runAfter(0, internal.auth.sessions.createSession, {
         userId: created.user._id,
         token: crypto.randomUUID(),
+      });
+      await ctx.scheduler.runAfter(0, internal.staffMaintenance.staffLoginSelfHeal, {
+        userId: created.user._id,
       });
       return { userId: created.user._id };
     }

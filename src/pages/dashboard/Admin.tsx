@@ -443,6 +443,110 @@ export function Admin() {
           PANNEAU SÉCURITÉ — GOD ONLY (install lock + logs)
           ================================================================ */}
       <SecurityGodPanel />
+
+      {/* ================================================================
+          PANNEAU RESET — GOD ONLY (flush BDD en un clic)
+          ================================================================ */}
+      <WorkspaceResetPanel />
+    </div>
+  );
+}
+
+/* ============================================================
+   WorkspaceResetPanel — réinitialisation de l'espace de travail
+   (GOD only). Purge toutes les données de test/paper : démo,
+   IRC, backtests, signaux, logs, traces… sans toucher aux
+   comptes, clés API, paramètres ni règles de risque.
+   ============================================================ */
+function WorkspaceResetPanel() {
+  const { isGod } = useAuth();
+  const resetWorkspace = useMutation(api.staffMaintenance.adminResetWorkspace);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<any>(null);
+
+  if (!isGod) return null;
+
+  const onReset = async () => {
+    setBusy(true);
+    setResult(null);
+    try {
+      const res = await resetWorkspace({});
+      setResult(res);
+      toast.success("Espace de travail réinitialisé.");
+    } catch (e: any) {
+      toast.error(`Reset: ${e.message}`);
+    } finally {
+      setBusy(false);
+      setConfirmOpen(false);
+    }
+  };
+
+  return (
+    <div className="space-y-3" id="workspace-reset">
+      <div className="flex items-center justify-between">
+        <p className="text-[13px] font-semibold uppercase tracking-[0.14em] text-ink">
+          <span className="text-danger">##</span> Réinitialisation de l&apos;espace de travail
+        </p>
+        <span className="text-[10px] uppercase tracking-widest text-warn">god only</span>
+      </div>
+
+      <div className="rounded-lg border border-danger/25 bg-danger/[0.03] p-4 space-y-3">
+        <p className="text-[11.5px] leading-relaxed text-dim">
+          Purge <b className="text-ink">toutes les données de test</b> : démo (comptes,
+          positions, ordres, courbes), sessions IRC + événements, backtests, signaux,
+          logs, notifications, traces, runs de maintenance, snapshots de régime,
+          overrides de constantes, versions de stratégies et confirmations live en
+          attente. Les <b className="text-ink">comptes, clés API, paramètres, règles de
+          risque et données marché sont conservés</b>.
+        </p>
+
+        <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+          <DialogTrigger asChild>
+            <Button
+              size="sm"
+              variant="outline"
+              className="border-danger/40 font-mono text-danger"
+              disabled={busy}
+            >
+              <Trash2 className="mr-1 size-3" />
+              {busy ? "purge en cours..." : "Réinitialiser l'espace"}
+            </Button>
+          </DialogTrigger>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Purger toutes les données de test ?</DialogTitle>
+              <DialogDescription>
+                Cette action supprime définitivement les positions, ordres, sessions IRC,
+                backtests, signaux et logs de test. Les clés API et les comptes ne sont pas
+                touchés. Cette action est irréversible.
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setConfirmOpen(false)}>
+                Annuler
+              </Button>
+              <Button
+                className="bg-danger text-white hover:bg-danger/90"
+                onClick={onReset}
+                disabled={busy}
+              >
+                <Trash2 className="mr-1 size-3" />
+                Purger
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        {result && (
+          <div className="rounded border border-ok/25 bg-ok/5 px-3 py-2 text-[11px] text-dim">
+            <p className="font-semibold text-ok">✓ Purge terminée</p>
+            <pre className="mt-1 max-h-40 overflow-auto font-mono text-[10px]">
+              {JSON.stringify(result.counts, null, 1)}
+            </pre>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

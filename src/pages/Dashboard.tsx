@@ -1,4 +1,5 @@
 import { Pill, type PillTone } from "@/components/terminal/Pill";
+import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/use-auth";
 import { LiveMarketProvider, useLiveTickers } from "@/hooks/use-live-tickers";
 import { useOverview } from "@/hooks/use-overview";
@@ -30,7 +31,7 @@ import {
   Workflow,
   X,
 } from "lucide-react";
-import { useCallback, useEffect, useLayoutEffect, useState, lazy, Suspense } from "react";
+import { useCallback, useEffect, useLayoutEffect, useState, lazy, Suspense, Component, type ReactNode } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router";
 import { useSession } from "@/hooks/use-session";
 import { useIdleTimeout } from "@/hooks/use-idle-timeout";
@@ -69,6 +70,51 @@ function ModuleFallback() {
       </div>
     </div>
   );
+}
+
+/**
+ * Barrière d'erreur par module : un incident dans un module ne fait
+ * jamais disparaître la console (menu + layout restent opérationnels).
+ */
+class ModuleErrorBoundary extends Component<
+  { children: ReactNode },
+  { hasError: boolean }
+> {
+  state = { hasError: false };
+
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+
+  componentDidCatch(error: Error) {
+    console.error("[STRATOS] Module crash:", error.message);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="fade-up flex items-center justify-center py-16">
+          <div className="max-w-md rounded-lg border border-danger/30 bg-danger/[0.04] p-8 text-center">
+            <ShieldAlert className="mx-auto size-8 text-danger/60" />
+            <p className="mt-3 text-[13px] font-semibold text-ink">Module indisponible</p>
+            <p className="mt-1.5 text-[12px] leading-relaxed text-dim">
+              Un incident d&apos;exécution a interrompu ce module. Le reste de la
+              console reste opérationnel.
+            </p>
+            <Button
+              size="sm"
+              variant="outline"
+              className="mt-4 font-mono"
+              onClick={() => this.setState({ hasError: false })}
+            >
+              Réessayer
+            </Button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
 }
 
 /** Panneau affiché quand l'utilisateur n'a pas le niveau de méthode requis. */
@@ -243,8 +289,9 @@ function DashboardInner() {
     navigate("/");
   };
 
-  // CES — session max 5 min sans activité, sinon relog automatique.
-  const SESSION_IDLE_MS = 5 * 60 * 1000;
+  // CES — session max 30 min sans activité, sinon relog automatique.
+  // (30 min pour ne pas déconnecter en plein test pendant les micro-coupures.)
+  const SESSION_IDLE_MS = 30 * 60 * 1000;
   const handleSessionTimeout = useCallback(async () => {
     await signOut();
     navigate("/auth?reason=timeout", { replace: true });
@@ -510,7 +557,7 @@ function DashboardInner() {
 
         {/* Content */}
         <main className="w-full max-w-full flex-1 px-3 py-4 md:px-6 md:py-6">
-          {module}
+          <ModuleErrorBoundary>{module}</ModuleErrorBoundary>
         </main>
 
         <footer className="border-t px-3 py-3 text-[10px] text-dim md:px-6 md:text-[10.5px]">
