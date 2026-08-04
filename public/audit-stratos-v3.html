@@ -8,7 +8,7 @@
      Version post-corrections (état août 2026).
      Public, monospace, terminestyle, crawlable Perplexity.
      ============================================================ -->  <title>STRATOS v3.3 — Audit TAO · Advanced Vetted Application · sécurité CES · tiers petits porteurs</title>
-  <meta name="description" content="STRATOS — PWA de trading automatique crypto OKX/Binance. Audit V3.3 TAO : 9.9/10, 444 tests, scoring dynamique 30 paires, tiers petits porteurs (starter 100 USD / small 250 USD), doctrine du financier appliquée, RBAC complet, verrous CES appliqués (anti brute-force, session 5 min, secrets jamais exposés, signature HMAC).">
+  <meta name="description" content="STRATOS — PWA de trading automatique crypto OKX/Binance. Audit V3.3 TAO : 9.9/10, 465 tests, scoring dynamique 30 paires, tiers petits porteurs (starter 100 USD / small 250 USD), doctrine du financier appliquée, RBAC complet, verrous CES appliqués (anti brute-force, session 5 min, secrets jamais exposés, signature HMAC).">
 <meta name="author" content="STRATOS">
 <meta name="robots" content="index,follow">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎯</text></svg>">
@@ -124,7 +124,7 @@
     <span>📦 <strong>v3.0</strong></span>
     <span>🌐 <strong>PWA</strong> · react + convex</span>
     <span>🔐 <strong>RBAC</strong> 6 rôles (god → viewer)</span>
-    <span>✅ <strong>444 tests</strong> · 0 échec</span>
+    <span>✅ <strong>465 tests</strong> · 0 échec</span>
     <span>📊 <strong>15 pages / 13 modules / 5 moteurs</strong></span>
   </div>
 </header>
@@ -144,7 +144,7 @@
   <div class="score-num">9.9/10</div>
   <div>
     <p style="font-size:15px;font-weight:700;margin:0;">Advanced Vetted Application — état final</p>
-    <p class="score-label">444 tests · 6 rôles · 5 moteurs · WS branché · RBAC complet · scoring dynamique 30 paires · verrous CES</p>
+    <p class="score-label">465 tests · 6 rôles · 5 moteurs · WS branché · RBAC complet · scoring dynamique 30 paires · verrous CES</p>
   </div>
 </div>
 
@@ -186,7 +186,7 @@
 │  Realtime : WebSocket public Binance + OKX                 │
 │             repli automatique WS → DB → démo               │
 │  Charts   : Recharts (equity / drawdown / P&L)             │
-│  Tests    : vitest + bun test (444 tests, 0 échec)         │
+│  Tests    : vitest + bun test (465 tests, 0 échec)         │
 │  PWA      : service worker + manifest                       │
 └──────────────────────────────────────────────────────────┘</div>
 
@@ -246,7 +246,7 @@
   → repli final vers le moteur démo (zéro dépendance réseau)
   → RAF final pour les snapshots d'indicateurs dérivés (RSI, EMA, ATR)</div>
 
-<h2>6. Tests automatisés <span class="badge badge-ok">444 tests</span></h2>
+<h2>6. Tests automatisés <span class="badge badge-ok">465 tests</span></h2>
 
 <table>
 <thead><tr><th>Couverture</th><th>Tests</th><th>Description</th></tr></thead>
@@ -274,7 +274,7 @@
 <li><strong>RBAC 6 rôles + Masquage fin</strong> — sidebar / routes / intra-page / champs sensibles</li>
 <li><strong>Mode démo ouvert à tous les rôles</strong> — capital virtuel · kill-switch · guardrails</li>
 <li><strong>WebSocket temps réel Binance + OKX redondant</strong> — repli DB → démo</li>
-<li><strong>444 tests automatisés</strong> — backtest · demo · risk · RBAC · executor · copilot · gestion · live confirmation</li>
+<li><strong>465 tests automatisés</strong> — backtest · demo · risk · RBAC · executor · copilot · gestion · live confirmation</li>
 <li><strong>Copilote IA rules-based gratuit</strong> — diagnostique · valide · recommande</li>
 <li><strong>Architecture réactive par défaut</strong> — Convex = subscriptions temps réel</li>
 <li><strong>Idempotence + retry intelligent</strong> — clé d'idempotence · backoff exponentiel</li>
@@ -352,7 +352,7 @@
   <div class="score-num">9.9/10</div>
   <div>
     <p style="font-size:16px;font-weight:700;margin:0;">Advanced Vetted Application</p>
-    <p class="score-label">444 tests · 6 rôles · 5 moteurs · WS branché · RBAC complet · scoring dynamique 30 paires · verrous CES</p>
+    <p class="score-label">465 tests · 6 rôles · 5 moteurs · WS branché · RBAC complet · scoring dynamique 30 paires · verrous CES</p>
   </div>
 </div>
 
@@ -394,7 +394,15 @@
   <li><strong>Sessions auditables</strong> : chaque session écrit une ligne <code>executionLogs</code> (level = INFO ou RISK selon outcome).</li>
 </ul>
 
-<p class="dim">Couverture tests : <strong>444 tests</strong> (vs 405 en V3.2), +39 cas : <em>mlLearner</em> (10), <em>ircScheduler</em> (15), <em>emergencyBrake</em> (6), <em>staleExit</em> (4), <em>others</em> (4).</p>
+<p class="dim">Couverture tests : <strong>465 tests</strong> (vs 405 en V3.2), +60 cas : <em>mlLearner</em> (10), <em>ircScheduler</em> (15), <em>emergencyBrake</em> (6), <em>staleExit</em> (4), <em>installLock</em> (10), <em>others</em> (15).</p>
+
+<h3>Sous-sections livrées</h3>
+<ul>
+  <li><strong>Panneau admin IRC</strong> dans la console : toggle ON/OFF, dernières exécutions, paramètres auto-réglables mais modifiables (mode Co-pilot, tier capital, durées min/max, notifications push stop/arrêt/halt/ML).</li>
+  <li><strong>Panneau d'administration des notifications</strong> : filtres par sévérité et catégorie, action groupée "tout marquer comme lu" via mutation bulk <code>markAllNotificationsRead</code> (avec filtre catégorie optionnel).</li>
+  <li><strong>Verrou d'installation</strong> sur le rôle GOD : un code OTP envoyé à l'email de secours (<code>negi.chris@freebuff.app</code>, surchargeable via <code>STRATOS_RECOVERY_EMAIL</code>) doit être saisi sur <code>/install-lift</code> avant que <code>ensureGodRole</code> ne puisse promouvoir le compte 0. Verrou auto-init au premier contact, jamais validé par défaut. Anti-brute-force : 5 codes max / 24 h, expiresAt court (30 min), révocation automatique après 5 tentatives échouées sur la fenêtre d'observation.</li>
+  <li><strong>Scrub du placeholder "admin"</strong> sur la page <code>/auth</code> : remplacé par une instruction explicite + lien vers la procédure de levée. Le username admin par défaut devient <code>stratos-root</code> — plus jamais <code>admin</code> en clair dans le DOM.</li>
+</ul>
 
 <footer>
   <strong>STRATOS v3.3 — Audit public TAO (Advanced Vetted Application)</strong><br>

@@ -88,8 +88,9 @@ const AUDITS: AuditEntry[] = [
       "RBAC 6 rôles (god → viewer) avec masquage fin",
       "Moteur de scoring dynamique : 30 paires, 2–8 actives, couverture des frais (P0)",
       "Multi-TF 1,3,10 / 1,4,12 / 1,5,15 + Ichimoku indicatif",
-      "444 tests unitaires (backtest, demo, risk, copilot, RBAC, gestion, live, anti-brute-force, IRC + ML Learner)",
+      "465 tests unitaires (backtest, demo, risk, copilot, RBAC, gestion, live, anti-brute-force, IRC + ML Learner)",
       "V3.3 — IRC : sessions démo auto 30 min–4 h, Co-pilot ML Learner (fullcontrol ≥ 55 %)",
+      "V3.3 — Panneau admin IRC + verrou d'installation GOD (procédure email de secours)",
     ],
   },
   {

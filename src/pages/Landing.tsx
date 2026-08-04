@@ -834,7 +834,7 @@ export default function Landing() {
               scoring dynamique, nuages d&apos;Ichimoku, couverture des frais
               projetée, verrous signés. La méthode est présentée sobrement —
               les garde-fous restent sous contrôle. Score global : 9.9/10 ·
-              444 tests · IRC ML Learner auto · tiers petits porteurs ·
+              465 tests · IRC ML Learner auto · tiers petits porteurs ·
               verrous CES.
             </p>
           </Reveal>
@@ -954,7 +954,7 @@ export default function Landing() {
               Méthode publique, garde-fous zen, journal d'exécution complet.
             </p>
             <p className="mt-3 text-[10px] uppercase tracking-[0.18em] text-dim">
-              Audité <span className="font-bold text-ok">9.9/10</span> · 444 tests · 30 paires · IRC ML Learner · tiers petits porteurs
+              Audité <span className="font-bold text-ok">9.9/10</span> · 465 tests · 30 paires · IRC ML Learner · panneau admin · GOD verrouillé
             </p>
           </div>
 

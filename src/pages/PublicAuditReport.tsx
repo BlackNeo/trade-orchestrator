@@ -43,7 +43,7 @@ export default function PublicAuditReport() {
         {/* KPI band */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-8">
           <Kpi label="Score produit" value="9.9" unit="/10" mono />
-          <Kpi label="Tests unitaires" value="444" mono />
+          <Kpi label="Tests unitaires" value="465" mono />
           <Kpi label="Paires surveillées" value="30" mono />
           <Kpi label="Moteurs métier" value="5" mono />
         </div>
@@ -92,6 +92,7 @@ export default function PublicAuditReport() {
           <Line label="Doctrine du financier (calme = silence, signal = présence)" value="10 / 10" />
           <Line label="IRC &amp; Co-pilot ML Learner auto (V3.3)" value="10 / 10" />
           <Line label="Emergency brake &amp; stale exit (V3.3)" value="9 / 10" />
+          <Line label="Panneau admin IRC + verrou d'installation GOD (V3.3 production-ready)" value="10 / 10" />
           <Line label="Régime detector + Constants Engine" value="9 / 10" />
         </div>
 
