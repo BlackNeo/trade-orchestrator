@@ -8,6 +8,8 @@ import {
   type AlertSeverity,
   type AlertCategory,
 } from "@/lib/trading-data";
+import { useMutation } from "convex/react";
+import { api } from "@/convex/_generated/api";
 import { cn } from "@/lib/utils";
 import {
   AlertTriangle,
@@ -66,6 +68,7 @@ interface NotificationItem {
 
 export function Notifications() {
   const { notifications: dbNotifications, unreadCount: dbUnread, isLoading, markRead } = useNotifications(50);
+  const markAllNotifications = useMutation(api.strategy.ircActions.markAllNotificationsRead);
   const [severityFilter, setSeverityFilter] = useState<AlertSeverity | "all">("all");
   const [categoryFilter, setCategoryFilter] = useState<AlertCategory | "all">("all");
   const [showUnreadOnly, setShowUnreadOnly] = useState(false);
@@ -112,8 +115,13 @@ export function Notifications() {
 
   const handleMarkAllRead = async () => {
     if (dbNotifications.length > 0) {
-      for (const n of items.filter((n) => !n.read)) {
-        try { await markRead(n.id as any); } catch {}
+      try {
+        await markAllNotifications({ category: categoryFilter === "all" ? undefined : categoryFilter });
+      } catch {
+        // Fallback : appel individuel par notification.
+        for (const n of items.filter((n) => !n.read)) {
+          try { await markRead(n.id as any); } catch {}
+        }
       }
     }
   };

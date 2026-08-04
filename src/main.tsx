@@ -15,6 +15,7 @@ import "./index.css";
 const Landing = lazy(() => import("./pages/Landing.tsx"));
 const AuthPage = lazy(() => import("./pages/Auth.tsx"));
 const Dashboard = lazy(() => import("./pages/Dashboard.tsx"));
+const InstallLift = lazy(() => import("./pages/InstallLift.tsx"));
 const AuditReport = lazy(() => import("./pages/AuditReport.tsx"));
 const PublicAuditReport = lazy(() => import("./pages/PublicAuditReport.tsx"));
 const Legal = lazy(() => import("./pages/Legal.tsx"));
@@ -117,6 +118,7 @@ createRoot(document.getElementById("root")!).render(
               <Route path="/mentions-legales" element={<Legal />} />
               <Route path="/politique-confidentialite" element={<Legal />} />
               <Route path="/auth" element={<AuthPage redirectAfterAuth="/dashboard" />} />
+              <Route path="/install-lift" element={<InstallLift />} />
               <Route path="/dashboard/*" element={<RequireAuth><Dashboard /></RequireAuth>} />
 
               {/* i18n-prefixed routes (en, es, fr) */}
@@ -128,6 +130,7 @@ createRoot(document.getElementById("root")!).render(
               <Route path="/:lang(en|es|fr)/audit-public" element={<PublicAuditReport />} />
               <Route path="/:lang(en|es|fr)/legal/:doc?" element={<Legal />} />
               <Route path="/:lang(en|es|fr)/auth" element={<AuthPage redirectAfterAuth="/dashboard" />} />
+              <Route path="/:lang(en|es|fr)/install-lift" element={<InstallLift />} />
               <Route path="/:lang(en|es|fr)/dashboard/*" element={<RequireAuth><Dashboard /></RequireAuth>} />
 
               <Route path="*" element={<NotFound />} />

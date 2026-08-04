@@ -18,7 +18,7 @@
    `startIrcSessionForUser` pour un déclenchement ad-hoc.
    ============================================================ */
 
-import { internalMutation, internalAction, mutation } from "../_generated/server";
+import { internalMutation, internalAction, mutation, query } from "../_generated/server";
 import { v } from "convex/values";
 import {
   IRC_DEFAULT_CAPITAL_POLICY,
@@ -108,7 +108,7 @@ export const runIrcTick = internalMutation({
     // 1. Récupère toutes les sessions IRC récentes et sépare les
     //    "en cours" (closedAt absent) puis traite celles expirées.
     const recentSessions = await ctx.db.query("ircSessions").collect();
-    const openSessions = recentSessions.filter((s) => s.closedAt === undefined);
+    const openSessions = recentSessions.filter((s: any) => s.closedAt === undefined);
 
     let sessionsClosed = 0;
     let sessionsHalted = 0;
@@ -208,6 +208,48 @@ export const runIrcTick = internalMutation({
         sessionId: s._id.toString(),
         timestamp: now,
       });
+
+      // Push notifications stop / halt selon toggle utilisateur
+      const userSettings = await ctx.db
+        .query("userSettings")
+        .withIndex("by_user", (q: any) => q.eq("userId", s.userId))
+        .first();
+      if (haltedNow) {
+        if (userSettings?.ircNotifyOnHalt !== false) {
+          await ctx.db.insert("notifications", {
+            userId: s.userId as any,
+            severity: "critical",
+            category: "risk",
+            title: "IRC — emergency brake",
+            message: `Session ${s._id.toString().slice(-6)} coupée : ${halt.reason}.`,
+            source: "irc-admin",
+            read: false,
+            timestamp: now,
+          });
+        }
+      } else if ((userSettings?.ircNotifyOnStop ?? true) && outcomeFinal === "negative") {
+        await ctx.db.insert("notifications", {
+          userId: s.userId as any,
+          severity: "warning",
+          category: "performance",
+          title: "IRC — session perdante clôturée",
+          message: `${s.pair} · ${s.strategy} · pnl ${pnlPct.toFixed(2)} %.`,
+          source: "irc-admin",
+          read: false,
+          timestamp: now,
+        });
+      } else if ((userSettings?.ircNotifyOnStop ?? true) && outcomeFinal === "positive") {
+        await ctx.db.insert("notifications", {
+          userId: s.userId as any,
+          severity: "info",
+          category: "performance",
+          title: "IRC — session positive clôturée",
+          message: `${s.pair} · ${s.strategy} · pnl +${pnlPct.toFixed(2)} % sur ${tradesDuring.length} trade(s).`,
+          source: "irc-admin",
+          read: false,
+          timestamp: now,
+        });
+      }
     }
 
     // 2. ML Learner pass : pour chaque user, agrège et propose un patch.
@@ -270,15 +312,15 @@ export const runIrcTick = internalMutation({
           }
           overrides.push({ key: a.paramKey, value: a.newValue });
         }
-        const existing = await ctx.db
+        const existingOverride = await ctx.db
           .query("constantsOverrides")
           .withIndex("by_user_pair", (q: any) =>
             q.eq("userId", userId).eq("pair", samples[samples.length - 1].strategyType),
           )
           .first();
-        if (existing) {
-          await ctx.db.patch(existing._id, {
-            values: { ...(existing.values ?? {}), ...values },
+        if (existingOverride) {
+          await ctx.db.patch(existingOverride._id, {
+            values: { ...(existingOverride.values ?? {}), ...values },
             updatedAt: now,
             source: `irc-ml@${now.toString(36)}`,
           });
@@ -297,14 +339,14 @@ export const runIrcTick = internalMutation({
           });
         }
 
-      await ctx.db.insert("executionLogs", {
-        userId: userId as any,
-        level: "INFO",
-        source: "irc-ml-learner",
-        message: `ML Learner — ${patch.adjustments.length} ajustement(s) appliqué(s) en fullcontrol (confiance ${(patch.confidence * 100).toFixed(0)} %)`,
-        eventCategory: "system_event",
-        timestamp: now,
-      });
+        await ctx.db.insert("executionLogs", {
+          userId: userId as any,
+          level: "INFO",
+          source: "irc-ml-learner",
+          message: `ML Learner — ${patch.adjustments.length} ajustement(s) appliqué(s) en fullcontrol (confiance ${(patch.confidence * 100).toFixed(0)} %)`,
+          eventCategory: "system_event",
+          timestamp: now,
+        });
       }
     }
 
@@ -316,6 +358,23 @@ export const runIrcTick = internalMutation({
 
     let startedNow = 0;
     for (const user of startableUsers) {
+      // Respect du toggle admin : on lit le userSettings de l'utilisateur.
+      const userSettings = await ctx.db
+        .query("userSettings")
+        .withIndex("by_user", (q: any) => q.eq("userId", user.userId))
+        .first();
+      if (userSettings?.ircEnabled === false) {
+        continue; // toggle OFF dans le panneau admin
+      }
+      const userTier =
+        (userSettings?.ircCapitalTier as InvestorTier) ?? args.capitalPolicyTier ?? "small";
+      const userPolicy: IrcCapitalPolicy = {
+        ...IRC_DEFAULT_CAPITAL_POLICY,
+        tier: userTier,
+        capitalUsd: TIER_LIMITS[userTier].minInvestment,
+        rationale: `IRC tick ${args.trigger} · tier ${userTier}`,
+      };
+      const userMode = userSettings?.ircMode ?? mode;
       const last = await ctx.db
         .query("ircSessions")
         .withIndex("by_user_time", (q: any) => q.eq("userId", user.userId))
@@ -324,8 +383,8 @@ export const runIrcTick = internalMutation({
       if (last && now - (last.createdAt ?? 0) < IRC_MIN_GAP_SEC * 1000) continue;
       if (last && !last.closedAt) continue; // déjà en cours
 
-      const plan = buildPlan(rand, now, policy);
-      await ctx.db.insert("ircSessions", {
+      const plan = buildPlan(rand, now, userPolicy);
+      const id = await ctx.db.insert("ircSessions", {
         userId: user.userId as any,
         origin: "demo",
         tier: plan.tier,
@@ -346,12 +405,26 @@ export const runIrcTick = internalMutation({
         userId: user.userId as any,
         level: "INFO",
         source: "irc-scheduler",
-        message: `IRC session planifiée — ${plan.pair} · ${plan.strategyType} · ${(plan.durationSec / 60).toFixed(0)} min · tier ${plan.tier}`,
+        message: `IRC session planifiée — ${plan.pair} · ${plan.strategyType} · ${(plan.durationSec / 60).toFixed(0)} min · tier ${plan.tier} · mode ${userMode}`,
         eventCategory: "system_event",
         origin: "demo" as const,
-        sessionId: `irc-${now.toString(36)}`,
+        sessionId: id.toString(),
         timestamp: now,
       });
+
+      // Notifications push (toggle par utilisateur)
+      if (userSettings?.ircNotifyOnStart !== false) {
+        await ctx.db.insert("notifications", {
+          userId: user.userId as any,
+          severity: "info",
+          category: "system",
+          title: "IRC démarrée",
+          message: `${plan.pair} · ${plan.strategyType} · ${(plan.durationSec / 60).toFixed(0)} min · mode ${userMode}.`,
+          source: "irc-admin",
+          read: false,
+          timestamp: now,
+        });
+      }
     }
 
     return {
@@ -426,9 +499,6 @@ export const startIrcSessionForUser = mutation({
 
 // ─────────────────────────────────────────────────────────────
 // ACTION INTERNE — déclenche le tick depuis un cron sans args.
-// (L'action sert juste de wrapper pratique pour les appels
-//  manuels depuis le panneau admin ; le cron appelle directement
-//  `internal.strategy.ircActions.runIrcTick`.)
 // ─────────────────────────────────────────────────────────────
 
 export const runIrcTickAction = internalAction({
@@ -441,5 +511,221 @@ export const runIrcTickAction = internalAction({
       seed: args.seed ?? Date.now(),
       mode: "fullcontrol" as const,
     });
+  },
+});
+
+// ─────────────────────────────────────────────────────────────
+// PANNEAU ADMIN — settings + stop/arrêt + dernières exécutions
+// ─────────────────────────────────────────────────────────────
+
+const IRC_DEFAULT_SETTINGS = {
+  ircEnabled: true,
+  ircMode: "fullcontrol" as "observe" | "fullcontrol",
+  ircCapitalTier: "small" as "starter" | "small" | "standard" | "large",
+  ircMinDurationSec: 30 * 60,
+  ircMaxDurationSec: 4 * 60 * 60,
+  ircNotifyOnStart: true,
+  ircNotifyOnStop: true,
+  ircNotifyOnHalt: true,
+  ircNotifyOnAutoTune: true,
+};
+
+async function loadIrcSettings(ctx: any, userId: any) {
+  const row = await ctx.db
+    .query("userSettings")
+    .withIndex("by_user", (q: any) => q.eq("userId", userId))
+    .first();
+  if (!row) return { ...IRC_DEFAULT_SETTINGS };
+  return {
+    ircEnabled: row.ircEnabled ?? IRC_DEFAULT_SETTINGS.ircEnabled,
+    ircMode: row.ircMode ?? IRC_DEFAULT_SETTINGS.ircMode,
+    ircCapitalTier: row.ircCapitalTier ?? IRC_DEFAULT_SETTINGS.ircCapitalTier,
+    ircMinDurationSec: row.ircMinDurationSec ?? IRC_DEFAULT_SETTINGS.ircMinDurationSec,
+    ircMaxDurationSec: row.ircMaxDurationSec ?? IRC_DEFAULT_SETTINGS.ircMaxDurationSec,
+    ircNotifyOnStart: row.ircNotifyOnStart ?? IRC_DEFAULT_SETTINGS.ircNotifyOnStart,
+    ircNotifyOnStop: row.ircNotifyOnStop ?? IRC_DEFAULT_SETTINGS.ircNotifyOnStop,
+    ircNotifyOnHalt: row.ircNotifyOnHalt ?? IRC_DEFAULT_SETTINGS.ircNotifyOnHalt,
+    ircNotifyOnAutoTune: row.ircNotifyOnAutoTune ?? IRC_DEFAULT_SETTINGS.ircNotifyOnAutoTune,
+  };
+}
+
+export const getIrcSettings = query({
+  args: {},
+  handler: async (ctx) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) return { authenticated: false as const, defaults: IRC_DEFAULT_SETTINGS };
+    const userId = identity.subject;
+    const settings = await loadIrcSettings(ctx, userId);
+    return { authenticated: true as const, userId, settings };
+  },
+});
+
+export const setIrcEnabled = mutation({
+  args: { enabled: v.boolean() },
+  handler: async (ctx, args) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) throw new Error("Non authentifié");
+    const userId = identity.subject as any;
+    const now = Date.now();
+    const existing = await ctx.db
+      .query("userSettings")
+      .withIndex("by_user", (q: any) => q.eq("userId", userId))
+      .first();
+    if (existing) {
+      await ctx.db.patch(existing._id, {
+        ircEnabled: args.enabled,
+        updatedAt: now,
+      });
+    } else {
+      await ctx.db.insert("userSettings", {
+        userId: userId as any,
+        ircEnabled: args.enabled,
+        updatedAt: now,
+      });
+    }
+    await ctx.db.insert("notifications", {
+      userId: userId as any,
+      severity: args.enabled ? "info" : "warning",
+      category: "system",
+      title: args.enabled ? "IRC activé" : "IRC désactivé",
+      message: args.enabled
+        ? "Le scheduler IRC va planifier ses prochaines sessions à chaque tick."
+        : "Le scheduler IRC est mis en pause — aucune nouvelle session ne sera créée.",
+      source: "irc-admin",
+      read: false,
+      timestamp: now,
+    });
+    await ctx.db.insert("executionLogs", {
+      userId: userId as any,
+      level: "INFO",
+      source: "irc-admin",
+      message: `IRC ${args.enabled ? "ON" : "OFF"} depuis le panneau admin`,
+      eventCategory: "system_event",
+      timestamp: now,
+    });
+    return { ok: true, enabled: args.enabled };
+  },
+});
+
+export const updateIrcSettings = mutation({
+  args: {
+    mode: v.optional(v.union(v.literal("observe"), v.literal("fullcontrol"))),
+    capitalTier: v.optional(
+      v.union(v.literal("starter"), v.literal("small"), v.literal("standard"), v.literal("large")),
+    ),
+    minDurationSec: v.optional(v.number()),
+    maxDurationSec: v.optional(v.number()),
+    notifyOnStart: v.optional(v.boolean()),
+    notifyOnStop: v.optional(v.boolean()),
+    notifyOnHalt: v.optional(v.boolean()),
+    notifyOnAutoTune: v.optional(v.boolean()),
+  },
+  handler: async (ctx, args) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) throw new Error("Non authentifié");
+    const userId = identity.subject as any;
+    const now = Date.now();
+    const patch: Record<string, number | string | boolean | undefined> = { updatedAt: now };
+    if (args.mode !== undefined) patch.ircMode = args.mode;
+    if (args.capitalTier !== undefined) patch.ircCapitalTier = args.capitalTier;
+    if (args.minDurationSec !== undefined) patch.ircMinDurationSec = args.minDurationSec;
+    if (args.maxDurationSec !== undefined) patch.ircMaxDurationSec = args.maxDurationSec;
+    if (args.notifyOnStart !== undefined) patch.ircNotifyOnStart = args.notifyOnStart;
+    if (args.notifyOnStop !== undefined) patch.ircNotifyOnStop = args.notifyOnStop;
+    if (args.notifyOnHalt !== undefined) patch.ircNotifyOnHalt = args.notifyOnHalt;
+    if (args.notifyOnAutoTune !== undefined) patch.ircNotifyOnAutoTune = args.notifyOnAutoTune;
+    const existing = await ctx.db
+      .query("userSettings")
+      .withIndex("by_user", (q: any) => q.eq("userId", userId))
+      .first();
+    if (existing) {
+      await ctx.db.patch(existing._id, patch as any);
+    } else {
+      await ctx.db.insert("userSettings", { userId: userId as any, ...(patch as any) });
+    }
+    await ctx.db.insert("executionLogs", {
+      userId: userId as any,
+      level: "INFO",
+      source: "irc-admin",
+      message: "Paramètres IRC mis à jour depuis le panneau admin",
+      eventCategory: "system_event",
+      timestamp: now,
+    });
+    return { ok: true };
+  },
+});
+
+export const getIrcLastSessions = query({
+  args: { n: v.optional(v.number()) },
+  handler: async (ctx, args) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) return [];
+    const userId = identity.subject as any;
+    const recent = await ctx.db
+      .query("ircSessions")
+      .withIndex("by_user_time", (q: any) => q.eq("userId", userId))
+      .order("desc")
+      .take(args.n ?? 10);
+    return recent;
+  },
+});
+
+export const getIrcAutoTuneLog = query({
+  args: { n: v.optional(v.number()) },
+  handler: async (ctx, args) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) return [];
+    const userId = identity.subject as any;
+    const recent = await ctx.db
+      .query("ircAutoTuneLog")
+      .withIndex("by_user_time", (q: any) => q.eq("userId", userId))
+      .order("desc")
+      .take(args.n ?? 10);
+    return recent;
+  },
+});
+
+/**
+ * Marque une notification comme lue (admin notifications panel).
+ */
+export const markNotificationRead = mutation({
+  args: { notificationId: v.string() },
+  handler: async (ctx, args) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) throw new Error("Non authentifié");
+    const userId = identity.subject;
+    const doc = await ctx.db.get(args.notificationId as any);
+    if (!doc || (doc as any).userId !== userId) return { ok: false };
+    await ctx.db.patch(args.notificationId as any, { read: true });
+    return { ok: true };
+  },
+});
+
+export const markAllNotificationsRead = mutation({
+  args: { category: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) throw new Error("Non authentifié");
+    const userId = identity.subject;
+    const unread = await ctx.db
+      .query("notifications")
+      .withIndex("by_user_read", (q: any) => q.eq("userId", userId).eq("read", false))
+      .collect();
+    const now = Date.now();
+    let count = 0;
+    for (const n of unread) {
+      if (args.category && n.category !== args.category) continue;
+      await ctx.db.patch(n._id, { read: true });
+      count += 1;
+    }
+    await ctx.db.insert("executionLogs", {
+      userId: userId as any,
+      level: "INFO",
+      source: "notifications-admin",
+      message: `Notifications marquées lues (${count}${args.category ? ` catégorie ${args.category}` : ""})`,
+      eventCategory: "system_event",
+      timestamp: now,
+    });
+    return { ok: true, count };
   },
 });

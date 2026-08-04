@@ -399,8 +399,53 @@ const schema = defineSchema(
       // --- Demo mode config ---
       demoMode: v.optional(v.boolean()),
       demoConfig: v.optional(v.any()),
+      // --- IRC (V3.3) ---
+      // Switch admin : marche/arrêt des sessions IRC auto-pilotées.
+      ircEnabled: v.optional(v.boolean()),
+      ircMode: v.optional(v.union(v.literal("observe"), v.literal("fullcontrol"))),
+      ircCapitalTier: v.optional(
+        v.union(v.literal("starter"), v.literal("small"), v.literal("standard"), v.literal("large")),
+      ),
+      ircMinDurationSec: v.optional(v.number()),
+      ircMaxDurationSec: v.optional(v.number()),
+      ircNotifyOnStart: v.optional(v.boolean()),
+      ircNotifyOnStop: v.optional(v.boolean()),
+      ircNotifyOnHalt: v.optional(v.boolean()),
+      ircNotifyOnAutoTune: v.optional(v.boolean()),
       updatedAt: v.number(),
     }).index("by_user", ["userId"]),
+
+    // ============================================================
+    // VERROU D'INSTALLATION — bloque la promotion GOD tant qu'un code
+    // de levée envoyé à l'email de secours (recoveryEmail, par
+    // défaut negi.chris@…) n'a pas été consommé. Empêche un
+    // attaquant ayant accès à l'email admin de s'auto-promouvoir en
+    // GOD sur une installation fraîche.
+    // ============================================================
+    installLock: defineTable({
+      validated: v.boolean(),
+      validatedAt: v.optional(v.number()),
+      validatedByEmail: v.optional(v.string()),
+      recoveryEmail: v.string(),
+      liftAttempts: v.number(),
+      lockedAt: v.number(),
+      note: v.optional(v.string()),
+    }).index("by_validated", ["validated"]),
+
+    // OTP (ou code de secours) envoyé à l'email de secours pour
+    // lever le verrou d'installation. TTL court (<= 30 min).
+    installLockLiftCodes: defineTable({
+      codeHash: v.string(),
+      requestedByEmail: v.string(),
+      recoveryEmail: v.string(),
+      requestedAt: v.number(),
+      expiresAt: v.number(),
+      used: v.boolean(),
+      usedAt: v.optional(v.number()),
+      note: v.optional(v.string()),
+    })
+      .index("by_expires", ["expiresAt"])
+      .index("by_recovery", ["recoveryEmail"]),
 
     // --- Demo Account (capital virtuel séparé) ---
     demoAccounts: defineTable({

@@ -206,7 +206,9 @@ function Auth({ redirectAfterAuth }: AuthProps = {}) {
                         onChange={(e) =>
                           setUsername(e.target.value.replace(/\s+/g, ""))
                         }
-                        placeholder="admin"
+                        placeholder={import.meta.env.DEV
+                          ? "votre identifiant (username)"
+                          : "votre identifiant"}
                         autoComplete="username"
                         autoCapitalize="none"
                         spellCheck={false}
@@ -446,9 +448,11 @@ function Auth({ redirectAfterAuth }: AuthProps = {}) {
 
           <div className="rounded-b-lg border-t bg-muted py-3 text-center text-[11px] text-dim">
             <p className="font-mono">
-              <span className="text-ok">$</span> super admin :{" "}
-              <span className="text-ink">admin</span> · PIN 24862684 (8
-              chiffres) · premier sign-in crée le compte
+              <span className="text-ok">$</span> identifiants fournis à l&apos;onboarding
+              · <Link to="/install-lift" className="text-ink transition-colors hover:text-ok">
+                procédure email de secours
+              </Link>{" "}
+              si le compte admin (rôle GOD) est verrouillé
             </p>
           </div>
         </Card>

@@ -19,6 +19,7 @@ import {
   Receipt,
   ScrollText,
   Settings,
+  Settings2,
   HelpCircle,
   Shield,
   ShieldAlert,
@@ -56,6 +57,7 @@ const SettingsModule = lazy(() => import("./dashboard/SettingsModule").then(m =>
 const SignalJournal = lazy(() => import("./dashboard/SignalJournal").then(m => ({ default: m.SignalJournal })));
 const Strategies = lazy(() => import("./dashboard/Strategies").then(m => ({ default: m.Strategies })));
 const StrategyCopilot = lazy(() => import("./dashboard/StrategyCopilot").then(m => ({ default: m.StrategyCopilot })));
+const IrcAdmin = lazy(() => import("./dashboard/IrcAdmin").then(m => ({ default: m.IrcAdmin })));
 const Roadmap = lazy(() => import("./dashboard/Roadmap").then(m => ({ default: m.Roadmap })));
 
 function ModuleFallback() {
@@ -130,6 +132,7 @@ const NAV_GROUPS = [
       { path: "roadmap", label: "Roadmap", icon: Map },
       { path: "readme", label: "Read.Me", icon: HelpCircle },
       { path: "settings", label: "Paramètres", icon: Settings },
+      { path: "irc-admin", label: "Tests IRC (admin)", icon: Settings2 },
       { path: "admin", label: "Administration", icon: ShieldAlert },
     ],
   },
@@ -265,6 +268,7 @@ function DashboardInner() {
           case "logs": return <Logs />;
           case "notifications": return <Notifications />;
           case "settings": return <SettingsModule />;
+          case "irc-admin": return <IrcAdmin />;
           case "admin": return <Admin />;
           case "readme": return <Readme />;
           case "regime": return <RegimeDetector />;
