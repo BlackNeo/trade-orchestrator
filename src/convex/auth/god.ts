@@ -31,8 +31,11 @@ export const ensureGodRole = internalMutation({
     liftUrl?: string;
     recoveryEmail?: string;
   }> => {
+    // DOIT rester identique au fallback de `auth/pin.ts` ("admin"), sinon
+    // le self-heal ne retrouve jamais le compte god et la promotion est
+    // silencieusement ignorée.
     const username = (
-      process.env.STRATOS_ADMIN_USERNAME ?? "stratos-root"
+      process.env.STRATOS_ADMIN_USERNAME ?? "admin"
     )
       .replace(/\s+/g, "")
       .toLowerCase();

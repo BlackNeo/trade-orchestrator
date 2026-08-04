@@ -22,7 +22,7 @@ import { AlertTriangle, TrendingDown, TrendingUp } from "lucide-react";
 import { useMemo } from "react";
 
 export function Portfolio() {
-  const { canAccess } = useAuth();
+  const { canAccess, isViewer } = useAuth();
   // Masquage fin (Phase 5) : expositions/concentration → 55, structure d'allocation → 85
   const showDetailedPerf = canAccess(DETAILED_ACCESS);
   const showAllocation = canAccess(SENSITIVE_ACCESS);
@@ -36,74 +36,89 @@ export function Portfolio() {
   const real = liveAllocation !== undefined && (liveAllocation.positionCount > 0 || liveAllocation.balanceCount > 0);
   const alloc = liveAllocation;
 
+  // Les replis démo/seeds ne sont visibles que par l'invité (viewer).
+  // GOD observe le testnet IRC, les autres rôles le live — jamais de fake data.
+  const demo = !real && isViewer;
+
   // Derived metrics from live allocation
-  const equity = real ? alloc!.equity : kpis.equity;
-  const totalMargin = real ? alloc!.totalMargin : POSITIONS.reduce((a, p) => a + p.margin, 0);
-  const availableCapital = real ? alloc!.availableCapital : kpis.equity - POSITIONS.reduce((a, p) => a + p.margin, 0);
-  const reservedCapital = real ? alloc!.reservedCapital : POSITIONS.reduce((a, p) => a + p.margin, 0);
-  const netExposure = real ? alloc!.netExposure : kpis.openNotional;
-  const grossExposure = real ? alloc!.grossExposure : POSITIONS.reduce((a, p) => a + p.notional, 0);
-  const longExposure = real ? alloc!.longExposure : POSITIONS.filter((p) => p.side === "LONG").reduce((a, p) => a + p.notional, 0);
-  const shortExposure = real ? alloc!.shortExposure : POSITIONS.filter((p) => p.side === "SHORT").reduce((a, p) => a + p.notional, 0);
+  const equity = real ? alloc!.equity : demo ? kpis.equity : 0;
+  const totalMargin = real ? alloc!.totalMargin : demo ? POSITIONS.reduce((a, p) => a + p.margin, 0) : 0;
+  const availableCapital = real ? alloc!.availableCapital : demo ? kpis.equity - POSITIONS.reduce((a, p) => a + p.margin, 0) : 0;
+  const reservedCapital = real ? alloc!.reservedCapital : demo ? POSITIONS.reduce((a, p) => a + p.margin, 0) : 0;
+  const netExposure = real ? alloc!.netExposure : demo ? kpis.openNotional : 0;
+  const grossExposure = real ? alloc!.grossExposure : demo ? POSITIONS.reduce((a, p) => a + p.notional, 0) : 0;
+  const longExposure = real ? alloc!.longExposure : demo ? POSITIONS.filter((p) => p.side === "LONG").reduce((a, p) => a + p.notional, 0) : 0;
+  const shortExposure = real ? alloc!.shortExposure : demo ? POSITIONS.filter((p) => p.side === "SHORT").reduce((a, p) => a + p.notional, 0) : 0;
 
   // Strategy allocation
   const stratAlloc = real
     ? alloc!.strategies
-    : demoAllocs.map((a) => ({
-        strategyId: a.strategyId,
-        name: a.strategyName,
-        type: "—",
-        provider: a.provider,
-        pair: a.pair,
-        capital: a.capital,
-        margin: (a.capital * 0.3),
-        pnl: (a.pnlPct * a.capital) / 100,
-        leverage: 3,
-        status: "running",
-        allocationPct: 0,
-        unrealizedPnlPct: a.pnlPct,
-      }));
+    : demo
+      ? demoAllocs.map((a) => ({
+          strategyId: a.strategyId,
+          name: a.strategyName,
+          type: "—",
+          provider: a.provider,
+          pair: a.pair,
+          capital: a.capital,
+          margin: (a.capital * 0.3),
+          pnl: (a.pnlPct * a.capital) / 100,
+          leverage: 3,
+          status: "running",
+          allocationPct: 0,
+          unrealizedPnlPct: a.pnlPct,
+        }))
+      : [];
 
   // Asset allocation
-  const assetAlloc = real ? alloc!.assets : (() => {
-    const map: Record<string, { asset: string; notional: number; pnl: number; margin: number; count: number; allocationPct: number; isLong: boolean }> = {};
-    for (const p of POSITIONS) {
-      const asset = p.pair.split("/")[0];
-      if (!map[asset]) map[asset] = { asset, notional: 0, pnl: 0, margin: 0, count: 0, allocationPct: 0, isLong: true };
-      map[asset].notional += p.notional;
-      map[asset].pnl += p.pnl;
-      map[asset].margin += p.margin;
-      map[asset].count += 1;
-    }
-    const totalN = Object.values(map).reduce((a, m) => a + m.notional, 0);
-    return Object.values(map).map((m) => ({
-      ...m,
-      allocationPct: totalN > 0 ? (m.notional / totalN) * 100 : 0,
-      isLong: POSITIONS.filter((p) => p.pair.startsWith(m.asset) && p.side === "LONG").reduce((a, p) => a + p.margin, 0) >
+  const assetAlloc = real
+    ? alloc!.assets
+    : demo
+      ? (() => {
+          const map: Record<string, { asset: string; notional: number; pnl: number; margin: number; count: number; allocationPct: number; isLong: boolean }> = {};
+          for (const p of POSITIONS) {
+            const asset = p.pair.split("/")[0];
+            if (!map[asset]) map[asset] = { asset, notional: 0, pnl: 0, margin: 0, count: 0, allocationPct: 0, isLong: true };
+            map[asset].notional += p.notional;
+            map[asset].pnl += p.pnl;
+            map[asset].margin += p.margin;
+            map[asset].count += 1;
+          }
+          const totalN = Object.values(map).reduce((a, m) => a + m.notional, 0);
+          return Object.values(map).map((m) => ({
+            ...m,
+            allocationPct: totalN > 0 ? (m.notional / totalN) * 100 : 0,
+            isLong:
+              POSITIONS.filter((p) => p.pair.startsWith(m.asset) && p.side === "LONG").reduce((a, p) => a + p.margin, 0) >
               POSITIONS.filter((p) => p.pair.startsWith(m.asset) && p.side === "SHORT").reduce((a, p) => a + p.margin, 0),
-    }));
-  })();
+          }));
+        })()
+      : [];
 
   // Concentration
   const concentration = real
     ? alloc!.concentration
-    : (() => {
-        const maxStratPct = stratAlloc.length > 0 ? Math.max(...stratAlloc.map((s) => (s.capital / stratAlloc.reduce((a, x) => a + x.capital, 0)) * 100)) : 0;
-        const maxAssetPct = assetAlloc.length > 0 ? Math.max(...assetAlloc.map((a) => a.allocationPct)) : 0;
-        const hhi = stratAlloc.reduce((a, s) => {
-          const pct = (s.capital / stratAlloc.reduce((x, y) => x + y.capital, 0)) * 100;
-          return a + Math.pow(pct / 100, 2);
-        }, 0);
-        return { maxStrategyPct: maxStratPct, maxAssetPct: maxAssetPct, maxProviderPct: 0, hhi, isConcentrated: hhi > 0.25 || maxStratPct > 40 || maxAssetPct > 50, warningLevel: hhi > 0.25 ? "concentrated" : "safe" as const };
-      })();
+    : demo
+      ? (() => {
+          const maxStratPct = stratAlloc.length > 0 ? Math.max(...stratAlloc.map((s) => (s.capital / stratAlloc.reduce((a, x) => a + x.capital, 0)) * 100)) : 0;
+          const maxAssetPct = assetAlloc.length > 0 ? Math.max(...assetAlloc.map((a) => a.allocationPct)) : 0;
+          const hhi = stratAlloc.reduce((a, s) => {
+            const pct = (s.capital / stratAlloc.reduce((x, y) => x + y.capital, 0)) * 100;
+            return a + Math.pow(pct / 100, 2);
+          }, 0);
+          return { maxStrategyPct: maxStratPct, maxAssetPct: maxAssetPct, maxProviderPct: 0, hhi, isConcentrated: hhi > 0.25 || maxStratPct > 40 || maxAssetPct > 50, warningLevel: hhi > 0.25 ? ("concentrated" as const) : ("safe" as const) };
+        })()
+      : { maxStrategyPct: 0, maxAssetPct: 0, maxProviderPct: 0, hhi: 0, isConcentrated: false, warningLevel: "safe" as const };
 
-  // Provider allocation (demo fallback)
+  // Provider allocation (demo fallback — invité uniquement)
   const providerAlloc = real
     ? alloc!.providers
-    : [
-        { provider: "okx", margin: 14230, notional: 43238, pnl: -81.85, positionCount: 3, allocationPct: 55.2 },
-        { provider: "binance", margin: 7310, notional: 36400, pnl: -14.7, positionCount: 3, allocationPct: 44.8 },
-      ];
+    : demo
+      ? [
+          { provider: "okx", margin: 14230, notional: 43238, pnl: -81.85, positionCount: 3, allocationPct: 55.2 },
+          { provider: "binance", margin: 7310, notional: 36400, pnl: -14.7, positionCount: 3, allocationPct: 44.8 },
+        ]
+      : [];
 
   return (
     <div className="fade-up space-y-6">
@@ -144,7 +159,7 @@ export function Portfolio() {
           <Stat
             label="Exposition brute"
             value={fmtUsd(grossExposure, 0)}
-            hint={`${fmtPct(totalMargin / equity * 100)} du capital`}
+            hint={equity > 0 ? `${fmtPct((totalMargin / equity) * 100)} du capital` : "aucune donnée live"}
           />
         )}
         {showDetailedPerf && (
@@ -183,10 +198,10 @@ export function Portfolio() {
         <div className="rounded-lg border bg-card p-3.5">
           <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-dim">Nb positions</span>
           <p className="mt-1.5 text-[14px] font-bold tabular-nums text-ink">
-            {real ? alloc!.positionCount : POSITIONS.length}
+            {real ? alloc!.positionCount : demo ? POSITIONS.length : 0}
           </p>
           <p className="text-[10px] text-dim">
-            {real ? `${alloc!.balanceCount} balances` : "mode démo"}
+            {real ? `${alloc!.balanceCount} balances` : demo ? "mode démo" : "aucune donnée live"}
           </p>
         </div>
       </div>}
@@ -211,7 +226,7 @@ export function Portfolio() {
         <TermWindow title="allocation://strategies" className="lg:col-span-1">
           <div className="space-y-3 p-4">
             {stratAlloc.map((a) => {
-              const pct = real ? a.allocationPct : (a.capital / stratAlloc.reduce((x, y) => x + y.capital, 0)) * 100;
+              const pct = real ? a.allocationPct : stratAlloc.reduce((x, y) => x + y.capital, 0) > 0 ? (a.capital / stratAlloc.reduce((x, y) => x + y.capital, 0)) * 100 : 0;
               const tone =
                 a.unrealizedPnlPct >= 5 ? "ok" :
                 a.unrealizedPnlPct <= -5 ? "danger" : "warn";
@@ -243,6 +258,9 @@ export function Portfolio() {
                 </div>
               );
             })}
+            {stratAlloc.length === 0 && (
+              <p className="py-4 text-center text-[11px] text-dim">Aucune allocation — connectez un provider ou lancez des sessions IRC.</p>
+            )}
           </div>
         </TermWindow>
 
@@ -266,6 +284,9 @@ export function Portfolio() {
                 </div>
               </div>
             ))}
+            {assetAlloc.length === 0 && (
+              <div className="px-3.5 py-4 text-center text-[11px] text-dim">Aucun actif — synchronisez votre compte.</div>
+            )}
           </div>
           <div className="border-t bg-muted/40 px-3.5 py-2.5 text-[10.5px] text-dim">
             Répartition de l&apos;exposition brute par actif. Alerte si &gt; 50%.
@@ -291,6 +312,9 @@ export function Portfolio() {
               </div>
             </div>
           ))}
+          {providerAlloc.length === 0 && (
+            <div className="px-3.5 py-4 text-center text-[11px] text-dim">Aucun provider synchronisé.</div>
+          )}
         </div>
       </TermWindow>}
 
@@ -335,7 +359,7 @@ export function Portfolio() {
       {showAllocation && <>
       <SectionHeading
         marker="##"
-        title={real ? "PnL par stratégie — live" : "PnL par stratégie (30 jours) — démo"}
+        title={real ? "PnL par stratégie — live" : demo ? "PnL par stratégie (30 jours) — démo" : "PnL par stratégie"}
         right={
           <span className="text-[10px] uppercase tracking-widest text-dim">
             contribution au portfolio
@@ -355,7 +379,7 @@ export function Portfolio() {
         }
       >
         {stratAlloc.map((a) => {
-          const pct = real ? a.allocationPct : (a.capital / stratAlloc.reduce((x, y) => x + y.capital, 0)) * 100;
+          const pct = real ? a.allocationPct : stratAlloc.reduce((x, y) => x + y.capital, 0) > 0 ? (a.capital / stratAlloc.reduce((x, y) => x + y.capital, 0)) * 100 : 0;
           return (
             <TermRow key={a.strategyId}>
               <TermCell>
@@ -371,6 +395,11 @@ export function Portfolio() {
             </TermRow>
           );
         })}
+        {stratAlloc.length === 0 && (
+          <TermRow className="hover:bg-transparent">
+            <TermCell colSpan={6} className="py-6 text-center text-dim">Aucune donnée — connectez un provider ou lancez des sessions IRC.</TermCell>
+          </TermRow>
+        )}
         <TermRow className="bg-muted/40 font-semibold">
           <TermCell className="font-semibold text-ink text-[11px]">Total</TermCell>
           <TermCell className="text-dim text-[11px]">—</TermCell>

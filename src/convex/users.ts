@@ -20,7 +20,18 @@ export const currentUser = query({
   handler: async (ctx) => {
     const user = await getCurrentUser(ctx);
     if (user === null) return null;
-    return user;
+    const role = (user.role ?? "viewer") as Role;
+    // GOD = 100 % de méthode, toujours (jamais dégradé par une valeur
+    // stockée corrompue). Les autres rôles gardent leur valeur ou le
+    // défaut du rôle.
+    return {
+      ...user,
+      role,
+      methodAccess:
+        role === "god"
+          ? 100
+          : user.methodAccess ?? defaultMethodAccess(role),
+    };
   },
 });
 
@@ -73,7 +84,10 @@ export const listAllUsers = query({
       // Périmètre RBAC v3 (Phase 1 : nomination + masquage)
       groupId: u.groupId ?? undefined,
       nominatedBy: u.nominatedBy ?? undefined,
-      methodAccess: u.methodAccess ?? defaultMethodAccess((u.role ?? "viewer") as Role),
+      methodAccess:
+        (u.role ?? "viewer") === "god"
+          ? 100
+          : u.methodAccess ?? defaultMethodAccess((u.role ?? "viewer") as Role),
       // contactEmail visible uniquement aux admins
       contactEmail: undefined,
     }));

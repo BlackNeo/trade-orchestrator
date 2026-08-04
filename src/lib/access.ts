@@ -30,6 +30,9 @@ export function userMethodAccess(
   role: string | null | undefined,
   stored: number | null | undefined,
 ): number {
+  // GOD est le propriétaire : il voit toujours 100 % — jamais dégradé par
+  // une valeur stockée corrompue ou un rôle hérité.
+  if (role === "god") return 100;
   return typeof stored === "number" ? stored : roleMethodAccess(role);
 }
 

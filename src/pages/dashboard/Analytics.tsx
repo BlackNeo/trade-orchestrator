@@ -10,6 +10,7 @@ import {
   useMarketTickers,
 } from "@/hooks/use-exchange";
 import { useStrategies, useBacktests } from "@/hooks/use-business";
+import { useAuth } from "@/hooks/use-auth";
 import {
   BACKTESTS,
   EQUITY_SERIES,
@@ -36,6 +37,7 @@ import {
 } from "recharts";
 
 export function Analytics() {
+  const { isViewer } = useAuth();
   const { strategies: dbStrategies } = useStrategies();
   const { backtests: dbBacktests } = useBacktests();
   const { balances } = useAccountBalances();
@@ -44,15 +46,15 @@ export function Analytics() {
   const { tickers } = useMarketTickers();
 
   const real = livePositions.length > 0 || balances.length > 0;
-  const strategies = dbStrategies.length > 0 ? dbStrategies : STRATEGIES;
-  const backtests = dbBacktests.length > 0 ? dbBacktests : BACKTESTS;
+  // Les replis démo/seeds ne sont visibles que par l'invité (viewer) :
+  // GOD observe le testnet IRC, les autres rôles le live — jamais de fake data.
+  const strategies = dbStrategies.length > 0 ? dbStrategies : isViewer ? STRATEGIES : [];
+  const backtests = dbBacktests.length > 0 ? dbBacktests : isViewer ? BACKTESTS : [];
 
   // --- Compute analytics ---
   const analytics = useMemo(() => {
-    // Equity curve
-    const equityCurve = real
-      ? EQUITY_SERIES // fallback for now; real curve from positions over time
-      : EQUITY_SERIES;
+    // Equity curve — seeds réservés à l'invité (viewer)
+    const equityCurve = real || isViewer ? EQUITY_SERIES : [];
 
     // PnL by strategy
     const stratPnl = strategies.map((s: any) => ({
@@ -154,7 +156,7 @@ export function Analytics() {
     <div className="fade-up space-y-6">
       <div>
         <p className="text-[11px] text-dim">
-          performance réelle · {real ? "données live" : "données de démo"} · agrégation par stratégie/provider/actif
+          performance réelle · {real ? "données live" : isViewer ? "données de démo" : "aucune donnée live — connectez un provider"} · agrégation par stratégie/provider/actif
         </p>
         <h1 className="mt-0.5 text-lg font-bold tracking-tight text-ink">
           Analytics &amp; Performance
