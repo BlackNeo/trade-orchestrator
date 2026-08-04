@@ -575,6 +575,191 @@ export function capForTier(
 }
 
 // ====================================================================
+// 11. ARRÊT D'URGENCE AUTOMATIQUE — circonstances exceptionnelles
+//    ou trop grosse perte. Le Co-pilot doit pouvoir freiner sans
+//    demander la permission pour sauver le capital.
+//
+//    Triggers :
+//      • Drawdown > 25 % en moins de 24 h → stop total
+//      • Volatilité spike : ATR% > 5 % → stop (circuit breaker)
+//      • Perte journalière > tier.dailyLossMax → stop
+//      • Stale position : trade dormant > N barres → sortie scratch
+//      • Perte consécutive : 5 stop-outs de suite → pause 24 h
+// ====================================================================
+
+export interface EmergencyBrakeInput {
+  drawdownPct: number;       // négatif (ex. -28 pour -28 %)
+  drawdownPeriod: "session" | "24h" | "week";
+  atrPct?: number;           // volatilité exprimée en % du prix
+  dailyLossPct: number;      // perte du jour en % du capital (négatif ou 0)
+  weeklyLossPct: number;     // perte hebdo (négatif ou 0)
+  tierLimits: TierLimits;    // plafonds du tier
+  consecutiveStopOuts: number;
+}
+
+export interface EmergencyBrakeResult {
+  triggered: boolean;
+  reason: string;
+  action: "halt_all_strategies" | "halt_new_entries_only" | "caution" | "ok";
+  /** événement suggéré pour le journal d’audit. */
+  log: string;
+}
+
+export const DEFAULT_EMERGENCY_CONFIG = {
+  severeDrawdownPct: -25,    // > -25 % en 24 h = halt total
+  weeklyDrawdownPct: -40,    // > -40 % en semaine = halt total
+  volatilitySpikeAtrPct: 5,  // ATR > 5 % = circuit breaker
+  consecutiveStopOutsLimit: 5,
+} as const;
+
+/**
+ * Évalue l'opportunité d'un arrêt d'urgence automatique. Renvoie
+ * un verdict actionnable (halt / caution / rien) avec un message
+ * lisible côté UI / journal d'audit.
+ *
+ * Logique :
+ *  1. Si drawdown 24h ≤ severeDrawdownPct ou hebdo ≤ weeklyDrawdownPct
+ *     → halt total.
+ *  2. Si dailyLossPct ≤ -tierLimits.maxDailyLossPct → halt nouvelles
+ *     entrées (les positions ouvertes restent gérées).
+ *  3. Si ATR% > seuil de volatilité extrême → circuit breaker.
+ *  4. Si 5 stop-outs consécutifs → pause 24 h (recommandation).
+ */
+export function emergencyBrake(
+  input: EmergencyBrakeInput,
+  cfg = DEFAULT_EMERGENCY_CONFIG,
+): EmergencyBrakeResult {
+  // 1. Drawdown sévère → halt total.
+  if ((input.drawdownPeriod === "24h" || input.drawdownPeriod === "session")
+      && input.drawdownPct <= cfg.severeDrawdownPct) {
+    return {
+      triggered: true,
+      action: "halt_all_strategies",
+      reason: `Drawdown sévère (${input.drawdownPct.toFixed(1)} % en ${input.drawdownPeriod})`,
+      log: `Kill switch d'urgence — drawdown ${input.drawdownPct.toFixed(1)} % ≤ seuil ${cfg.severeDrawdownPct} %`,
+    };
+  }
+  if (input.drawdownPeriod === "week" && input.drawdownPct <= cfg.weeklyDrawdownPct) {
+    return {
+      triggered: true,
+      action: "halt_all_strategies",
+      reason: `Drawdown hebdomadaire (${input.drawdownPct.toFixed(1)} %) dépasse le seuil (${cfg.weeklyDrawdownPct} %)`,
+      log: `Kill switch hebdomadaire — drawdown ${input.drawdownPct.toFixed(1)} % ≤ seuil ${cfg.weeklyDrawdownPct} %`,
+    };
+  }
+
+  // 2. Perte journalière au plafond du tier → geler les nouvelles entrées.
+  if (input.dailyLossPct <= -input.tierLimits.maxDailyLossPct) {
+    return {
+      triggered: true,
+      action: "halt_new_entries_only",
+      reason: `Perte journalière (${input.dailyLossPct.toFixed(1)} %) au plafond du tier (${input.tierLimits.maxDailyLossPct} %)`,
+      log: `Kill switch journalier — perte ${input.dailyLossPct.toFixed(1)} % ≤ -${input.tierLimits.maxDailyLossPct}%`,
+    };
+  }
+
+  // 3. Volatilité extrême → circuit breaker.
+  if (input.atrPct !== undefined && input.atrPct >= cfg.volatilitySpikeAtrPct) {
+    return {
+      triggered: true,
+      action: "halt_new_entries_only",
+      reason: `Volatilité extrême (ATR ${input.atrPct.toFixed(2)} % ≥ ${cfg.volatilitySpikeAtrPct} %)`,
+      log: `Circuit breaker — ATR ${input.atrPct.toFixed(2)} %, marché illisible, on n'ouvre rien.`,
+    };
+  }
+
+  // 4. Stop-outs consécutifs → pause 24 h.
+  if (input.consecutiveStopOuts >= cfg.consecutiveStopOutsLimit) {
+    return {
+      triggered: true,
+      action: "halt_new_entries_only",
+      reason: `${input.consecutiveStopOuts} stop-outs consécutifs — pause 24 h recommandée`,
+      log: `Panne pattern (${input.consecutiveStopOuts} stop-outs d'affilée) — pause 24 h appliquée`,
+    };
+  }
+
+  // Pas d'urgence : on continue avec prudence.
+  return {
+    triggered: false,
+    action: "ok",
+    reason: "Conditions nominales",
+    log: "Surveillance passive — conditions nominales, drawdown et perte sous contrôle.",
+  };
+}
+
+// ====================================================================
+// 12. SORTIE D'UNE POSITION STAGNANTE — « favorisé la sortie à moindre
+//     coût ». Détecte une position qui flotte entre SL et TP sans
+//     progresser significativement, et propose une clôture à coût
+//     minimal (breakeven ou scratch).
+// ====================================================================
+
+export interface StalePositionInput {
+  barsHeld: number;             // nombre de bougies depuis l'entrée
+  currentR: number;             // multiple R atteint (entrée → position - SL)
+  minBarsForStale: number;      // seuil en dessous duquel on ne touche pas
+  /** Configuration de gestion issue de managementConfigFromParams. */
+  mgmt?: ManagementConfig;
+}
+
+export interface StalePositionDecision {
+  shouldExit: boolean;
+  /** Cible : 'breakeven' (SL = entry) ou 'scratch' (clôture au marché, PnL ~0). */
+  exitType: "breakeven_exit" | "scratch_exit" | "hold";
+  /** Raison lisible. */
+  reason: string;
+}
+
+/**
+ * Trade dormant entre SL et TP (rare ≥ 0,2 et < 0,7 R après un
+ * nombre de barres important) → on tente une sortie à coût minimal.
+ * La règle du zen : un trade qui n'avance pas coûte du temps et
+ * des frais ; on libère le capital pour la prochaine occasion.
+ */
+export function staleExit(input: StalePositionInput): StalePositionDecision {
+  const { barsHeld, currentR, minBarsForStale } = input;
+
+  // Pas encore "stale" tant qu'on n'a pas dépassé le minimum.
+  if (barsHeld < minBarsForStale) {
+    return { shouldExit: false, exitType: "hold", reason: "Trop tôt — on observe." };
+  }
+
+  // Position gagnante mais qui se traîne : sortie breakeven (SL = entrée).
+  // Évite de transformer un trade gagnant en trade gagnant perdu.
+  if (currentR >= 0.2 && currentR < 0.7) {
+    return {
+      shouldExit: true,
+      exitType: "breakeven_exit",
+      reason:
+        `Stagnation à ${currentR.toFixed(2)} R après ${barsHeld} barres : ` +
+        `le trade ne progresse plus. Sortie breakeven (SL = entrée) recommandée.`,
+    };
+  }
+
+  // Trade qui revient doucement vers le SL sans le toucher : scratch.
+  if (currentR >= -0.15 && currentR < 0.2) {
+    return {
+      shouldExit: true,
+      exitType: "scratch_exit",
+      reason:
+        `Position à ${currentR.toFixed(2)} R après ${barsHeld} barres : ` +
+        `on évite une perte nette en clôturant maintenant.`,
+    };
+  }
+
+  // Perte nette significative : on laisse le SL faire son travail,
+  // sauf si on est très bloqué — on évite de multiplier les cas de
+  // scratch en cas de baisse lente continue.
+  return {
+    shouldExit: false,
+    exitType: "hold",
+    reason:
+      `Position à ${currentR.toFixed(2)} R — pas stagnant mais en cours ` +
+      `de résolution par le stop. On laisse travailler.`,
+  };
+}
+
+// ====================================================================
 // HELPERS — lecture de configuration depuis les params de stratégie
 // ====================================================================
 

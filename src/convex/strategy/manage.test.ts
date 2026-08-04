@@ -16,6 +16,11 @@ import {
   investorTierFromCapital,
   capForTier,
   FINANCIER_QUOTE,
+  emergencyBrake,
+  DEFAULT_EMERGENCY_CONFIG,
+  type EmergencyBrakeInput,
+  staleExit,
+  type StalePositionInput,
 } from "./manage";
 
 /* ============================================================
@@ -331,5 +336,113 @@ describe("managementConfigFromParams — réglages modulables depuis les params"
     const cfg = managementConfigFromParams([]);
     expect(cfg.breakevenAfterR).toBe(DEFAULT_MANAGEMENT_CONFIG.breakevenAfterR);
     expect(cfg.calmAtrFloorPct).toBe(DEFAULT_MANAGEMENT_CONFIG.calmAtrFloorPct);
+  });
+});
+
+/* ============================================================
+   Tests V3.3 — emergencyBrake (arrêt d'urgence) + staleExit
+   ============================================================ */
+
+function buildInput(overrides: Partial<EmergencyBrakeInput> = {}): EmergencyBrakeInput {
+  return {
+    drawdownPct: 0,
+    drawdownPeriod: "session",
+    atrPct: 0,
+    dailyLossPct: 0,
+    weeklyLossPct: 0,
+    tierLimits: TIER_LIMITS.small,
+    consecutiveStopOuts: 0,
+    ...overrides,
+  };
+}
+
+describe("emergencyBrake — circuit breaker automatique", () => {
+  it("drawdown sévère en 24h → halt_all_strategies", () => {
+    const r = emergencyBrake(buildInput({
+      drawdownPct: DEFAULT_EMERGENCY_CONFIG.severeDrawdownPct - 1,
+      drawdownPeriod: "24h",
+    }));
+    expect(r.triggered).toBe(true);
+    expect(r.action).toBe("halt_all_strategies");
+    expect(r.reason).toContain("Drawdown sévère");
+  });
+
+  it("drawdown hebdo trop profond → halt_all_strategies", () => {
+    const r = emergencyBrake(buildInput({
+      drawdownPct: DEFAULT_EMERGENCY_CONFIG.weeklyDrawdownPct - 1,
+      drawdownPeriod: "week",
+    }));
+    expect(r.triggered).toBe(true);
+    expect(r.action).toBe("halt_all_strategies");
+  });
+
+  it("perte journalière au plafond du tier → halt_new_entries_only", () => {
+    const r = emergencyBrake(buildInput({
+      dailyLossPct: -TIER_LIMITS.small.maxDailyLossPct,
+    }));
+    expect(r.triggered).toBe(true);
+    expect(r.action).toBe("halt_new_entries_only");
+  });
+
+  it("ATR > seuil volatilité extrême → circuit breaker", () => {
+    const r = emergencyBrake(buildInput({
+      atrPct: DEFAULT_EMERGENCY_CONFIG.volatilitySpikeAtrPct + 0.5,
+    }));
+    expect(r.triggered).toBe(true);
+    expect(r.reason.toLowerCase()).toContain("atr");
+  });
+
+  it("5 stop-outs consécutifs → pause 24 h", () => {
+    const r = emergencyBrake(buildInput({
+      consecutiveStopOuts: DEFAULT_EMERGENCY_CONFIG.consecutiveStopOutsLimit,
+    }));
+    expect(r.triggered).toBe(true);
+    expect(r.action).toBe("halt_new_entries_only");
+  });
+
+  it("conditions nominales → ok", () => {
+    const r = emergencyBrake(buildInput({
+      drawdownPct: -3,
+      atrPct: 1,
+      dailyLossPct: -0.5,
+      weeklyLossPct: -1,
+      consecutiveStopOuts: 1,
+    }));
+    expect(r.triggered).toBe(false);
+    expect(r.action).toBe("ok");
+    expect(r.reason).toContain("nominales");
+  });
+});
+
+describe("staleExit — sortie d'une position stagnante", () => {
+  function buildStale(overrides: Partial<StalePositionInput> = {}): StalePositionInput {
+    return {
+      barsHeld: overrides.barsHeld ?? 30,
+      currentR: overrides.currentR ?? 0.3,
+      minBarsForStale: overrides.minBarsForStale ?? 20,
+      mgmt: overrides.mgmt ?? DEFAULT_MANAGEMENT_CONFIG,
+    };
+  }
+
+  it("ne sort pas si barsHeld < minBarsForStale", () => {
+    const d = staleExit(buildStale({ barsHeld: 10, minBarsForStale: 20 }));
+    expect(d.shouldExit).toBe(false);
+  });
+
+  it("sort si position stagne entre SL et TP sans franchir le breakeven", () => {
+    const d = staleExit(buildStale({ barsHeld: 25, currentR: 0.4, minBarsForStale: 20 }));
+    expect(d.shouldExit).toBe(true);
+    expect(["breakeven_exit", "scratch_exit"]).toContain(d.exitType);
+  });
+
+  it("ne sort pas si le trade a déjà atteint 1R (breakeven atteint)", () => {
+    const d = staleExit(buildStale({ barsHeld: 25, currentR: 1.2, minBarsForStale: 20 }));
+    expect(d.shouldExit).toBe(false);
+  });
+
+  it("rend une rationale lisible côté UI", () => {
+    const d = staleExit(buildStale({ barsHeld: 25, currentR: 0.1, minBarsForStale: 20 }));
+    expect(typeof d.reason).toBe("string");
+    expect(d.reason.length).toBeGreaterThan(0);
   });
 });

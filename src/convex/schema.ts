@@ -709,6 +709,68 @@ const schema = defineSchema(
     })
       .index("by_key", ["idempotencyKey"])
       .index("by_expires", ["expiresAt"]),
+
+    // ─────────────────────────────────────────────────────────────────
+    // V3.3 — IRC (Intensive Rehearsal Cycles) : sessions de test auto
+    //   pilotées par le Co-pilot ML Learner, durées aléatoires 30 min–4 h.
+    // ─────────────────────────────────────────────────────────────────
+    ircSessions: defineTable({
+      userId: v.id("users"),
+      origin: v.union(v.literal("demo"), v.literal("testnet")),
+      tier: v.union(
+        v.literal("starter"), v.literal("small"),
+        v.literal("standard"), v.literal("large"),
+      ),
+      capitalUsd: v.number(),
+      pair: v.string(),
+      strategy: v.string(),
+      horizon: v.string(),
+      regime: v.string(),
+      durationSec: v.number(),
+      startedAt: v.number(),
+      endsAt: v.number(),
+      closedAt: v.optional(v.number()),
+      outcome: v.optional(v.union(
+        v.literal("positive"), v.literal("flat"),
+        v.literal("negative"), v.literal("halted"),
+      )),
+      pnlPct: v.optional(v.number()),
+      tradesCount: v.optional(v.number()),
+      winRate: v.optional(v.number()),
+      profitFactor: v.optional(v.number()),
+      expectancyPct: v.optional(v.number()),
+      maxDrawdownPct: v.optional(v.number()),
+      // Halt reason if killed by emergencyBrake / staleExit
+      haltReason: v.optional(v.string()),
+      // Random seed (pour debug / rejouer la session)
+      seed: v.number(),
+      createdAt: v.number(),
+    })
+      .index("by_user", ["userId"])
+      .index("by_user_origin", ["userId", "origin"])
+      .index("by_user_time", ["userId", "createdAt"]),
+
+    // Journal des auto-tunings proposés par le ML Learner.
+    // Lisible côté Audit / Roadmap pour prouver l'apprentissage.
+    ircAutoTuneLog: defineTable({
+      userId: v.id("users"),
+      clusterKey: v.string(),           // "momentum|court|bull"
+      mode: v.union(v.literal("observe"), v.literal("fullcontrol")),
+      observations: v.number(),
+      confidence: v.number(),
+      adjustments: v.array(v.object({
+        key: v.string(),
+        oldValue: v.string(),
+        newValue: v.string(),
+        rationale: v.string(),
+      })),
+      apply: v.boolean(),
+      reason: v.string(),
+      sessionIds: v.array(v.string()),
+      createdAt: v.number(),
+    })
+      .index("by_user", ["userId"])
+      .index("by_user_time", ["userId", "createdAt"]),
   },
   {
     schemaValidation: false,

@@ -74,4 +74,17 @@ crons.interval(
   { cutoffTimestamp: Date.now() - 24 * 60 * 60 * 1000 },
 );
 
+// ── Toutes les 5 minutes : tick IRC (Intensive Rehearsal Cycles) ──
+//   V3.3 — Co-pilot ML Learner auto : à chaque tick,
+//     - clôture les sessions expirées (mark outcome + ML sample),
+//     - ML Learner sur l'historique utilisateur + propose patch,
+//     - démarre une nouvelle session si la dernière date de plus
+//       de IRC_MIN_GAP_SEC (5 min) et qu'aucune n'est en cours.
+crons.interval(
+  "irc-cycle",
+  { minutes: 5 },
+  internal.strategy.ircActions.runIrcTick,
+  { nowMs: Date.now(), trigger: "cron" },
+);
+
 export default crons;
