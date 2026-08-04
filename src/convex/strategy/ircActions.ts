@@ -44,6 +44,7 @@ import {
 import { TIER_LIMITS, type InvestorTier } from "./manage";
 import type { MacroRegime } from "./regime";
 import type { StrategyType, TradeHorizon } from "../../lib/trading-data";
+import { getCurrentUser } from "../users";
 
 // ─────────────────────────────────────────────────────────────
 // UTILITAIRES PARTAGÉS
@@ -987,6 +988,87 @@ export const runForceTickAction = internalAction({
       mode: args.mode ?? "fullcontrol",
       capitalPolicyTier: args.capitalPolicyTier ?? "small",
     });
+  },
+});
+
+/**
+ * GOD-only read model for IRC observability.
+ *
+ * This deliberately reads `ircSessions` / `ircEvents` directly rather than
+ * demo accounts, positions, or orders. It exposes operational telemetry only
+ * and never provides a mutation handle, credentials, or user identity.
+ */
+export const getIrcGodOverview = query({
+  args: { sessionLimit: v.optional(v.number()), eventLimit: v.optional(v.number()) },
+  handler: async (ctx, args) => {
+    const actor = await getCurrentUser(ctx);
+    if (!actor || actor.role !== "god") {
+      throw new Error("GOD-only: observation IRC refusée.");
+    }
+
+    const sessionLimit = Math.min(Math.max(args.sessionLimit ?? 12, 1), 50);
+    const eventLimit = Math.min(Math.max(args.eventLimit ?? 40, 1), 100);
+    const sessions = await ctx.db
+      .query("ircSessions")
+      .withIndex("by_user_time")
+      .order("desc")
+      .take(sessionLimit);
+
+    const sessionRows = await Promise.all(
+      sessions.map(async (session) => {
+        const events = await ctx.db
+          .query("ircEvents")
+          .withIndex("by_session_time", (q) => q.eq("sessionId", session._id))
+          .order("desc")
+          .take(eventLimit);
+        return {
+          id: session._id.toString(),
+          origin: session.origin,
+          provider: session.provider ?? "okx",
+          pair: session.pair,
+          strategy: session.strategy,
+          horizon: session.horizon,
+          regime: session.regime,
+          capitalUsd: session.capitalUsd,
+          durationSec: session.durationSec,
+          startedAt: session.startedAt,
+          endsAt: session.endsAt,
+          closedAt: session.closedAt,
+          outcome: session.outcome,
+          currentPrice: session.currentPrice,
+          currentEquity: session.currentEquity,
+          currentPnlPct: session.currentPnlPct,
+          currentSignal: session.currentSignal,
+          currentAction: session.currentAction,
+          ticksProcessed: session.ticksProcessed ?? 0,
+          lastTickAt: session.lastTickAt,
+          tradesCount: session.tradesCount ?? 0,
+          pnlPct: session.pnlPct,
+          maxDrawdownPct: session.maxDrawdownPct,
+          events: events.map((event) => ({
+            id: event._id.toString(),
+            timestamp: event.timestamp,
+            tickNumber: event.tickNumber,
+            kind: event.kind,
+            message: event.message,
+            price: event.price,
+            signal: event.signal,
+            action: event.action,
+            equity: event.equity,
+            pnlPct: event.pnlPct,
+          })),
+        };
+      }),
+    );
+
+    return {
+      readOnly: true as const,
+      source: "irc" as const,
+      generatedAt: Date.now(),
+      activeCount: sessionRows.filter((session) => !session.closedAt).length,
+      totalCount: sessionRows.length,
+      sessions: sessionRows,
+    };
   },
 });
 

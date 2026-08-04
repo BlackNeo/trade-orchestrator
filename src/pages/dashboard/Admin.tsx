@@ -21,6 +21,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useAdmin } from "@/hooks/use-admin";
+import { useAuth } from "@/hooks/use-auth";
 import { useResetFactory, useResetCurrentSession, useResetGroup, useGroups, useDeleteAllLogs } from "@/hooks/use-business";
 import { cn } from "@/lib/utils";
 import { useQuery, useMutation } from "convex/react";
@@ -451,15 +452,19 @@ export function Admin() {
    État du verrou, lifts tentés, email de secours, reset procédure.
    ============================================================ */
 function SecurityGodPanel() {
-  const { isSuperAdmin } = useAdmin();
-  const lockState = useQuery(api.auth.installLock.getInstallLockState);
+  const { isGod } = useAuth();
+  const lockState = useQuery(api.auth.installLock.getInstallLockState, isGod ? {} : "skip");
+  const ircOverview = useQuery(
+    api.strategy.ircActions.getIrcGodOverview,
+    isGod ? { sessionLimit: 12, eventLimit: 8 } : "skip",
+  );
   const requestLift = useMutation(api.auth.installLock.requestInstallLockLift);
   const liftLock = useMutation(api.auth.installLock.liftInstallLock);
 
   const [busy, setBusy] = useState(false);
   const [code, setCode] = useState("");
 
-  if (!isSuperAdmin) return null;
+  if (!isGod) return null;
 
   const onRequestCode = async () => {
     setBusy(true);
@@ -606,6 +611,79 @@ function SecurityGodPanel() {
           </div>
         )}
       </div>
+
+      <IrcGodObservability overview={ircOverview as any} />
+    </div>
+  );
+}
+
+function IrcGodObservability({ overview }: { overview: any }) {
+  const sessions = overview?.sessions ?? [];
+  const active = sessions.filter((session: any) => !session.closedAt);
+  const formatTime = (timestamp?: number) =>
+    timestamp ? new Date(timestamp).toLocaleTimeString("fr-FR") : "—";
+
+  return (
+    <div className="rounded-lg border border-ok/30 bg-ok/[0.03] p-4 space-y-3" id="irc-god-observability">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <p className="text-[12px] font-semibold text-ink">
+            <span className="mr-1.5 text-ok">##</span> Observabilité IRC
+          </p>
+          <p className="mt-0.5 text-[10px] text-dim">
+            Source IRC uniquement · lecture seule · aucune donnée de compte démo
+          </p>
+        </div>
+        <Pill tone="ok">GOD · READ ONLY</Pill>
+      </div>
+
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <Metric label="Sessions chargées" value={String(overview?.totalCount ?? 0)} />
+        <Metric label="Sessions actives" value={String(overview?.activeCount ?? 0)} accent />
+        <Metric label="Dernière lecture" value={formatTime(overview?.generatedAt)} />
+        <Metric label="Écriture" value="désactivée" />
+      </div>
+
+      {sessions.length === 0 ? (
+        <div className="rounded border border-dashed border-ink/25 px-3 py-4 text-center text-[11px] text-dim">
+          Aucune session IRC observée pour le moment. Ce panneau n&apos;affiche pas les comptes démo.
+        </div>
+      ) : (
+        <div className="space-y-2">
+          {active.slice(0, 4).map((session: any) => (
+            <div key={session.id} className="rounded border border-ink/15 bg-card/40 px-3 py-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                <span className="font-mono font-semibold text-ink">{session.pair}</span>
+                <span className="text-dim">{session.provider.toUpperCase()} · {session.strategy}</span>
+                <Pill tone="ok" pulse>active</Pill>
+              </div>
+              <div className="mt-1 grid grid-cols-2 gap-1 text-[10px] text-dim sm:grid-cols-4">
+                <span>capital: <b className="text-ink">{session.capitalUsd} USD</b></span>
+                <span>signal: <b className="text-ok">{session.currentSignal ?? "—"}</b></span>
+                <span>action: <b className="text-ink">{session.currentAction ?? "WAIT"}</b></span>
+                <span>ticks: <b className="text-ink">{session.ticksProcessed}</b></span>
+              </div>
+              <p className="mt-1 text-[10px] text-dim">
+                dernier tick {formatTime(session.lastTickAt)} · {session.events.length} événement(s) visibles
+              </p>
+            </div>
+          ))}
+          {active.length === 0 && (
+            <p className="rounded border border-ink/15 px-3 py-3 text-[11px] text-dim">
+              Pas de session IRC active. Les dernières sessions clôturées restent consultables dans le journal IRC.
+            </p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Metric({ label, value, accent = false }: { label: string; value: string; accent?: boolean }) {
+  return (
+    <div className="rounded border border-ink/15 bg-card/40 px-2.5 py-2">
+      <p className="text-[9px] uppercase tracking-[0.14em] text-dim">{label}</p>
+      <p className={cn("mt-0.5 truncate font-mono text-[12px] font-semibold", accent ? "text-ok" : "text-ink")}>{value}</p>
     </div>
   );
 }
