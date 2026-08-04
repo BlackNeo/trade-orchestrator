@@ -136,11 +136,13 @@ createRoot(document.getElementById("root")!).render(
               <Route path="*" element={<NotFound />} />
             </Routes>
           </Suspense>
+          {/* CookieBanner utilise <Link> (react-router) : il DOIT être
+              rendu sous <BrowserRouter>, sinon crash « basename null ». */}
+          <Suspense fallback={null}>
+            <CookieBanner />
+          </Suspense>
           </I18nProvider>
         </BrowserRouter>
-        <Suspense fallback={null}>
-          <CookieBanner />
-        </Suspense>
         <Toaster />
         </ThemeProvider>
       </ConvexAuthProvider>
