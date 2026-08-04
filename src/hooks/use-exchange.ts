@@ -110,7 +110,7 @@ export function useAccountBalances() {
 }
 
 export function useAccountPositions() {
-  const { user, isViewer } = useAuth();
+  const { user, isViewer, isLoading: authLoading } = useAuth();
   const positions = useQuery(
     api.exchange.data.getUserPositions,
     user ? { userId: user._id } : "skip"
@@ -134,9 +134,13 @@ export function useAccountPositions() {
     source: "demo" as const,
     strategy: position.strategyId ?? "irc-paper",
   }));
+  // V3.4 — le query "skip" retourne undefined, ce qui fausseait
+  // isLoading pour les rôles non-viewer (demoPositions toujours
+  // undefined). On ne compte le demo que si on est viewer.
+  const demoLoading = isViewer && demoPositions === undefined;
   return {
     positions: [...livePositions, ...paperPositions],
-    isLoading: positions === undefined || demoPositions === undefined,
+    isLoading: authLoading || positions === undefined || demoLoading,
   };
 }
 

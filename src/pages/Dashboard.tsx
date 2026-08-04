@@ -202,7 +202,7 @@ export default function Dashboard() {
 }
 
 function DashboardInner() {
-  const { user, signOut } = useAuth();
+  const { user, signOut, isLoading: authLoading } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const section = useSection();
@@ -217,7 +217,10 @@ function DashboardInner() {
   // Masquage UI (Phase 3) — % de méthode exposé pour l'utilisateur courant
   const role = (user?.role ?? "viewer") as string;
   const storedAccess = user?.methodAccess ?? undefined;
-  const viewSection = (min: number) => canAccess(min, role, storedAccess);
+  // V3.4 — pendant le chargement de l'auth, on affiche tous les items
+  // pour éviter un flash de menus masqués (role fallback "viewer" causait
+  // un filtrage incorrect avant la résolution de l'auth).
+  const viewSection = (min: number) => authLoading || canAccess(min, role, storedAccess);
   const methodAccessPct = userMethodAccess(role, storedAccess);
 
   const closeMobileMenu = useCallback(() => setMobileMenuOpen(false), []);

@@ -16,7 +16,11 @@ export function useAuth() {
   const isMaster = role === "master";
   const isAdmin = isSuperAdmin || isMaster || role === "admin";
   const isModerator = isAdmin || role === "moderator";
-  const isViewer = role === "viewer";
+  // V3.4 — avant le chargement de l'auth, user est undefined et role
+  // fallback "viewer" provoquait un flash de données seed. On force
+  // isViewer=false tant que user n'est pas résolu, et on traite
+  // isLoading=true dans les composants pour éviter les fallbacks.
+  const isViewer = user !== undefined && role === "viewer";
 
   // Masquage UI (Phase 3) : % de méthode exposé + helper de seuil
   const methodAccess = userMethodAccess(role, user?.methodAccess ?? undefined);
