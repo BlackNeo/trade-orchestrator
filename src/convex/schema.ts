@@ -400,13 +400,8 @@ const schema = defineSchema(
       demoMode: v.optional(v.boolean()),
       demoConfig: v.optional(v.any()),
       // --- IRC (V3.3) ---
-      // 3 états : stop / auto (specs définies) / manual (stack + durée)
-      // `ircEnabled` (bool) conservé pour rétro-compatibilité.
+      // Switch admin : marche/arrêt des sessions IRC auto-pilotées.
       ircEnabled: v.optional(v.boolean()),
-      ircState: v.optional(v.union(
-        v.literal("stop"), v.literal("auto"), v.literal("manual"),
-      )),
-      ircProvider: v.optional(v.union(v.literal("okx"), v.literal("binance"))),
       ircMode: v.optional(v.union(v.literal("observe"), v.literal("fullcontrol"))),
       ircCapitalTier: v.optional(
         v.union(v.literal("starter"), v.literal("small"), v.literal("standard"), v.literal("large")),

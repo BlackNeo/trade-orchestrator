@@ -23,10 +23,8 @@ import {
 import { useAdmin } from "@/hooks/use-admin";
 import { useResetFactory, useResetCurrentSession, useResetGroup, useGroups, useDeleteAllLogs } from "@/hooks/use-business";
 import { cn } from "@/lib/utils";
-import { ShieldAlert, ShieldCheck, ShieldOff, ShieldQuestion, Trash2, KeyRound, UserPlus, RefreshCw, UserX, Factory, Users, Group, Crown, Lock, Unlock } from "lucide-react";
+import { ShieldAlert, ShieldCheck, ShieldOff, ShieldQuestion, Trash2, KeyRound, UserPlus, RefreshCw, UserX, Factory, Users, Group, Crown } from "lucide-react";
 import { useState } from "react";
-import { useMutation, useQuery } from "convex/react";
-import { api } from "@/convex/_generated/api";
 import { toast } from "sonner";
 
 const ROLE_ICON: Record<string, typeof ShieldCheck> = {
@@ -437,50 +435,6 @@ export function Admin() {
       <div className="rounded-lg border border-warn/30 bg-warn/[0.04] px-3.5 py-3 text-[11px] text-dim">
         <p><span className="font-semibold text-warn">Rappel :</span> Le compte god (admin) est perpétuel et le rôle god n&apos;est jamais attribuable. Le compte super_admin ne peut être supprimé que par god. Les nouveaux inscrits reçoivent le rôle viewer (démo uniquement). Pour changer le rôle d&apos;un utilisateur, utilisez le sélecteur ci-dessus.</p>
       </div>
-
-      {/* GOD-only Security panel */}
-      {isSuperAdmin ? (
-        <div className="rounded-lg border border-danger/30 bg-danger/[0.02] mt-4 px-3.5 py-3 text-[11px]">
-          <div className="flex items-center gap-2 mb-2">
-            <Crown className="size-4 text-danger"/>
-            <h3 className="text-[13px] font-semibold tracking-tight text-ink uppercase">Sécurité (God mode only)</h3>
-          </div>
-          <SecurityGodPanel/>
-        </div>
-      ) : null}
     </div>
   );
-}
-
-function SecurityGodPanel() {
-  const state = useQuery(api.auth.installLock.getInstallLockState);
-  const requestLift = useMutation(api.auth.installLock.requestInstallLockLift);
-  const consumeLift = useMutation(api.auth.installLock.liftInstallLock);
-  const [liftEmail, setLiftEmail] = useState("");
-  const [liftCode, setLiftCode] = useState("");
-  const [liftMsg, setLiftMsg] = useState<string|null>(null);
-  const [liftBusy, setLiftBusy] = useState(false);
-  const lock = state;
-  const onRequest = async () => {
-    setLiftBusy(true); setLiftMsg(null);
-    try { const r = await requestLift({requestedByEmail:liftEmail||undefined}); setLiftMsg(r.code?`Code débug: ${r.code} (16 char min).`:`Code demandé — voir ${(r as any).recoveryEmail}`) } catch(e:any){ setLiftMsg(`Erreur: ${e.message}`) } finally { setLiftBusy(false) }
-  };
-  const onConsume = async () => {
-    setLiftBusy(true); setLiftMsg(null);
-    try { const r = await consumeLift({code:liftCode}); if(r.ok) setLiftMsg("Verrou levé — GOD mode débloquable."); else setLiftMsg(`Échec: ${r.reason}`); } catch(e:any){ setLiftMsg(`Erreur: ${e.message}`) } finally { setLiftBusy(false) }
-  };
-  return (<div className="space-y-3">
-    <div className="grid gap-2 sm:grid-cols-2">
-      <div className="rounded border border-ink/30 bg-card/50 px-3 py-2"><div className="text-[10px] uppercase tracking-[0.18em] text-dim">Verrou d'installation</div><div className={`mt-0.5 font-semibold ${lock?.validated?"text-ok":"text-danger"}`}>{lock?.validated?<><Unlock className="size-3 inline mr-1"/>Levé</>:<><Lock className="size-3 inline mr-1"/>Verrouillé</>}</div></div>
-      <div className="rounded border border-ink/30 bg-card/50 px-3 py-2"><div className="text-[10px] uppercase tracking-[0.18em] text-dim">Email de secours</div><div className="mt-0.5 font-mono">{lock?.recoveryEmail??"—"}</div></div>
-    </div>
-    {lock&&!lock.validated?(
-      <div className="border-t border-ink/20 pt-3 space-y-2">
-        <div className="flex gap-2"><input type="email" value={liftEmail} onChange={e=>setLiftEmail(e.target.value)} placeholder="email (tracing)" className="flex-1 rounded border border-ink/30 bg-card/50 px-2.5 py-1.5 text-[11px] text-ink"/><button type="button" onClick={onRequest} disabled={liftBusy} className="rounded border border-ok/40 bg-ok/10 px-3 py-1.5 text-[11px] text-ok font-semibold uppercase tracking-[0.18em] hover:bg-ok/20 disabled:opacity-50">Demander code</button></div>
-        <div className="flex gap-2"><input type="text" value={liftCode} onChange={e=>setLiftCode(e.target.value)} placeholder="code 12 char" className="flex-1 rounded border border-ink/30 bg-card/50 px-2.5 py-1.5 font-mono text-[12px] text-ink"/><button type="button" onClick={onConsume} disabled={liftCode.length<8||liftBusy} className="rounded border border-ok/60 bg-ok/10 px-3 py-1.5 text-[11px] text-ok font-semibold uppercase tracking-[0.18em] hover:bg-ok/20 disabled:opacity-50">Lever</button></div>
-        {liftMsg?<p className="text-[10.5px] text-dim">{liftMsg}</p>:null}
-      </div>
-    ):null}
-    <p className="text-[10px] text-dim">Logs d'audit administrable uniquement depuis ce panneau. Les alertes push s'envoient à l'adresse {lock?.recoveryEmail??"general.zsd@gmail.com"}.</p>
-  </div>)
 }

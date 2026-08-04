@@ -92,7 +92,9 @@ export default defineConfig({
     // Bind to all interfaces so WebContainer's server-ready event fires.
     host: true,
     port: 5173,
-    // Freebuff platform requirement: HMR must stay disabled.
-    hmr: false,
+    // Keep HMR on, but disable full-screen error overlay
+    hmr: {
+      overlay: false,
+    },
   },
 });
