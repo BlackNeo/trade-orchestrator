@@ -743,23 +743,30 @@ export function swiftCustomEnhancedSignal(klines: Kline[], params: Record<string
     base.metadata.volConfirmRatio = ratio;
   }
 
-  // Filtre Ichimoku — le nuage décide de la direction légitime.
+  // Filtre Ichimoku — le nuage est un indicateur, pas un bloqueur.
   // « Au-dessus du nuage on monte, en dessous on descend, dedans on attend. »
+  // Indice directionnel ++ : aligné → boost de confiance. Désaligné → noté,
+  // mais jamais bloquant. Le nuage éclaire, il ne ferme pas la porte.
   if (ichiEnabled) {
     const st = ichimokuState(klines);
     if (base.direction === "LONG") {
       if (st.trend === "bull" && st.tenkanAboveKijun) {
-        confirmers.push(`Ichimoku au-dessus du nuage (épaisseur ${st.cloudThicknessAtr.toFixed(1)} ATR)`);
+        confirmers.push(`Ichimoku au-dessus du nuage (épaisseur ${st.cloudThicknessAtr.toFixed(1)} ATR) — indicatif ++`);
+        adjustedConfidence = Math.min(1, adjustedConfidence * 1.15);
+      } else if (st.trend === "bull") {
+        confirmers.push(`Ichimoku au-dessus du nuage — favorable`);
       } else {
-        blockers.push(`Ichimoku ${st.trend} — le nuage ne valide pas le LONG`);
-        adjustedConfidence *= 0.55;
+        // Nuage neutre ou baissier : on note, on ne bloque pas
+        confirmers.push(`Ichimoku ${st.trend} — le nuage ne confirme pas le LONG, mais n'interdit rien`);
       }
     } else {
       if (st.trend === "bear" && !st.tenkanAboveKijun) {
-        confirmers.push(`Ichimoku sous le nuage (épaisseur ${st.cloudThicknessAtr.toFixed(1)} ATR)`);
+        confirmers.push(`Ichimoku sous le nuage (épaisseur ${st.cloudThicknessAtr.toFixed(1)} ATR) — indicatif ++`);
+        adjustedConfidence = Math.min(1, adjustedConfidence * 1.15);
+      } else if (st.trend === "bear") {
+        confirmers.push(`Ichimoku sous le nuage — favorable`);
       } else {
-        blockers.push(`Ichimoku ${st.trend} — le nuage ne valide pas le SHORT`);
-        adjustedConfidence *= 0.55;
+        confirmers.push(`Ichimoku ${st.trend} — le nuage ne confirme pas le SHORT, mais n'interdit rien`);
       }
     }
     base.metadata.ichiTrend = st.trend === "bull" ? 1 : st.trend === "bear" ? -1 : 0;

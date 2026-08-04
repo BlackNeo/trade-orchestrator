@@ -154,7 +154,7 @@ export default function Landing() {
     <div className="min-h-screen overflow-x-hidden bg-background text-foreground">
       {/* ===================== Header ===================== */}
       <header className="sticky top-0 z-40 border-b bg-background/85 backdrop-blur">
-        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-3 md:px-6">
+        <div className="mx-auto flex h-14 w-full md:w-[90%] max-w-6xl items-center justify-between px-3 md:px-6">
           <Link to="/" className="flex items-center gap-2">
             <span className="flex size-7 items-center justify-center rounded border border-ink/15 bg-ink text-[12px] font-bold text-paper">
               S
@@ -190,7 +190,7 @@ export default function Landing() {
 
         <motion.div
           style={{ opacity: heroFade }}
-          className="relative mx-auto grid max-w-6xl gap-8 px-3 py-12 md:px-6 md:py-24 lg:grid-cols-[1.05fr_1fr] lg:gap-10"
+          className="relative mx-auto grid w-full md:w-[90%] max-w-6xl gap-8 px-3 py-12 md:px-6 md:py-24 lg:grid-cols-[1.05fr_1fr] lg:gap-10"
         >
           <motion.div
             initial={{ opacity: 0, y: 14 }}
@@ -337,7 +337,7 @@ export default function Landing() {
       </div>
 
       {/* ===================== KPI strip ===================== */}
-      <section className="mx-auto max-w-6xl px-3 pt-10 md:px-6 md:pt-14">
+      <section className="mx-auto w-full md:w-[90%] max-w-6xl px-3 pt-10 md:px-6 md:pt-14">
         <Reveal>
           <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border/70 md:grid-cols-4">
             {[
@@ -361,7 +361,7 @@ export default function Landing() {
       </section>
 
       {/* ===================== Histoire ===================== */}
-      <section id="histoire" className="mx-auto max-w-6xl scroll-mt-20 px-3 py-16 md:px-6 md:py-20">
+      <section id="histoire" className="mx-auto w-full md:w-[90%] max-w-6xl scroll-mt-20 px-3 py-16 md:px-6 md:py-20">
         <Reveal>
           <div className="mb-8">
             <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-ok">
@@ -424,7 +424,7 @@ export default function Landing() {
       </section>
 
       {/* ===================== Produit ===================== */}
-      <section id="produit" className="mx-auto max-w-6xl scroll-mt-20 px-3 py-16 md:px-6 md:py-20">
+      <section id="produit" className="mx-auto w-full md:w-[90%] max-w-6xl scroll-mt-20 px-3 py-16 md:px-6 md:py-20">
         <Reveal>
           <div className="mb-8 flex items-center gap-3">
             <span className="text-ok">$</span>
@@ -484,7 +484,7 @@ export default function Landing() {
 
       {/* ===================== Valeur ===================== */}
       <section className="border-y bg-card/40">
-        <div className="mx-auto grid max-w-6xl gap-8 px-3 py-12 md:px-6 md:py-16 lg:grid-cols-[1fr_1.2fr] lg:gap-14">
+        <div className="mx-auto grid w-full md:w-[90%] max-w-6xl gap-8 px-3 py-12 md:px-6 md:py-16 lg:grid-cols-[1fr_1.2fr] lg:gap-14">
           <Reveal>
             <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-ok">
               proposition de valeur
@@ -524,7 +524,7 @@ export default function Landing() {
 
       {/* ===================== Philosophie ===================== */}
       <section id="philosophie" className="border-y bg-card/40">
-        <div className="mx-auto max-w-6xl px-3 py-12 md:px-6 md:py-16">
+        <div className="mx-auto w-full md:w-[90%] max-w-6xl px-3 py-12 md:px-6 md:py-16">
           <Reveal>
             <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-ok">
               état d&apos;esprit
@@ -563,7 +563,7 @@ export default function Landing() {
       </section>
 
       {/* ===================== Modules ===================== */}
-      <section id="modules" className="mx-auto max-w-6xl scroll-mt-20 px-3 py-16 md:px-6 md:py-20">
+      <section id="modules" className="mx-auto w-full md:w-[90%] max-w-6xl scroll-mt-20 px-3 py-16 md:px-6 md:py-20">
         <Reveal>
           <div className="mb-8">
             <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-ok">
@@ -603,7 +603,7 @@ export default function Landing() {
       </section>
 
       {/* ===================== Méthode ===================== */}
-      <section id="methode" className="mx-auto max-w-6xl scroll-mt-20 px-3 pb-16 md:px-6 md:pb-20">
+      <section id="methode" className="mx-auto w-full md:w-[90%] max-w-6xl scroll-mt-20 px-3 pb-16 md:px-6 md:pb-20">
         <Reveal>
           <div className="mb-8">
             <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-ok">
@@ -697,7 +697,7 @@ export default function Landing() {
 
       {/* ===================== Audit ===================== */}
       <section id="audit" className="border-y bg-card/40">
-        <div className="mx-auto max-w-6xl px-3 py-12 md:px-6 md:py-16">
+        <div className="mx-auto w-full md:w-[90%] max-w-6xl px-3 py-12 md:px-6 md:py-16">
           <Reveal>
             <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-ok">
               due diligence
@@ -741,7 +741,7 @@ export default function Landing() {
       </section>
 
       {/* ===================== Roadmap ===================== */}
-      <section id="roadmap" className="mx-auto max-w-6xl scroll-mt-20 px-3 py-16 md:px-6 md:py-20">
+      <section id="roadmap" className="mx-auto w-full md:w-[90%] max-w-6xl scroll-mt-20 px-3 py-16 md:px-6 md:py-20">
         <Reveal>
           <div className="mb-8">
             <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-ok">
@@ -785,7 +785,7 @@ export default function Landing() {
       {/* ===================== CTA final ===================== */}
       <section className="relative overflow-hidden">
         <div className="pointer-events-none absolute inset-0 bg-terminal-grid" />
-        <div className="relative mx-auto max-w-4xl px-3 py-16 text-center md:px-6 md:py-20">
+        <div className="relative mx-auto w-full md:w-[90%] max-w-4xl px-3 py-16 text-center md:px-6 md:py-20">
           <Reveal>
             <p className="text-[11px] text-dim">
               <span className="text-ok">$</span> stratos --deploy
@@ -812,7 +812,7 @@ export default function Landing() {
 
       {/* ===================== Footer ===================== */}
       <footer className="border-t bg-card/60">
-        <div className="mx-auto flex max-w-6xl flex-col gap-2 px-3 py-5 text-[10px] text-dim md:flex-row md:items-center md:justify-between md:px-6 md:py-6 md:text-[10.5px]">
+        <div className="mx-auto flex w-full md:w-[90%] max-w-6xl flex-col gap-2 px-3 py-5 text-[10px] text-dim md:flex-row md:items-center md:justify-between md:px-6 md:py-6 md:text-[10.5px]">
           <p>
             <span className="font-bold text-ink">STRATOS</span>://v3.1 — console
             de pilotage de trading automatisé
