@@ -142,7 +142,10 @@ const ALL_NAV = NAV_GROUPS.flatMap((g) => g.items);
 
 function useSection(): string {
   const location = useLocation();
-  const rest = location.pathname.replace(/^\/dashboard\/?/, "");
+  // Strip i18n prefix (en|es|fr) AND /dashboard prefix
+  const rest = location.pathname
+    .replace(/^\/(en|es|fr)\/dashboard\/?/, "")
+    .replace(/^\/dashboard\/?/, "");
   return rest.split("/")[0] ?? "";
 }
 
@@ -201,7 +204,10 @@ export default function Dashboard() {
 function DashboardInner() {
   const { user, signOut } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const section = useSection();
+  // Preserve i18n prefix for navigation consistency
+  const langPrefix = location.pathname.match(/^\/(en|es|fr)\//)?.[0] ?? "/";
   const { wsStatus, dominantProvider } = useLiveTickers();
   const { session, setActiveModule } = useSession();
   const emergencyStop = useEmergencyStop();
@@ -224,7 +230,7 @@ function DashboardInner() {
     if (!section && session.activeModule) {
       const age = Date.now() - session.lastVisit;
       if (age < 60 * 60 * 1000) {
-        navigate(`/dashboard/${session.activeModule}`, { replace: true });
+        navigate(`${langPrefix}dashboard/${session.activeModule}`, { replace: true });
       }
     }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -284,7 +290,7 @@ function DashboardInner() {
   );
 
   if (section !== "" && !ALL_NAV.some((n) => n.path === section)) {
-    return <Navigate to="/dashboard" replace />;
+    return <Navigate to={`${langPrefix}dashboard`} replace />;
   }
 
   // ---- Shared sidebar nav for both mobile (Sheet) and desktop (aside) ----
@@ -305,7 +311,7 @@ function DashboardInner() {
                   return (
                     <li key={item.path || "overview"}>
                       <Link
-                        to={item.path ? `/dashboard/${item.path}` : "/dashboard"}
+                        to={item.path ? `${langPrefix}dashboard/${item.path}` : `${langPrefix}dashboard`}
                         onClick={onItemClick}
                         className={cn(
                           "group flex items-center gap-2.5 rounded-md border border-transparent px-2.5 py-[9px] text-[12.5px] font-medium transition-colors",
