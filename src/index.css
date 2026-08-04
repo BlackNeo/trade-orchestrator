@@ -255,10 +255,13 @@
   padding-right: 0.75rem;
 }
 
-@media (min-width: 1024px) {
+/* Tablette & desktop (≥768px) : 90 % centré (margin: 0 auto).
+   Tél. mobile (<768px) : 100 % de largeur. */
+@media (min-width: 768px) {
   .tao-shell {
     width: 90%;
     max-width: 1440px;
+    margin: 0 auto;
     padding-left: 1.5rem;
     padding-right: 1.5rem;
   }

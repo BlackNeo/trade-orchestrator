@@ -65,13 +65,14 @@
     />
   </noscript>
 
-  <!-- Inline critical CSS: ensures first paint is never blank while JS loads -->
+  <!-- Inline critical CSS: ensures first paint is never blank while JS loads.
+       NB : #root doit rester en flux bloc normal — un display:flex avec
+       justify-content:center sur #root casse le centrage de l'app une fois
+       React monté (la largeur devient celle du contenu et la page colle à gauche). -->
   <style>
     html,body{margin:0;padding:0;background:#f7f6f1;color:#1c1b18;font-family:ui-sans-serif,system-ui,-apple-system,sans-serif}
     @media(prefers-color-scheme:dark){html,body{background:#1a1a16;color:#e8e6dd}}
-    #root{min-height:100vh;display:flex;align-items:center;justify-content:center}
-    #root::after{content:"STRATOS";font-size:18px;font-weight:700;letter-spacing:-0.02em;opacity:0.3;animation:pulse 2s infinite}
-    @keyframes pulse{0%,100%{opacity:0.3}50%{opacity:0.6}}
+    #root{min-height:100vh}
   </style>
 
   <title>STRATOS — Console de pilotage de trading automatisé | OKX · Binance</title>
