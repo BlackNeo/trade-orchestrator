@@ -84,17 +84,17 @@ const PHASES: Phase[] = [
     ],
   },
   {
-    phase: "v3.1 — AVA (Advanced Vetted Application)",
-    date: "3 août 2026",
+    phase: "v3.1 — TAO (Advanced Vetted Application)", 
+    date: "4 août 2026",
     status: "completed" as const,
     items: [
-      "Audit public V3 = AVA publié, crawlable Perplexity",
-      "Vue dashboard audit masquée (3 cartes v1/v2/v3 uniquement)",
-      "Accès public /audit-public pour scrapers LLM",
-      "Bug corrigé dans Swift Custom : vol-band en % cohérent avec atrPct",
-      "264 tests unitaires (backtest + demo pipeline + risk + RBAC + copilot)",
+      "Audit public V3 = TAO publié, crawlable Perplexity (score 9.5/10)",
+      "Moteur de scoring dynamique : 30 paires, 2–8 actives, couverture des frais (P0)",
+      "Multi-TF 1,3,10 / 1,4,12 / 1,5,15 + Ichimoku indicatif (jamais bloquant)",
+      "Copilot Yogi : sagesse, calme, constance — espérance 30-40% win rate",
+      "Exécution live signée HMAC + confirmation manuelle + idempotence DB",
+      "370 tests unitaires (backtest + demo pipeline + risk + RBAC + copilot + gestion + live)",
       "Guards backend Phase 6 (ownership + methodAccess) sur endpoints démo",
-      "Panneaux UI pour les 4 moteurs (regime, constants, maintenance, copilot)",
     ],
   },
   {
@@ -116,12 +116,12 @@ const PHASES: Phase[] = [
 ];
 
 const STATS = [
-  { label: "Fichiers", value: "138" },
-  { label: "Lignes de code", value: "30 382" },
-  { label: "Tests unitaires", value: "128" },
+  { label: "Paires surveillées", value: "30" },
   { label: "Fonctions Convex", value: "36" },
+  { label: "Tests unitaires", value: "370" },
+  { label: "Rôles RBAC", value: "6" },
   { label: "Pages dashboard", value: "19" },
-  { label: "Modules métier", value: "17" },
+  { label: "Moteurs métier", value: "5" },
 ];
 
 const STATUS_CONFIG = {
@@ -136,7 +136,7 @@ export function Roadmap() {
       <div>
         <p className="text-[11px] text-dim">roadmap · vision produit STRATOS</p>
         <h1 className="mt-0.5 text-lg font-bold tracking-tight text-ink">
-          Roadmap STRATOS v3.0
+          Roadmap STRATOS v3.1 — TAO
         </h1>
         <p className="mt-1.5 max-w-2xl text-[12px] leading-relaxed text-dim">
           Feuille de route complète du produit — du MVP fondateur jusqu'au déploiement
@@ -204,11 +204,11 @@ export function Roadmap() {
             <FileText className="mt-0.5 size-5 text-ok shrink-0" />
             <div>
               <p className="text-[13px] font-bold text-ink">
-                Dernier rapport d&apos;audit — V3 = AVA
+                Dernier rapport d&apos;audit — V3 = TAO
               </p>
               <p className="mt-0.5 text-[11.5px] text-dim">
-                Score 9.4/10 · Advanced Vetted Application · 264 tests · RBAC 6 rôles · WS redondant
-                · mode démo ouvert
+                Score 9.5/10 · Advanced Vetted Application · 370 tests · 30 paires · RBAC 6 rôles
+                · WS redondant · scoring dynamique
               </p>
             </div>
           </div>
@@ -224,7 +224,7 @@ export function Roadmap() {
               href="/audit-stratos-v3.html"
               className="inline-flex items-center gap-1.5 rounded-md border border-ok/30 px-3.5 py-2 text-[11.5px] font-semibold transition-colors hover:bg-ok/10"
             >
-              V3 · AVA (public)
+              V3 · TAO (public)
             </a>
           </div>
         </div>

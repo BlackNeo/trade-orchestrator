@@ -33,19 +33,19 @@ interface AuditEntry {
 const AUDITS: AuditEntry[] = [
   {
     version: "V3",
-    tag: "AVA",
+    tag: "TAO",
     label: "Advanced Vetted Application",
-    date: "3 août 2026",
-    score: "9.4/10",
+    date: "4 août 2026",
+    score: "9.5/10",
     verdict: "Production-ready",
     tone: "ok",
     icon: Sparkles,
     href: "/audit-stratos-v3.html",
     highlights: [
       "RBAC 6 rôles (god → viewer) avec masquage fin",
-      "WebSocket public Binance + OKX en redondance",
-      "Mode démo ouvert à tous les rôles (capital virtuel)",
-      "264 tests unitaires (backtest, demo, risk, copilot, RBAC)",
+      "Moteur de scoring dynamique : 30 paires, 2–8 actives, couverture des frais (P0)",
+      "Multi-TF 1,3,10 / 1,4,12 / 1,5,15 + Ichimoku indicatif",
+      "370 tests unitaires (backtest, demo, risk, copilot, RBAC, gestion, live)",
     ],
   },
   {
@@ -102,7 +102,7 @@ export default function AuditReport() {
           <h1 className="mt-2 text-3xl font-extrabold tracking-tight leading-tight">
             Rapports d'audit
             <br />
-            <span className="text-emerald-700">v1 → v2 → v3</span>
+            <span className="text-emerald-700">v1 → v2 → v3 · TAO</span>
           </h1>
           <p className="mt-3 text-[13px] text-muted-foreground max-w-2xl">
             Trois états successifs du produit : MVP fondateur (v1), enrichissement

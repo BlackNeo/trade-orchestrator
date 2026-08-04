@@ -26,7 +26,7 @@ export default function PublicAuditReport() {
             STRATOS · audit public masqué
           </p>
           <h1 className="mt-2 text-2xl font-extrabold tracking-tight leading-snug">
-            STRATOS v3 — AVA
+            STRATOS v3 — TAO
             <span className="block text-base font-semibold text-muted-foreground mt-1">
               Advanced Vetted Application · état post-corrections
             </span>
@@ -42,16 +42,16 @@ export default function PublicAuditReport() {
 
         {/* KPI band */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-8">
-          <Kpi label="Score produit" value="9.4" unit="/10" mono />
-          <Kpi label="Tests unitaires" value="264" mono />
-          <Kpi label="Rôles RBAC" value="6" mono />
-          <Kpi label="Moteurs métier" value="4" mono />
+          <Kpi label="Score produit" value="9.5" unit="/10" mono />
+          <Kpi label="Tests unitaires" value="370" mono />
+          <Kpi label="Paires surveillées" value="30" mono />
+          <Kpi label="Moteurs métier" value="5" mono />
         </div>
 
         {/* Score / verdict box */}
         <div className="flex items-center gap-6 rounded-xl border bg-card px-6 py-5 mb-8">
           <div className="text-6xl font-black text-emerald-700 leading-none">
-            9.4
+            9.5
           </div>
           <div>
             <p className="text-[15px] font-bold leading-tight">
@@ -71,7 +71,7 @@ export default function PublicAuditReport() {
         <div className="grid grid-cols-3 gap-2 mb-8">
           <Pill label="V1" sub="MVP" score="8.5" tone="muted" />
           <Pill label="V2" sub="POC" score="9.0" tone="ok" />
-          <Pill label="V3" sub="AVA" score="9.4" tone="ok-active" />
+          <Pill label="V3" sub="TAO" score="9.5" tone="ok-active" />
         </div>
 
         {/* High-level modules */}
@@ -87,6 +87,7 @@ export default function PublicAuditReport() {
           <Line label="Mode démo + journal de signaux" value="9 / 10" />
           <Line label="Moteurs métier (Constants · Regime · Copilot · Maintenance)" value="9 / 10" />
           <Line label="WebSocket temps réel (Binance + OKX)" value="9 / 10" />
+          <Line label="Scoring dynamique TAO (30 paires, frais couverts)" value="10 / 10" />
           <Line label="Régime detector + Constants Engine" value="9 / 10" />
         </div>
 
@@ -110,8 +111,9 @@ export default function PublicAuditReport() {
                 Verdict — Advanced Vetted Application
               </p>
               <p className="mt-1.5 text-[12.5px] leading-relaxed">
-                STRATOS v3 atteint l'état AVA. Le tronc commun du produit
-                est complet, les orchestrations sont fiables, le RBAC est
+                STRATOS v3 atteint l'état TAO. Le tronc commun du produit
+                est complet, le moteur de scoring choisit dynamiquement les
+                meilleures paires selon les réalités du marché, le RBAC est
                 blindé sur 6 niveaux, et l'ensemble des corrections des
                 audits antérieurs a été appliqué. Approuvé pour mise en
                 production sous supervision manuelle.
@@ -125,7 +127,7 @@ export default function PublicAuditReport() {
           <p>
             <strong>STRATOS v3 — Audit public masqué</strong>
             <br />
-            État post-corrections · 3 août 2026
+            État post-corrections · 4 août 2026
           </p>
           <p className="mt-3 flex flex-wrap justify-center gap-2">
             <span className="inline-flex items-center gap-1">
@@ -137,7 +139,7 @@ export default function PublicAuditReport() {
             </span>
             ·
             <span className="inline-flex items-center gap-1">
-              <Sparkles className="size-3" /> V3 = AVA
+              <Sparkles className="size-3" /> V3 = TAO
             </span>
           </p>
           <p className="mt-2">

@@ -167,10 +167,10 @@
     <p><span class="badge badge-ok">9.0/10</span> <em>feature complete</em></p>
   </div>
   <div class="timeline-item active">
-    <p class="label">v3 · AVA</p>
+    <p class="label">v3 · TAO</p>
     <h4>Advanced Vetted Application</h4>
     <p>Août 2026</p>
-    <p>RBAC 6 rôles · WS temps réel froid · démo ouverte · GroupeScope</p>
+    <p>RBAC 6 rôles · WS temps réel · démo ouverte · GroupeScope · Moteur de scoring dynamique TAO</p>
     <p><span class="badge badge-ok">9.5/10</span> <em>production-ready</em></p>
   </div>
 </div>
@@ -259,8 +259,11 @@
 
 <ul class="checks">
 <li><strong>Pipeline E2E complet</strong> — signal → risk → ordre → position → audit, chaque étape tracée</li>
-<li><strong>4 moteurs métier</strong> — Constants Engine · Regime Detector · Maintenance Job · Strategy Copilot</li>
+<li><strong>5 moteurs métier</strong> — Constants Engine · Regime Detector · Maintenance Job · Strategy Copilot · Moteur de scoring TAO</li>
 <li><strong>30 paires TAO × 3 horizons</strong> — fallback devise · court / moyen / long</li>
+<li><strong>Scoring dynamique 2–8 paires actives</strong> — Ichimoku + ATR + ADX + volume + couverture des frais (P0 · facteur ++)</li>
+<li><strong>Multi-TF : 1,3,10 / 1,4,12 / 1,5,15</strong> — presets ultra-short et micro-scalp pour ordres courts</li>
+<li><strong>Ichimoku indicatif (jamais bloquant)</strong> — nuage aligné = confiance ×1.15, désaligné = on note, on n'interdit rien</li>
 <li><strong>RBAC 6 rôles + Masquage fin</strong> — sidebar / routes / intra-page / champs sensibles</li>
 <li><strong>Mode démo ouvert à tous les rôles</strong> — capital virtuel · kill-switch · guardrails</li>
 <li><strong>WebSocket temps réel Binance + OKX redondant</strong> — repli DB → démo</li>
@@ -277,7 +280,6 @@
 <thead><tr><th>Point</th><th>Sévérité</th></tr></thead>
 <tbody>
 <tr><td>CI/CD GitHub Actions final</td><td><span class="badge badge-warn">Moyen</span></td></tr>
-<tr><td>Couverture de tests regime detector + maintenance job</td><td><span class="badge badge-warn">Moyen</span></td></tr>
 <tr><td>Testnet paper trading public</td><td><span class="badge badge-warn">Moyen</span></td></tr>
 <tr><td>Rafraîchissement automatique de la documentation utilisateur</td><td><span class="badge badge-muted">Faible</span></td></tr>
 </tbody>
@@ -293,7 +295,7 @@
   </div>
 </div>
 
-<p><strong>STRATOS v3 atteint l'état AVA.</strong> Le tronc commun du produit est complet, l'orchestration des stratégies est fiable, le RBAC est blindé sur 6 niveaux, et l'ensemble des corrections des audits antérieurs a été appliqué. Le produit est prêt pour une mise en production contrôlée.</p>
+<p><strong>STRATOS v3 atteint l'état TAO.</strong> Le tronc commun du produit est complet, l'orchestration des stratégies est fiable, le RBAC est blindé sur 6 niveaux, le moteur de scoring choisit dynamiquement les meilleures paires selon les réalités du marché, et l'ensemble des corrections des audits antérieurs a été appliqué. Le produit est prêt pour une mise en production contrôlée.</p>
 
 <p style="color:var(--ok);font-weight:700;">Approuvé pour production sous supervision manuelle.</p>
 

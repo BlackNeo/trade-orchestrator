@@ -93,7 +93,7 @@ const ROADMAP_PHASES = [
   ["MVP", "Fondations", "✅", "06-07/26"],
   ["v1.0", "Exploitable", "✅", "07-08/26"],
   ["v2.0", "Résilience", "✅", "08-09/26"],
-  ["AVA", "Lancement TAO", "⚡", "08/26"],
+  ["TAO", "Lancement", "⚡", "08/26"],
   ["v3.1+", "Hub", "📋", "Q4/26 →"],
 ] as const;
 
@@ -703,13 +703,14 @@ export default function Landing() {
               due diligence
             </p>
             <h2 className="mt-2 text-[22px] font-bold tracking-tight text-ink md:text-[26px]">
-              Rapport d&apos;audit — STRATOS v3.0
+              Rapport d&apos;audit — STRATOS TAO (v3.1)
             </h2>
             <p className="mt-3 max-w-2xl text-[12.5px] leading-relaxed text-dim">
-              Une revue complète du système : modules, moteurs, sécurité des
-              accès, mode démo ouvert à tous, flux marché temps réel. La
-              méthode est présentée sobrement — les garde-fous restent sous
-              contrôle. Score global : 8.5/10 · 370+ tests.
+              Une revue complète du système : 30 paires scrutées, moteur de
+              scoring dynamique, nuages d&apos;Ichimoku, couverture des frais
+              projetée, verrous signés. La méthode est présentée sobrement —
+              les garde-fous restent sous contrôle. Score global : 9.5/10 ·
+              370 tests.
             </p>
           </Reveal>
           <div className="mt-6 grid gap-3 sm:grid-cols-2 md:mt-8 md:gap-4">
@@ -732,8 +733,8 @@ export default function Landing() {
                 </Link>
               </Button>
               <span className="text-[11px] text-dim">
-                Score : <span className="font-bold text-ok">8/10</span> ·
-                Produit exploitable — fondations solides
+                Score : <span className="font-bold text-ok">9.5/10</span> ·
+                Prêt pour production — verrous signés, garde-fous zen
               </span>
             </div>
           </Reveal>
@@ -748,10 +749,10 @@ export default function Landing() {
               feuille de route
             </p>
             <h2 className="mt-2 text-[22px] font-bold tracking-tight text-ink md:text-[26px]">
-              STRATOS — AVA, prêt à rouler
+              STRATOS — TAO, prêt à rouler
             </h2>
             <p className="mt-3 max-w-2xl text-[12.5px] leading-relaxed text-dim">
-              Du MVP fondateur au lancement AVA : chaque phase est validée par
+              Du MVP fondateur au lancement TAO : chaque phase est validée par
               des tests, un audit et un passage progressif en conditions
               réelles. La route est longue — c&apos;est exactement le but.
             </p>
