@@ -95,7 +95,6 @@ const PHASES: Phase[] = [
       "Exécution live signée HMAC + confirmation manuelle + idempotence DB",
       "465 tests unitaires (backtest + demo pipeline + risk + RBAC + copilot + gestion + live + tiers petits porteurs + doctrine + IRC + ML Learner + installLock)",
       "Guards backend Phase 6 (ownership + methodAccess) sur endpoints démo",
-      "Doc technique publique /tech accessible depuis la landing (sans dévoiler les réglages fins)",
     ],
   },
   {

@@ -171,7 +171,6 @@ export default function Landing() {
             <a href="#petits-porteurs" className="transition-colors hover:text-ok">Petits porteurs</a>
             <a href="#roadmap" className="transition-colors hover:text-ok">Roadmap</a>
             <a href="#audit" className="transition-colors hover:text-ok">Audit</a>
-            <Link to="/tech" className="transition-colors hover:text-ok">Doc technique</Link>
           </nav>
           <Button asChild size="sm" className="gap-1.5">
             <Link to="/auth?returnTo=/dashboard">
@@ -968,7 +967,6 @@ export default function Landing() {
               <li><a href="#methode" className="text-ink/80 transition-colors hover:text-ok">Méthode</a></li>
               <li><a href="#audit" className="text-ink/80 transition-colors hover:text-ok">Audit</a></li>
               <li><a href="#roadmap" className="text-ink/80 transition-colors hover:text-ok">Roadmap</a></li>
-              <li><Link to="/tech" className="text-ink/80 transition-colors hover:text-ok">Documentation technique</Link></li>
             </ul>
           </nav>
 
@@ -982,7 +980,6 @@ export default function Landing() {
               <li><Link to="/legal/cookies" className="text-ink/80 transition-colors hover:text-ok">Cookies</Link></li>
               <li><Link to="/legal/risks" className="text-ink/80 transition-colors hover:text-ok">Risques de marché</Link></li>
               <li><a href="/sitemap.xml" className="text-ink/80 transition-colors hover:text-ok">Sitemap</a></li>
-              <li><Link to="/tech" className="text-ink/80 transition-colors hover:text-ok">Documentation technique</Link></li>
             </ul>
           </nav>
 
