@@ -25,14 +25,16 @@ import {
   Gauge,
   Layers,
   Map,
+  Menu,
   Receipt,
   ScrollText,
   Settings,
   Shield,
   Wifi,
   Workflow,
+  X,
 } from "lucide-react";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "react-router";
 import {
   Area,
@@ -150,18 +152,20 @@ export default function Landing() {
       : price.toLocaleString("en-US", { maximumFractionDigits: 3 });
   };
 
+  const [mobileOpen, setMobileOpen] = useState(false);
+
   return (
     <div className="min-h-screen overflow-x-hidden bg-background text-foreground">
       {/* ===================== Header ===================== */}
       <header className="sticky top-0 z-40 border-b bg-background/85 backdrop-blur">
         <div className="tao-shell flex h-14 items-center justify-between">
-          <Link to="/" className="flex items-center gap-2">
+          <Link to="/" className="flex items-center gap-2 shrink-0">
             <span className="flex size-7 items-center justify-center rounded border border-ink/15 bg-ink text-[12px] font-bold text-paper">
               S
             </span>
             <span className="hidden text-[14px] font-bold tracking-tight text-ink sm:inline">
               TradeYogi
-              <span className="font-medium text-dim">://v3.1</span>
+              <span className="font-medium text-dim">://v3.3</span>
             </span>
           </Link>
           <nav className="hidden items-center gap-4 text-[12px] font-medium text-dim md:flex md:gap-6">
@@ -173,13 +177,54 @@ export default function Landing() {
             <a href="#audit" className="transition-colors hover:text-ok">Audit</a>
             <a href="/tech" className="transition-colors hover:text-ok">Doc technique</a>
           </nav>
-          <Button asChild size="sm" className="gap-1.5">
-            <Link to="/auth?returnTo=/dashboard">
-              Accès console
-              <ArrowRight className="size-3.5" />
-            </Link>
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button asChild size="sm" className="gap-1.5 hidden sm:inline-flex">
+              <Link to="/auth?returnTo=/dashboard">
+                Accès console
+                <ArrowRight className="size-3.5" />
+              </Link>
+            </Button>
+            <button
+              type="button"
+              className="rounded-md p-2 text-dim hover:bg-muted hover:text-ink md:hidden"
+              onClick={() => setMobileOpen(true)}
+              aria-label="Menu"
+            >
+              <Menu className="size-5" />
+            </button>
+          </div>
         </div>
+
+        {/* Mobile nav sheet */}
+        {mobileOpen && (
+          <>
+            <div className="fixed inset-0 z-50 bg-black/40 md:hidden" onClick={() => setMobileOpen(false)} />
+            <div className="fixed inset-y-0 right-0 z-50 w-[280px] bg-card border-l shadow-2xl md:hidden flex flex-col">
+              <div className="flex items-center justify-between border-b px-4 h-14">
+                <span className="text-[13px] font-bold tracking-tight text-ink">TradeYogi</span>
+                <button
+                  type="button"
+                  onClick={() => setMobileOpen(false)}
+                  className="rounded-md p-1.5 text-dim hover:bg-muted hover:text-ink"
+                  aria-label="Fermer"
+                >
+                  <X className="size-5" />
+                </button>
+              </div>
+              <nav className="flex-1 overflow-y-auto py-4 px-5 space-y-1">
+                <a href="#histoire" onClick={() => setMobileOpen(false)} className="block rounded-md px-3 py-2.5 text-[13px] font-medium text-ink hover:bg-muted transition-colors">Histoire</a>
+                <a href="#modules" onClick={() => setMobileOpen(false)} className="block rounded-md px-3 py-2.5 text-[13px] font-medium text-ink hover:bg-muted transition-colors">Modules</a>
+                <a href="#philosophie" onClick={() => setMobileOpen(false)} className="block rounded-md px-3 py-2.5 text-[13px] font-medium text-ink hover:bg-muted transition-colors">Philosophie</a>
+                <a href="#petits-porteurs" onClick={() => setMobileOpen(false)} className="block rounded-md px-3 py-2.5 text-[13px] font-medium text-ink hover:bg-muted transition-colors">Petits porteurs</a>
+                <a href="#roadmap" onClick={() => setMobileOpen(false)} className="block rounded-md px-3 py-2.5 text-[13px] font-medium text-ink hover:bg-muted transition-colors">Roadmap</a>
+                <a href="#audit" onClick={() => setMobileOpen(false)} className="block rounded-md px-3 py-2.5 text-[13px] font-medium text-ink hover:bg-muted transition-colors">Audit</a>
+                <div className="border-t my-3" />
+                <Link to="/tech" onClick={() => setMobileOpen(false)} className="block rounded-md px-3 py-2.5 text-[13px] font-medium text-ink hover:bg-muted transition-colors">Doc technique</Link>
+                <Link to="/auth?returnTo=/dashboard" onClick={() => setMobileOpen(false)} className="block rounded-md px-3 py-2.5 text-[13px] font-semibold text-ok hover:bg-ok/5 transition-colors">Accès console →</Link>
+              </nav>
+            </div>
+          </>
+        )}
       </header>
 
       {/* ===================== Hero ===================== */}

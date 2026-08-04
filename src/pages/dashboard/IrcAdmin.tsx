@@ -338,54 +338,66 @@ export function IrcAdmin() {
             démo est actif et que l'état IRC est sur Auto.
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-[11.5px]">
+          <div className="overflow-x-auto -mx-1">
+            <table className="w-full text-[10.5px] md:text-[11.5px]">
               <thead>
                 <tr className="border-b border-ink/20 text-left text-[10px] uppercase tracking-[0.18em] text-dim">
-                  <th className="py-1.5 pr-3">Démarrée</th>
-                  <th className="py-1.5 pr-3">Tier</th>
-                  <th className="py-1.5 pr-3">Pair</th>
-                  <th className="py-1.5 pr-3">Strat / horizon</th>
-                  <th className="py-1.5 pr-3">Durée</th>
-                  <th className="py-1.5 pr-3">Statut</th>
-                  <th className="py-1.5 pr-3">PnL</th>
-                  <th className="py-1.5 pr-3">Win rate</th>
-                  <th className="py-1.5 pr-3">Trade(s)</th>
+                  <th className="py-1.5 pr-2">Démarrée</th>
+                  <th className="py-1.5 pr-2">Mise</th>
+                  <th className="py-1.5 pr-2">Pair</th>
+                  <th className="py-1.5 pr-2 hidden md:table-cell">Strat / horizon</th>
+                  <th className="py-1.5 pr-2">Durée</th>
+                  <th className="py-1.5 pr-2">Statut</th>
+                  <th className="py-1.5 pr-2">PnL</th>
+                  <th className="py-1.5 pr-2 hidden sm:table-cell">Trade(s)</th>
                 </tr>
               </thead>
               <tbody>
                 {sessions.map((s) => {
                   const isOpen = !s.closedAt;
                   const isHalted = s.outcome === "halted";
+                  const now = Date.now();
+                  const elapsedMin = isOpen ? Math.round((now - s.startedAt) / 60000) : 0;
+                  const remainingMin = isOpen ? Math.max(0, Math.round((s.endsAt - now) / 60000)) : 0;
+                  const totalMin = Math.round(s.durationSec / 60);
                   return (
                     <tr
                       key={s._id}
                       className="border-b border-ink/10 last:border-b-0 hover:bg-card/50"
                     >
-                      <td className="py-1.5 pr-3 font-mono text-[10.5px] text-dim">
-                        {new Date(s.startedAt).toLocaleString("fr-FR", { hour12: false })}
+                      <td className="py-1.5 pr-2 font-mono text-[10px] text-dim">
+                        {new Date(s.startedAt).toLocaleString("fr-FR", { hour12: false, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}
                       </td>
-                      <td className="py-1.5 pr-3 text-ink">{s.tier}</td>
-                      <td className="py-1.5 pr-3 font-mono text-ink">{s.pair}</td>
-                      <td className="py-1.5 pr-3 text-dim">
+                      <td className="py-1.5 pr-2 text-ink">
+                        <span className="font-mono text-ok">{s.capitalUsd ?? "—"} $</span>
+                        <span className="hidden md:inline text-[10px] text-dim ml-1">{s.tier}</span>
+                      </td>
+                      <td className="py-1.5 pr-2 font-mono text-ink text-[10.5px]">{s.pair}</td>
+                      <td className="py-1.5 pr-2 text-dim hidden md:table-cell">
                         {s.strategy} / {s.horizon}
                       </td>
-                      <td className="py-1.5 pr-3 font-mono text-dim">
-                        {Math.round(s.durationSec / 60)} min
-                      </td>
-                      <td className="py-1.5 pr-3">
+                      <td className="py-1.5 pr-2 font-mono text-[10.5px]">
                         {isOpen ? (
-                          <span className="inline-flex items-center gap-1 rounded border border-ok/40 bg-ok/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-ok">
-                            <Activity className="size-3" /> en cours
+                          <span className="text-ok">
+                            {elapsedMin}′ <span className="text-dim">/ {Math.round(s.durationSec / 60)}′</span>
+                          </span>
+                        ) : (
+                          <span className="text-dim">{totalMin}′</span>
+                        )}
+                      </td>
+                      <td className="py-1.5 pr-2">
+                        {isOpen ? (
+                          <span className="inline-flex items-center gap-1 rounded border border-ok/40 bg-ok/10 px-1 py-0.5 text-[9.5px] font-semibold uppercase tracking-[0.12em] text-ok">
+                            <Activity className="size-3" /> {remainingMin}′ rest.
                           </span>
                         ) : isHalted ? (
-                          <span className="inline-flex items-center gap-1 rounded border border-danger/40 bg-danger/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-danger">
+                          <span className="inline-flex items-center gap-1 rounded border border-danger/40 bg-danger/10 px-1 py-0.5 text-[9.5px] font-semibold uppercase tracking-[0.12em] text-danger">
                             <AlertOctagon className="size-3" /> halt
                           </span>
                         ) : (
                           <span
                             className={cn(
-                              "inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.12em]",
+                              "inline-flex items-center gap-1 rounded border px-1 py-0.5 text-[9.5px] font-semibold uppercase tracking-[0.12em]",
                               s.outcome === "positive"
                                 ? "border-ok/40 bg-ok/10 text-ok"
                                 : s.outcome === "negative"
@@ -399,7 +411,7 @@ export function IrcAdmin() {
                       </td>
                       <td
                         className={cn(
-                          "py-1.5 pr-3 font-mono",
+                          "py-1.5 pr-2 font-mono text-[10.5px]",
                           (s.pnlPct ?? 0) > 0
                             ? "text-ok"
                             : (s.pnlPct ?? 0) < 0
@@ -411,12 +423,7 @@ export function IrcAdmin() {
                           ? `${s.pnlPct > 0 ? "+" : ""}${s.pnlPct.toFixed(2)} %`
                           : "—"}
                       </td>
-                      <td className="py-1.5 pr-3 font-mono text-dim">
-                        {s.winRate !== undefined && s.winRate !== null
-                          ? `${(s.winRate * 100).toFixed(0)} %`
-                          : "—"}
-                      </td>
-                      <td className="py-1.5 pr-3 font-mono text-dim">
+                      <td className="py-1.5 pr-2 font-mono text-dim hidden sm:table-cell text-[10.5px]">
                         {s.tradesCount ?? "—"}
                       </td>
                     </tr>
