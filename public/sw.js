@@ -1,4 +1,4 @@
-/* STRATOS — pass-through service worker.
+/* TradeYogi — pass-through service worker.
    Installed only in production builds. Never caches aggressively:
    network-first with a last-resort cache fallback. */
 

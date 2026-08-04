@@ -9,6 +9,7 @@ import React, { StrictMode, useEffect, lazy, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Route, Routes, useLocation } from "react-router";
 import { I18nProvider } from "./hooks/use-i18n";
+import { PwaInstallPrompt } from "./components/PwaInstallPrompt";
 import "./index.css";
 
 // Lazy load route components for better code splitting
@@ -70,7 +71,7 @@ class RootErrorBoundary extends React.Component<
 
 const convex = new ConvexReactClient(import.meta.env.VITE_CONVEX_URL as string);
 
-if (import.meta.env.PROD && "serviceWorker" in navigator) {
+if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
     navigator.serviceWorker.register("/sw.js").catch(() => {});
   });
@@ -143,6 +144,7 @@ createRoot(document.getElementById("root")!).render(
           <Suspense fallback={null}>
             <CookieBanner />
           </Suspense>
+          <PwaInstallPrompt />
           </I18nProvider>
         </BrowserRouter>
         <Toaster />

@@ -271,7 +271,7 @@ export default function Landing() {
               </Button>
             </div>
             <p className="mt-5 text-[11px] text-dim">
-              <span className="text-ok">$</span> stratos --zen --demo
+              <span className="text-ok">$</span> tradeyogi --zen --paper
               <span className="ml-3">
                 marchés lus, humeurs respectées · démo ouverte à tous, capital virtuel
               </span>
@@ -295,7 +295,7 @@ export default function Landing() {
                   <span className="size-2.5 rounded-full border border-border bg-muted-foreground/30" />
                 </div>
                 <span className="text-[11px] font-medium text-dim">
-                  stratos://overview
+                  tradeyogi://overview
                 </span>
                 <span className="ml-auto flex items-center gap-1 text-[10px] font-semibold uppercase tracking-widest text-ok">
                   <Wifi className="size-3" />
@@ -961,7 +961,7 @@ export default function Landing() {
         <div className="tao-shell relative py-16 text-center md:py-20">
           <Reveal>
             <p className="text-[11px] text-dim">
-              <span className="text-ok">$</span> stratos --deploy
+              <span className="text-ok">$</span> tradeyogi --deploy
             </p>
             <h2 className="mt-3 text-[24px] font-bold tracking-tight text-ink md:text-[30px]">
               Reprenez le contrôle de vos stratégies.

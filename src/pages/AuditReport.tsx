@@ -52,7 +52,7 @@ function CesItem({
 }
 
 /* ============================================================
-   STRATOS — Audit dashboard
+   TradeYogi — Audit dashboard
    Vue masquée : n'expose que les 3 versions d'audit sous forme
    de cartes (V3 = TAO · V2 = POC · V1 = MVP). Le détail complet
    (modules, RBAC, méthodologie) reste dans les rapports publics
@@ -143,7 +143,7 @@ export default function AuditReport() {
         {/* Header */}
         <header className="border-b-2 border-emerald-700/60 pb-6 mb-10">
           <p className="text-[10px] uppercase tracking-[0.2em] font-bold text-emerald-700">
-            STRATOS · centre d'audit
+            TradeYogi · centre d'audit
           </p>
           <h1 className="mt-2 text-3xl font-extrabold tracking-tight leading-tight">
             Rapports d'audit
@@ -268,7 +268,7 @@ export default function AuditReport() {
             <ShieldCheck className="mt-0.5 size-6 text-emerald-700 shrink-0" />
             <div>
               <p className="text-[10px] uppercase tracking-[0.2em] font-bold text-emerald-700">
-                STRATOS · audit sécurité V3.1
+                TradeYogi · audit sécurité V3.1
               </p>
               <h2 className="text-[18px] font-extrabold tracking-tight leading-snug mt-1">
                 Conformité recommandations CES / ANSSI

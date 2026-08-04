@@ -161,7 +161,7 @@ function Auth({ redirectAfterAuth }: AuthProps = {}) {
         <Card className="border shadow-[0_16px_44px_-22px_rgba(28,27,24,0.4)]">
           <CardHeader className="text-center">
             <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-ok">
-              $ stratos login
+              $ tradeyogi login
             </p>
             <CardTitle className="mt-1 text-xl">Accès console</CardTitle>
             <CardDescription>
