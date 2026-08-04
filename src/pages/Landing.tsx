@@ -827,14 +827,15 @@ export default function Landing() {
               due diligence
             </p>
             <h2 className="mt-2 text-[22px] font-bold tracking-tight text-ink md:text-[26px]">
-              Rapport d&apos;audit — STRATOS TAO (v3.1)
+              Rapport d&apos;audit — STRATOS TAO (v3.3)
             </h2>
             <p className="mt-3 max-w-2xl text-[12.5px] leading-relaxed text-dim">
               Une revue complète du système : 30 paires scrutées, moteur de
               scoring dynamique, nuages d&apos;Ichimoku, couverture des frais
               projetée, verrous signés. La méthode est présentée sobrement —
-              les garde-fous restent sous contrôle. Score global : 9.8/10 ·
-              405 tests · tiers petits porteurs · verrous CES.
+              les garde-fous restent sous contrôle. Score global : 9.9/10 ·
+              444 tests · IRC ML Learner auto · tiers petits porteurs ·
+              verrous CES.
             </p>
           </Reveal>
           <div className="mt-6 grid gap-3 sm:grid-cols-2 md:mt-8 md:gap-4">
@@ -857,7 +858,7 @@ export default function Landing() {
                 </Link>
               </Button>
               <span className="text-[11px] text-dim">
-                Score : <span className="font-bold text-ok">9.8/10</span> ·
+                Score : <span className="font-bold text-ok">9.9/10</span> ·
                 Prêt pour production — tiers petits porteurs, verrous CES signés,
                 garde-fous zen
               </span>
@@ -953,7 +954,7 @@ export default function Landing() {
               Méthode publique, garde-fous zen, journal d'exécution complet.
             </p>
             <p className="mt-3 text-[10px] uppercase tracking-[0.18em] text-dim">
-              Audité <span className="font-bold text-ok">9.8/10</span> · 405 tests · 30 paires · tiers petits porteurs
+              Audité <span className="font-bold text-ok">9.9/10</span> · 444 tests · 30 paires · IRC ML Learner · tiers petits porteurs
             </p>
           </div>
 

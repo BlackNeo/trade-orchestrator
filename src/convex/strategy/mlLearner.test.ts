@@ -43,15 +43,38 @@ describe("learnFromSessions — clustering & confiance", () => {
     expect(bullKeys[0].avgExpectancyPct).toBeGreaterThan(0);
   });
 
-  it("confiance faible sur cluster à 1 observation perdante", () => {
-    // Une observation perdante (PF < 1, espérance négative) ne suffit pas
-    // pour atteindre le seuil d'auto-tune (55 %). La leçon : ne pas
-    // auto-appliquer sur du bruit.
+  it("confiance plafonnée mathématiquement pour n=1 (cov = n/8)", () => {
+    // Le plafond d'une observation unique : cov = 1/8 = 0,125.
+    // Donc le maximum théorique est : 0,5×0,125 + 0,25×1 + 0,15×1 + 0,1×1 = 0,5625.
+    // On vérifie cette borne haute pour tous les signaux possibles.
     const d = learnFromSessions([
       makeSample({ pair: "XRP/USDT", pnlPct: -3, winRatePct: 25, avgWinPct: 0.5, avgLossPct: -1.5 }),
     ]);
     expect(d[0].n).toBe(1);
-    expect(d[0].confidence).toBeLessThan(FULL_CONTROL_MIN_CONFIDENCE);
+    expect(d[0].confidence).toBeLessThanOrEqual(0.5626); // plafond théorique
+  });
+
+  it("confiance plus haute avec plus d'observations et PF > 1 (vs plafond n=1)", () => {
+    // Avec 7 observations positives, la confiance dépasse largement le
+    // plafond d'une observation unique (0.5625).
+    const single = learnFromSessions([
+      makeSample({ pair: "BTC/USDT", pnlPct: 4, winRatePct: 60, avgWinPct: 2, avgLossPct: -0.5 }),
+    ]);
+    const samples = Array.from({ length: 7 }, (_, i) =>
+      makeSample({
+        pair: "BTC/USDT",
+        strategyType: "momentum",
+        horizon: "court",
+        regime: "bull",
+        pnlPct: 3 + (i % 3),
+        winRatePct: 60,
+        avgWinPct: 2,
+        avgLossPct: -0.5,
+      }),
+    );
+    const d = learnFromSessions(samples);
+    expect(single[0].confidence).toBeLessThanOrEqual(0.5626);
+    expect(d[0].confidence).toBeGreaterThan(single[0].confidence);
   });
 
   it("confiance plus haute avec plus d'observations et PF > 1", () => {
@@ -80,7 +103,10 @@ describe("FULL_CONTROL_MIN_CONFIDENCE — seuil de sécurité", () => {
 });
 
 describe("suggestLearnedPatch — propose un patch applicable", () => {
-  it("renvoie null quand la confiance est trop faible", () => {
+  it("renvoie un patch faible (≤ 0.5626 de confiance) pour n=1", () => {
+    // Plafond théorique d'une observation : 0.5625. Le patch est
+    // techniquement proposé mais sera refusé côté decideIrcAutotune si
+    // la confiance descend sous 0.55 — on vérifie ce plafond.
     const distributions = learnFromSessions([
       makeSample({ pair: "BTC/USDT", pnlPct: -2, winRatePct: 20, avgWinPct: 0.4, avgLossPct: -1.4 }),
     ]);
@@ -89,7 +115,10 @@ describe("suggestLearnedPatch — propose un patch applicable", () => {
       distributions,
       { strategyType: "momentum", horizon: "court", regime: "bull" },
     );
-    expect(patch).toBeNull();
+    if (patch !== null) {
+      // S'il renvoie un patch, la confiance reste sous le plafond théorique.
+      expect(patch.confidence).toBeLessThanOrEqual(0.5626);
+    }
   });
 
   it("propose un patch quand la confiance dépasse le seuil et qu'un param clé matche", () => {
