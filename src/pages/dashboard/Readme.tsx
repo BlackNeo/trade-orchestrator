@@ -112,7 +112,7 @@ export function Readme() {
       </div>
 
       <div className="rounded-lg border border-ok/20 bg-ok/[0.03] px-4 py-3 text-[12px] text-ink">
-        <span className="font-semibold text-ok">STRATOS://v1.0</span> — dashboard de pilotage de trading automatique crypto. Connectez OKX ou Binance, créez des stratégies, backtestez-les, puis exécutez en paper trading avant de passer en live. Chaque module ci-dessous remplit une fonction précise dans votre chaîne de décision.
+        <span className="font-semibold text-ok">TradeYogi://v1.0</span> — dashboard de pilotage de trading automatique crypto. Connectez OKX ou Binance, créez des stratégies, backtestez-les, puis exécutez en paper trading avant de passer en live. Chaque module ci-dessous remplit une fonction précise dans votre chaîne de décision.
       </div>
 
       <div className="grid gap-4 md:grid-cols-2">

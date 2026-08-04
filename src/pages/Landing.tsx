@@ -160,7 +160,7 @@ export default function Landing() {
               S
             </span>
             <span className="hidden text-[14px] font-bold tracking-tight text-ink sm:inline">
-              STRATOS
+              TradeYogi
               <span className="font-medium text-dim">://v3.1</span>
             </span>
           </Link>
@@ -207,7 +207,7 @@ export default function Landing() {
               <span className="text-ok">Le but n&apos;était pas d&apos;aller vite : c&apos;était d&apos;apprendre à aller loin.</span>
             </h1>
             <p className="mt-5 max-w-xl text-[13.5px] leading-relaxed text-dim md:text-[14px]">
-              STRATOS est né de ça : une méthode de trading automatisé bâtie
+              TradeYogi est né de ça : une méthode de trading automatisé bâtie
               à la main, sur des années de tests — et la conviction qu&apos;un
               système peut être <strong className="text-ink">autonome et
               rentable comme un robot-advisor</strong>. Il ne promet pas de
@@ -436,7 +436,7 @@ export default function Landing() {
         <Reveal delay={0.08}>
           <div className="overflow-hidden rounded-lg border bg-card">
             <div className="border-b bg-muted/60 px-4 py-2 text-[11px] font-medium text-dim">
-              STRATOS — plateforme de pilotage de trading automatisé
+              TradeYogi — plateforme de pilotage de trading automatisé
             </div>
             <div className="grid gap-0 md:grid-cols-2">
               <div className="space-y-3 px-4 py-5 text-[12.5px] leading-relaxed text-ink md:px-6">
@@ -496,7 +496,7 @@ export default function Landing() {
               l&apos;exécution, tout est visible, testé, mesuré.
             </h3>
             <p className="mt-4 text-[12.5px] leading-relaxed text-dim">
-              STRATOS donne au trader la visibilité et le contrôle d&apos;un
+              TradeYogi donne au trader la visibilité et le contrôle d&apos;un
               système d&apos;exploitation : chaque stratégie a une
               configuration versionnée, un historique de signaux, un passif de
               backtests et un cadre de risque. On trade avec méthode, pas avec
@@ -596,7 +596,7 @@ export default function Landing() {
             Démarrer à 100 USD · 250 USD pour les petits porteurs
           </h2>
           <p className="mt-3 max-w-2xl text-[12.5px] leading-relaxed text-dim">
-            STRATOS a été pensé pour que <strong className="text-ink">tous</strong> puissent
+            TradeYogi a été pensé pour que <strong className="text-ink">tous</strong> puissent
             appliquer la méthode — pas seulement les gros wallets. Quatre tiers
             de capital, mêmes garde-fous zen, sizing calibré pour chaque
             niveau.
@@ -828,7 +828,7 @@ export default function Landing() {
               due diligence
             </p>
             <h2 className="mt-2 text-[22px] font-bold tracking-tight text-ink md:text-[26px]">
-              Rapport d&apos;audit — STRATOS TAO (v3.3)
+              Rapport d&apos;audit — TradeYogi TAO (v3.3)
             </h2>
             <p className="mt-3 max-w-2xl text-[12.5px] leading-relaxed text-dim">
               Une revue complète du système : 30 paires scrutées, moteur de
@@ -876,7 +876,7 @@ export default function Landing() {
               feuille de route
             </p>
             <h2 className="mt-2 text-[22px] font-bold tracking-tight text-ink md:text-[26px]">
-              STRATOS — TAO, prêt à rouler
+              TradeYogi — TAO, prêt à rouler
             </h2>
             <p className="mt-3 max-w-2xl text-[12.5px] leading-relaxed text-dim">
               Du MVP fondateur au lancement TAO : chaque phase est validée par
@@ -947,7 +947,7 @@ export default function Landing() {
                 S
               </span>
               <span className="text-[14px] font-bold tracking-tight text-ink">
-                STRATOS<span className="font-medium text-dim">://v3.1</span>
+                TradeYogi<span className="font-medium text-dim">://v3.3</span>
               </span>
             </div>
             <p className="mt-3 max-w-sm text-[11px] leading-relaxed text-dim">
@@ -1000,7 +1000,7 @@ export default function Landing() {
         <div className="border-t">
           <div className="tao-shell flex flex-col gap-1 py-4 text-[10px] text-dim md:flex-row md:items-center md:justify-between md:py-5 md:text-[10.5px]">
             <p>
-              © {new Date().getFullYear()} STRATOS — concept & code libre. Les
+              © {new Date().getFullYear()} TradeYogi — concept & code libre. Les
               données affichées sur cette page sont <strong className="text-ink">simulées ou issues de flux publics</strong> (Binance / OKX), sans
               exécution sur capital réel.
             </p>

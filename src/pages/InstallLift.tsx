@@ -1,5 +1,5 @@
 /* ============================================================
-   STRATOS — V3.3 — Page /install-lift
+   TradeYogi — V3.3 — Page /install-lift
    Levée publique du verrou d'installation GOD (procédure email
    de secours — general.zsd@gmail.com).
    ============================================================ */
@@ -114,7 +114,7 @@ export default function InstallLift() {
           <div className="flex items-center gap-2">
             <ShieldAlert className="size-5 text-warn" />
             <h1 className="text-[18px] font-bold tracking-tight text-ink">
-              Verrou d'installation STRATOS
+              Verrou d'installation TradeYogi
             </h1>
           </div>
           <p className="mt-2 text-[12.5px] leading-relaxed text-dim">

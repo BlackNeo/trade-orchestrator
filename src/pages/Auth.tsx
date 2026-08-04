@@ -142,7 +142,7 @@ function Auth({ redirectAfterAuth }: AuthProps = {}) {
             S
           </span>
           <span className="text-[15px] font-bold tracking-tight text-ink">
-            STRATOS
+            TradeYogi
             <span className="font-medium text-dim">://auth</span>
           </span>
         </Link>

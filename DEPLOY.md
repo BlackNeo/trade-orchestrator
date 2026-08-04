@@ -1,4 +1,4 @@
-# STRATOS://TAO — Déploiement VPS OVH
+# TradeYogi://TAO — Déploiement VPS OVH
 
 ## Prérequis
 

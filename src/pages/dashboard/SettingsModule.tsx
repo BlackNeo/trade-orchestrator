@@ -645,7 +645,7 @@ export function SettingsModule() {
             </Button>
           </div>
           <p className="mt-3 text-[11px] text-dim">
-            STRATOS n&apos;est pas un conseil en investissement. Les stratégies sont exécutées à vos risques. Pensez à tester en paper trading avant tout déploiement en capital réel.
+            TradeYogi n&apos;est pas un conseil en investissement. Les stratégies sont exécutées à vos risques. Pensez à tester en paper trading avant tout déploiement en capital réel.
           </p>
         </div>
       </div>

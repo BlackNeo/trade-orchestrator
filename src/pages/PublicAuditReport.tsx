@@ -2,7 +2,7 @@ import { Link } from "react-router";
 import { ShieldCheck, Sparkles, GitBranch, Activity } from "lucide-react";
 
 /* ============================================================
-   STRATOS — Audit PUBLIC masqué
+   TradeYogi — Audit PUBLIC masqué
    • Aucune dépendance d'authentification (route publique).
    • Aucun détail interne sensible (RBAC, schéma de constantes,
      méthodologie fine des stratégies) — seulement des métriques
@@ -23,10 +23,10 @@ export default function PublicAuditReport() {
       <div className="mx-auto max-w-3xl px-6 py-12">
         <header className="border-b-2 border-emerald-700 pb-6 mb-8">
           <p className="text-[10px] uppercase tracking-[0.22em] font-bold text-emerald-700">
-            STRATOS · audit public masqué
+            TradeYogi · audit public masqué
           </p>
           <h1 className="mt-2 text-2xl font-extrabold tracking-tight leading-snug">
-            STRATOS v3 — TAO
+            TradeYogi v3 — TAO
             <span className="block text-base font-semibold text-muted-foreground mt-1">
               Advanced Vetted Application · état post-corrections
             </span>
@@ -116,7 +116,7 @@ export default function PublicAuditReport() {
                 Verdict — Advanced Vetted Application
               </p>
               <p className="mt-1.5 text-[12.5px] leading-relaxed">
-                STRATOS v3.3 atteint l'état TAO. Le tronc commun du produit
+                TradeYogi v3.3 atteint l'état TAO. Le tronc commun du produit
                 est complet, le moteur de scoring choisit dynamiquement les
                 meilleures paires selon les réalités du marché, le RBAC est
                 blindé sur 6 niveaux, les <strong>tiers petits porteurs</strong>
@@ -149,7 +149,7 @@ export default function PublicAuditReport() {
         {/* Footer */}
         <footer className="mt-10 pt-5 border-t border-border text-[11px] text-muted-foreground text-center leading-relaxed">
           <p>
-            <strong>STRATOS v3 — Audit public masqué</strong>
+            <strong>TradeYogi v3 — Audit public masqué</strong>
             <br />
             État post-corrections · 4 août 2026
           </p>

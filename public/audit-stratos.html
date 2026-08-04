@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>STRATOS v2.0 — Rapport Technique</title>
+<title>TradeYogi v2.0 — Rapport Technique</title>
 <style>
   :root {
     --bg: #fafaf8;
@@ -240,7 +240,7 @@
 <body>
 
 <header>
-  <p class="pretitle">Rapport Technique — STRATOS v2.0</p>
+  <p class="pretitle">Rapport Technique — TradeYogi v2.0</p>
   <h1>Dashboard PWA de Pilotage<br>de Trading Automatique Crypto</h1>
   <div class="meta">
     <span>📅 <strong>3 août 2026</strong></span>
@@ -255,7 +255,7 @@
 
 <!-- ===== SECTION 1 : VUE D'ENSEMBLE ===== -->
 <h2>1. Vue d'Ensemble</h2>
-<p><strong>STRATOS</strong> est une PWA de supervision et de pilotage de stratégies de trading automatique sur crypto. Elle se connecte aux APIs <strong>OKX</strong> et <strong>Binance</strong> pour les données de marché et l'exécution, et couvre l'intégralité du cycle de trading automatisé.</p>
+<p><strong>TradeYogi</strong> est une PWA de supervision et de pilotage de stratégies de trading automatique sur crypto. Elle se connecte aux APIs <strong>OKX</strong> et <strong>Binance</strong> pour les données de marché et l'exécution, et couvre l'intégralité du cycle de trading automatisé.</p>
 
 <div class="flow">fetch klines → generate signal → cooldown throttle → risk gate
   → position sizing → execute order → position tracking → audit trace
@@ -654,14 +654,14 @@ Backend (Convex mutations/actions + "use node" runtime)
   </div>
 </div>
 
-<p><strong>STRATOS v3.0 est un produit exploitable.</strong> La session v3.0 a corrigé le verrou le plus gênant pour un test utilisateur : la démo ne fonctionnait pas avec les credentials OKX (symboles <code>BTC-USDT</code> et barres <code>1H</code> non normalisés) et Binance futures est géo-bloqué depuis les IP datacenter. Le nouveau module de normalisation + le fallback OKX rendent le mode démo et le testnet réellement opérationnels, validés par un fetch live sur l'API OKX.</p>
+<p><strong>TradeYogi v3.0 est un produit exploitable.</strong> La session v3.0 a corrigé le verrou le plus gênant pour un test utilisateur : la démo ne fonctionnait pas avec les credentials OKX (symboles <code>BTC-USDT</code> et barres <code>1H</code> non normalisés) et Binance futures est géo-bloqué depuis les IP datacenter. Le nouveau module de normalisation + le fallback OKX rendent le mode démo et le testnet réellement opérationnels, validés par un fetch live sur l'API OKX.</p>
 
 <p>Le frontend couvre les 13 modules avec une UX cohérente (responsive mobile-first, i18n fr/en/es), le RBAC est testé et strict, le mode démo est isolé et fonctionnel, le backtest engine produit 20+ métriques exploitables, et le pipeline E2E trace chaque décision. Les indicateurs propriétaires de Swift Custom Améliorée sont masqués des formulaires publics.</p>
 
-<p>Les verrous restants sont <strong>l'exécution live réelle</strong> (envoi d'ordres signés aux exchanges avec confirmation manuelle), la <strong>CI/CD en production</strong>, et le <strong>raccordement complet du WebSocket au frontend</strong> pour remplacer le polling REST. Une fois ces points réglés, STRATOS sera un outil de trading autonome crédible et prêt pour une due diligence technique.</p>
+<p>Les verrous restants sont <strong>l'exécution live réelle</strong> (envoi d'ordres signés aux exchanges avec confirmation manuelle), la <strong>CI/CD en production</strong>, et le <strong>raccordement complet du WebSocket au frontend</strong> pour remplacer le polling REST. Une fois ces points réglés, TradeYogi sera un outil de trading autonome crédible et prêt pour une due diligence technique.</p>
 
 <footer>
-  Rapport technique STRATOS v3.0 — 3 août 2026 — Généré par Buffy (Freebuff)<br>
+  Rapport technique TradeYogi v3.0 — 3 août 2026 — Généré par Buffy (Freebuff)<br>
   Document auto-suffisant : HTML + CSS inline, lisible sur tout navigateur, imprimable en PDF (Ctrl+P).<br>
   <a href="/qa-plan.html" style="color:var(--ok);">Plan de test QA →</a>
 </footer>

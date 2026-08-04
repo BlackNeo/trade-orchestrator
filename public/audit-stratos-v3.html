@@ -4,12 +4,12 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <!-- ============================================================
-     STRATOS — Audit public V3 = TAO (Advanced Vetted Application) · sécurité CES
+     TradeYogi — Audit public V3 = TAO (Advanced Vetted Application) · sécurité CES
      Version post-corrections (état août 2026).
      Public, monospace, terminestyle, crawlable Perplexity.
-     ============================================================ -->  <title>STRATOS v3.3 — Audit TAO · Advanced Vetted Application · sécurité CES · tiers petits porteurs</title>
-  <meta name="description" content="STRATOS — PWA de trading automatique crypto OKX/Binance. Audit V3.3-FINAL TAO : 9.9/10, 472 tests, scoring dynamique 30 paires, tiers petits porteurs, IRC 3 états (Stop/Auto/Manuel), God guard trading lock, /tech, provider OKX défaut, verrous CES (anti brute-force, session 5 min, secrets jamais exposés, signature HMAC).">
-<meta name="author" content="STRATOS">
+     ============================================================ -->  <title>TradeYogi v3.3 — Audit TAO · Advanced Vetted Application · sécurité CES · tiers petits porteurs</title>
+  <meta name="description" content="TradeYogi — PWA de trading automatique crypto OKX/Binance. Audit V3.3-FINAL TAO : 9.9/10, 472 tests, scoring dynamique 30 paires, tiers petits porteurs, IRC 3 états (Stop/Auto/Manuel), God guard trading lock, /tech, provider OKX défaut, verrous CES (anti brute-force, session 5 min, secrets jamais exposés, signature HMAC).">
+<meta name="author" content="TradeYogi">
 <meta name="robots" content="index,follow">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎯</text></svg>">
 <style>
@@ -116,8 +116,8 @@
 <body>
 
 <header>
-  <p class="pretitle">STRATOS · audit public V3</p>
-  <h1>STRATOS v3.3 — Audit TAO (Advanced Vetted Application)</h1>
+  <p class="pretitle">TradeYogi · audit public V3</p>
+  <h1>TradeYogi v3.3 — Audit TAO (Advanced Vetted Application)</h1>
   <p class="subtitle">Advanced Vetted Application · état post-corrections</p>
   <div class="meta">
     <span>📅 <strong>3 août 2026</strong></span>
@@ -133,11 +133,11 @@
   <a href="/audit-stratos-v3.html" class="active">V3 · TAO</a>
   <a href="/audit-stratos.html">V2 · POC</a>
   <a href="/qa-plan.html">V1 · MVP</a>
-  <a href="/">STRATOS</a>
+  <a href="/">TradeYogi</a>
 </nav>
 
 <h2>Résumé public (Perplexity-friendly)</h2>
-<p><strong>STRATOS</strong> est une PWA de pilotage et supervision de stratégies de trading automatique crypto, construite sur <strong>React 19 + TypeScript + Convex + Vite</strong>. Elle connecte deux providers majeurs (<strong>OKX</strong> et <strong>Binance</strong>), orchestre 4 familles de stratégies (momentum, trend-following, breakout, EMA/ATR) plus deux variantes propriétaires (<em>Swift Custom</em> et <em>Swift Custom Améliorée</em>), applique un moteur de risque complet avec kill-switch, et expose l'intégralité du cycle via un dashboard terminal sobre avec mode démo isolé, journal de signaux, backtests, analyse de portefeuille et copilote IA rules-based.</p>
+<p><strong>TradeYogi</strong> est une PWA de pilotage et supervision de stratégies de trading automatique crypto, construite sur <strong>React 19 + TypeScript + Convex + Vite</strong>. Elle connecte deux providers majeurs (<strong>OKX</strong> et <strong>Binance</strong>), orchestre 4 familles de stratégies (momentum, trend-following, breakout, EMA/ATR) plus deux variantes propriétaires (<em>Swift Custom</em> et <em>Swift Custom Améliorée</em>), applique un moteur de risque complet avec kill-switch, et expose l'intégralité du cycle via un dashboard terminal sobre avec mode démo isolé, journal de signaux, backtests, analyse de portefeuille et copilote IA rules-based.</p>
 <p>Cette version V3 marque le passage à un état <strong>vetted</strong> : l'ensemble des corrections issues des audits précédents ont été appliquées, les tests unitaires couvrent les chemins critiques, et la plateforme est prête pour la mise en production contrôlée. Le présent audit est publié statiquement pour permettre une analyse par des outils tiers (Perplexity, scrapers, lecteurs LLM) sans dépendre du runtime React.</p>
 
 <div class="score-box">
@@ -177,7 +177,7 @@
 <h2>2. Architecture produit</h2>
 
 <div class="flow">┌──────────────────────────────────────────────────────────┐
-│                   STRATOS v3 — TAO stack                   │
+│                   TradeYogi v3 — TAO stack                   │
 ├──────────────────────────────────────────────────────────┤
 │  Frontend : React 19 · TypeScript • Vite • Tailwind        │
 │             shadcn/ui · Framer Motion · term. monospace    │
@@ -327,7 +327,7 @@
      ============================================================ -->
 <h2>10. Sécurité &mdash; recommandations CES <span class="badge badge-ok">verrous</span></h2>
 
-<p>Pour le passage aux ordres en capital réel, STRATOS applique les recommandations obligatoires <strong>CES / ANSSI France</strong> pour plateformes d'exécution d'actifs numériques. La liste ci-dessous fait foi pour la conformité réglementaire.</p>
+<p>Pour le passage aux ordres en capital réel, TradeYogi applique les recommandations obligatoires <strong>CES / ANSSI France</strong> pour plateformes d'exécution d'actifs numériques. La liste ci-dessous fait foi pour la conformité réglementaire.</p>
 
 <table>
   <thead>
@@ -341,7 +341,7 @@
     <tr><td>Signature HMAC de chaque ordre + confirmation manuelle + idempotence</td><td><span class="badge badge-ok">Appliqué</span></td></tr>
     <tr><td>Moindre privilège (RBAC 6 rôles : god &rarr; super_admin &rarr; master &rarr; admin &rarr; moderator &rarr; viewer)</td><td><span class="badge badge-ok">Appliqué</span></td></tr>
     <tr><td>Kill switch d'urgence + journalisation exhaustive des décisions</td><td><span class="badge badge-ok">Appliqué</span></td></tr>
-    <tr><td>Chiffrement des secrets au repos (AES-256-GCM via STRATOS_SECRETS_KEY)</td><td><span class="badge badge-warn">Déploiement</span></td></tr>
+    <tr><td>Chiffrement des secrets au repos (AES-256-GCM via TradeYogi_SECRETS_KEY)</td><td><span class="badge badge-warn">Déploiement</span></td></tr>
     <tr><td>HTTPS obligatoire + IP allowlist exchange + 2FA comptes Binance/OKX</td><td><span class="badge badge-warn">Déploiement</span></td></tr>
   </tbody>
 </table>
@@ -358,7 +358,7 @@
   </div>
 </div>
 
-<p><strong>STRATOS v3 atteint l'état TAO.</strong> Le tronc commun du produit est complet, l'orchestration des stratégies est fiable, le RBAC est blindé sur 6 niveaux, le moteur de scoring choisit dynamiquement les meilleures paires selon les réalités du marché, et l'ensemble des corrections des audits antérieurs a été appliqué. Le produit est prêt pour une mise en production contrôlée.</p>
+<p><strong>TradeYogi v3 atteint l'état TAO.</strong> Le tronc commun du produit est complet, l'orchestration des stratégies est fiable, le RBAC est blindé sur 6 niveaux, le moteur de scoring choisit dynamiquement les meilleures paires selon les réalités du marché, et l'ensemble des corrections des audits antérieurs a été appliqué. Le produit est prêt pour une mise en production contrôlée.</p>
 
 <p style="color:var(--ok);font-weight:700;">Approuvé pour production sous supervision manuelle.</p>
 
@@ -402,12 +402,12 @@
 <ul>
   <li><strong>Panneau admin IRC</strong> dans la console : toggle ON/OFF, dernières exécutions, paramètres auto-réglables mais modifiables (mode Co-pilot, tier capital, durées min/max, notifications push stop/arrêt/halt/ML).</li>
   <li><strong>Panneau d'administration des notifications</strong> : filtres par sévérité et catégorie, action groupée "tout marquer comme lu" via mutation bulk <code>markAllNotificationsRead</code> (avec filtre catégorie optionnel).</li>
-  <li><strong>Verrou d'installation</strong> sur le rôle GOD : un code OTP envoyé à l'email de secours (<code>negi.chris@freebuff.app</code>, surchargeable via <code>STRATOS_RECOVERY_EMAIL</code>) doit être saisi sur <code>/install-lift</code> avant que <code>ensureGodRole</code> ne puisse promouvoir le compte 0. Verrou auto-init au premier contact, jamais validé par défaut. Anti-brute-force : 5 codes max / 24 h, expiresAt court (30 min), révocation automatique après 5 tentatives échouées sur la fenêtre d'observation.</li>
+  <li><strong>Verrou d'installation</strong> sur le rôle GOD : un code OTP envoyé à l'email de secours (<code>negi.chris@freebuff.app</code>, surchargeable via <code>TradeYogi_RECOVERY_EMAIL</code>) doit être saisi sur <code>/install-lift</code> avant que <code>ensureGodRole</code> ne puisse promouvoir le compte 0. Verrou auto-init au premier contact, jamais validé par défaut. Anti-brute-force : 5 codes max / 24 h, expiresAt court (30 min), révocation automatique après 5 tentatives échouées sur la fenêtre d'observation.</li>
   <li><strong>Scrub du placeholder "admin"</strong> sur la page <code>/auth</code> : remplacé par une instruction explicite + lien vers la procédure de levée. Le username admin par défaut devient <code>stratos-root</code> — plus jamais <code>admin</code> en clair dans le DOM.</li>
 </ul>
 
 <footer>
-  <strong>STRATOS v3.3 — Audit public TAO (Advanced Vetted Application)</strong><br>
+  <strong>TradeYogi v3.3 — Audit public TAO (Advanced Vetted Application)</strong><br>
   État post-corrections · doctrine du financier · tiers petits porteurs · 4 août 2026<br>
   Versions : <a href="/audit-stratos-v3.html">V3 · TAO</a> · <a href="/audit-stratos.html">V2 · POC</a> · <a href="/qa-plan.html">V1 · MVP</a>
   <br>

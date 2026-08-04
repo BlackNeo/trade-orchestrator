@@ -11,7 +11,7 @@ const dict: Record<Locale, Record<string, string>> = {
     // Landing
     "hero.title": "Vos stratégies de trading automatisé, pilotées comme un {highlight}.",
     "hero.highlight": "système de production",
-    "hero.subtitle": "STRATOS n'est pas un bot « boîte noire ». C'est un dashboard de contrôle : connectez vos comptes, orchestrez vos stratégies momentum, trend following, breakout et EMA/ATR, supervisiez chaque position et chaque ordre, et sécurisez l'exploitation avec des règles de risk management.",
+    "hero.subtitle": "TradeYogi n'est pas un bot « boîte noire ». C'est un dashboard de contrôle : connectez vos comptes, orchestrez vos stratégies momentum, trend following, breakout et EMA/ATR, supervisiez chaque position et chaque ordre, et sécurisez l'exploitation avec des règles de risk management.",
     "hero.cta": "Ouvrir la console",
     "hero.secondary": "Voir les modules",
     "hero.footer": "momentum · trend-following · breakout · ema-atr",
@@ -38,7 +38,7 @@ const dict: Record<Locale, Record<string, string>> = {
     "kpi.drawdown": "Drawdown max 60 j",
 
     // Footer
-    "footer.line1": "STRATOS://v1.0 — console de pilotage de trading automatisé",
+    "footer.line1": "TradeYogi://v1.0 — console de pilotage de trading automatisé",
     "footer.line2": "Les données affichées sont simulées. Le trading automatique comporte un risque de perte en capital.",
 
     // Dashboard
@@ -85,20 +85,20 @@ const dict: Record<Locale, Record<string, string>> = {
     "module.admin": "Administration",
 
     // Audit
-    "audit.title": "Rapport d'audit complet — STRATOS v1.0.0",
+    "audit.title": "Rapport d'audit complet — TradeYogi v1.0.0",
     "audit.subtitle": "Audit technique et fonctionnel couvrant les 13 modules, le pipeline E2E, le RBAC, le mode démo, les stratégies Swift Custom, le moteur de backtest et les recommandations prioritaires P0/P1/P2. Score global : 8/10.",
     "audit.cta": "Lire le rapport complet",
     "audit.score": "Score : {score} · Excellent pour un MVP",
 
     // Roadmap
-    "roadmap.title": "Roadmap STRATOS v3.0",
+    "roadmap.title": "Roadmap TradeYogi v3.0",
     "roadmap.subtitle": "Feuille de route produit — de l'audit MVP au déploiement production",
   },
 
   en: {
     "hero.title": "Your automated trading strategies, piloted like a {highlight}.",
     "hero.highlight": "production system",
-    "hero.subtitle": "STRATOS is not a \"black box\" bot. It's a control dashboard: connect your accounts, orchestrate your momentum, trend following, breakout and EMA/ATR strategies, supervise every position and order, and secure operations with risk management rules.",
+    "hero.subtitle": "TradeYogi is not a \"black box\" bot. It's a control dashboard: connect your accounts, orchestrate your momentum, trend following, breakout and EMA/ATR strategies, supervise every position and order, and secure operations with risk management rules.",
     "hero.cta": "Open console",
     "hero.secondary": "View modules",
     "hero.footer": "momentum · trend-following · breakout · ema-atr",
@@ -121,7 +121,7 @@ const dict: Record<Locale, Record<string, string>> = {
     "kpi.equity": "Simulated equity",
     "kpi.drawdown": "Max drawdown 60d",
 
-    "footer.line1": "STRATOS://v1.0 — automated trading management console",
+    "footer.line1": "TradeYogi://v1.0 — automated trading management console",
     "footer.line2": "Displayed data is simulated. Automated trading carries capital loss risk.",
 
     "dash.title": "dashboard",
@@ -164,19 +164,19 @@ const dict: Record<Locale, Record<string, string>> = {
     "module.settings": "Settings",
     "module.admin": "Administration",
 
-    "audit.title": "Complete audit report — STRATOS v1.0.0",
+    "audit.title": "Complete audit report — TradeYogi v1.0.0",
     "audit.subtitle": "Technical and functional audit covering 13 modules, E2E pipeline, RBAC, demo mode, Swift Custom strategies, backtest engine, and priority recommendations P0/P1/P2. Overall score: 8/10.",
     "audit.cta": "Read full report",
     "audit.score": "Score: {score} · Excellent for an MVP",
 
-    "roadmap.title": "STRATOS v3.0 Roadmap",
+    "roadmap.title": "TradeYogi v3.0 Roadmap",
     "roadmap.subtitle": "Product roadmap — from MVP audit to production deployment",
   },
 
   es: {
     "hero.title": "Tus estrategias de trading automatizado, pilotadas como un {highlight}.",
     "hero.highlight": "sistema de producción",
-    "hero.subtitle": "STRATOS no es un bot \"caja negra\". Es un panel de control: conecta tus cuentas, organiza tus estrategias momentum, trend following, breakout y EMA/ATR, supervisa cada posición y orden, y asegura las operaciones con reglas de gestión de riesgo.",
+    "hero.subtitle": "TradeYogi no es un bot \"caja negra\". Es un panel de control: conecta tus cuentas, organiza tus estrategias momentum, trend following, breakout y EMA/ATR, supervisa cada posición y orden, y asegura las operaciones con reglas de gestión de riesgo.",
     "hero.cta": "Abrir consola",
     "hero.secondary": "Ver módulos",
     "hero.footer": "momentum · trend-following · breakout · ema-atr",
@@ -199,7 +199,7 @@ const dict: Record<Locale, Record<string, string>> = {
     "kpi.equity": "Equidad simulada",
     "kpi.drawdown": "Drawdown máx. 60d",
 
-    "footer.line1": "STRATOS://v1.0 — consola de gestión de trading automatizado",
+    "footer.line1": "TradeYogi://v1.0 — consola de gestión de trading automatizado",
     "footer.line2": "Los datos mostrados son simulados. El trading automático conlleva riesgo de pérdida de capital.",
 
     "dash.title": "dashboard",
@@ -242,12 +242,12 @@ const dict: Record<Locale, Record<string, string>> = {
     "module.settings": "Configuración",
     "module.admin": "Administración",
 
-    "audit.title": "Informe de auditoría completo — STRATOS v1.0.0",
+    "audit.title": "Informe de auditoría completo — TradeYogi v1.0.0",
     "audit.subtitle": "Auditoría técnica y funcional que cubre 13 módulos, pipeline E2E, RBAC, modo demo, estrategias Swift Custom, motor de backtest y recomendaciones prioritarias P0/P1/P2. Puntuación global: 8/10.",
     "audit.cta": "Leer informe completo",
     "audit.score": "Puntuación: {score} · Excelente para un MVP",
 
-    "roadmap.title": "Hoja de ruta STRATOS v3.0",
+    "roadmap.title": "Hoja de ruta TradeYogi v3.0",
     "roadmap.subtitle": "Plan de producto — desde la auditoría MVP hasta el despliegue en producción",
   },
 };

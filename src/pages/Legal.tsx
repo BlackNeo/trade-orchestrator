@@ -1,5 +1,5 @@
 /* ============================================================
-   STRATOS — Pages legales unifiees
+   TradeYogi — Pages legales unifiees
    Une seule route `/legal/:doc?` par section, design coherent
    avec la Landing (terminal-theme) — accessible publiquement,
    referencee depuis le footer de la landing.
@@ -29,15 +29,15 @@ const DOCS: Record<DocSlug, LegalDoc> = {
       {
         heading: "1. Editeur du service",
         paragraphs: [
-          "STRATOS est une application web de type PWA (Progressive Web App) editee a titre personnel par un developpeur independant. Le service est fourni en l'etat, sans garantie de disponibilite continue.",
+          "TradeYogi est une application web de type PWA (Progressive Web App) editee a titre personnel par un developpeur independant. Le service est fourni en l'etat, sans garantie de disponibilite continue.",
           "Pour toute demande legale ou juridique, contactez l'equipe via la page d'authentification (rubrique support).",
         ],
       },
       {
         heading: "2. Nature du service",
         paragraphs: [
-          "STRATOS est une console de pilotage, supervision et amelioration continue de strategies de trading automatise sur crypto-actifs. Elle s'adresse a un public averti comprenant les risques lies aux marches financiers.",
-          "Le mode demo integre des donnees simulees (prix, balances, ordres) pour permettre l'experimentation sans risque financier. Le mode live necessite une cle d'API fournie par l'utilisateur a Binance ou OKX ; STRATOS ne detient aucun fonds et ne peut placer un ordre qu'avec une autorisation explicite de l'utilisateur.",
+          "TradeYogi est une console de pilotage, supervision et amelioration continue de strategies de trading automatise sur crypto-actifs. Elle s'adresse a un public averti comprenant les risques lies aux marches financiers.",
+          "Le mode demo integre des donnees simulees (prix, balances, ordres) pour permettre l'experimentation sans risque financier. Le mode live necessite une cle d'API fournie par l'utilisateur a Binance ou OKX ; TradeYogi ne detient aucun fonds et ne peut placer un ordre qu'avec une autorisation explicite de l'utilisateur.",
         ],
       },
       {
@@ -50,7 +50,7 @@ const DOCS: Record<DocSlug, LegalDoc> = {
       {
         heading: "4. Limitation de responsabilite",
         paragraphs: [
-          "Le trading automatise comporte un risque reel de perte en capital. STRATOS ne constitue pas un conseil en investissement. L'utilisateur est seul responsable des ordres passes et des pertes associees.",
+          "Le trading automatise comporte un risque reel de perte en capital. TradeYogi ne constitue pas un conseil en investissement. L'utilisateur est seul responsable des ordres passes et des pertes associees.",
           "En cas d'indisponibilite du service, l'utilisateur conserve un kill-switch d'urgence permettant de suspendre toutes les strategies en cours.",
         ],
       },
@@ -72,7 +72,7 @@ const DOCS: Record<DocSlug, LegalDoc> = {
       {
         heading: "1. Donnees collectees",
         paragraphs: [
-          "STRATOS ne collecte que les donnees strictement necessaires au fonctionnement du service : identifiant de session, role et niveau d'acces methode, preferences d'affichage, et eventuellement une cle d'API d'echange si l'utilisateur active le mode live.",
+          "TradeYogi ne collecte que les donnees strictement necessaires au fonctionnement du service : identifiant de session, role et niveau d'acces methode, preferences d'affichage, et eventuellement une cle d'API d'echange si l'utilisateur active le mode live.",
           "Aucune donnee n'est partagee avec des tiers. Aucun tracker publicitaire. Aucun cookie tiers.",
         ],
       },
@@ -108,7 +108,7 @@ const DOCS: Record<DocSlug, LegalDoc> = {
       {
         heading: "1. Cookies strictement necessaires",
         paragraphs: [
-          "STRATOS utilise exclusivement des cookies de session techniques necessaires a l'authentification et a la continuite de service : jeton de session, preferences d'affichage (mode sombre, langue), session d'activite pour l'audit.",
+          "TradeYogi utilise exclusivement des cookies de session techniques necessaires a l'authentification et a la continuite de service : jeton de session, preferences d'affichage (mode sombre, langue), session d'activite pour l'audit.",
           "Aucun cookie publicitaire, aucun cookie analytique tiers, aucun cookie de pistage.",
         ],
       },
@@ -154,7 +154,7 @@ const DOCS: Record<DocSlug, LegalDoc> = {
       {
         heading: "3. Risques lies a l'execution",
         paragraphs: [
-          "L'execution d'un ordre depend de la disponibilite et de la fiabilite du fournisseur de liquidite (Binance / OKX). Une defaillance de leur cote peut empecher la bonne execution d'un signal. STRATOS integre des mecanismes d'idempotence et de resilience, mais ne garantit pas l'execution parfaite dans 100% des cas.",
+          "L'execution d'un ordre depend de la disponibilite et de la fiabilite du fournisseur de liquidite (Binance / OKX). Une defaillance de leur cote peut empecher la bonne execution d'un signal. TradeYogi integre des mecanismes d'idempotence et de resilience, mais ne garantit pas l'execution parfaite dans 100% des cas.",
         ],
       },
       {
@@ -199,7 +199,7 @@ export default function Legal() {
               S
             </span>
             <span className="text-[14px] font-bold tracking-tight text-ink">
-              STRATOS
+              TradeYogi
               <span className="ml-1 text-dim font-medium">://legal</span>
             </span>
           </Link>

@@ -181,7 +181,7 @@ function Logo({ small = false }: { small?: boolean }) {
           small ? "text-[13px]" : "text-[14px]",
         )}
       >
-        STRATOS
+        TradeYogi
         <span className="text-dim font-medium">://v1.0</span>
       </span>
     </Link>
@@ -505,7 +505,7 @@ function DashboardInner() {
         </main>
 
         <footer className="border-t px-3 py-3 text-[10px] text-dim md:px-6 md:text-[10.5px]">
-          STRATOS v1.0.0 — simulation locale · les données affichées sont fictives · le trading automatique comporte des risques de perte en capital.
+          TradeYogi v1.0.0 — simulation locale · les données affichées sont fictives · le trading automatique comporte des risques de perte en capital.
         </footer>
       </div>
     </div>

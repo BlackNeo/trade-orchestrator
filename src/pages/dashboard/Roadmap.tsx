@@ -136,9 +136,9 @@ export function Roadmap() {
   return (
     <div className="fade-up space-y-6">
       <div>
-        <p className="text-[11px] text-dim">roadmap · vision produit STRATOS</p>
+        <p className="text-[11px] text-dim">roadmap · vision produit TradeYogi</p>
         <h1 className="mt-0.5 text-lg font-bold tracking-tight text-ink">
-          Roadmap STRATOS v3.3 — TAO · tiers petits porteurs
+          Roadmap TradeYogi v3.3 — TAO · tiers petits porteurs
         </h1>
         <p className="mt-1.5 max-w-2xl text-[12px] leading-relaxed text-dim">
           Feuille de route complète du produit — du MVP fondateur jusqu'au déploiement

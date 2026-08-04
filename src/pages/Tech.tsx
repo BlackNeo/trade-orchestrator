@@ -1,5 +1,5 @@
 /* ============================================================
-   STRATOS V3.3-FINAL — Documentation technique publique
+   TradeYogi V3.3-FINAL — Documentation technique publique
    Accessible aux visiteurs sans dévoiler les réglages fins.
    ============================================================ */
 
@@ -13,7 +13,7 @@ export default function Tech() {
       {/* Header */}
       <header className="border-b border-ink/20 px-4 py-3 flex items-center justify-between gap-4 flex-wrap">
         <a href="/" className="text-[13px] font-bold tracking-tight text-ink hover:text-ok transition-colors">
-          STRATOS<span className="text-ok">::</span>tech
+          TradeYogi<span className="text-ok">::</span>tech
         </a>
         <nav className="flex items-center gap-4 text-[11px] uppercase tracking-[0.18em] text-dim">
           <a href="/" className="hover:text-ink transition-colors">Accueil</a>
@@ -26,7 +26,7 @@ export default function Tech() {
         <div>
           <SectionHeading marker="DOC" title="Documentation technique" />
           <p className="mt-2 text-[13px] text-dim leading-relaxed">
-            Stratos est une PWA de supervision et d'orchestration de stratégies de trading
+            TradeYogi est une PWA de supervision et d'orchestration de stratégies de trading
             automatique sur actifs numériques. Ce document décrit l'architecture, le pipeline
             de décision et les mesures de sécurité — sans exposer les réglages internes.
           </p>
@@ -39,7 +39,7 @@ export default function Tech() {
             <h2 className="text-[13px] font-semibold tracking-tight text-ink">Architecture</h2>
           </div>
           <p className="text-[12px] text-dim leading-relaxed">
-            Stratos fonctionne comme une <strong className="text-ink">console de pilotage</strong>,
+            TradeYogi fonctionne comme une <strong className="text-ink">console de pilotage</strong>,
             pas comme un bot opaque. Le backend (Convex) orchestre les décisions ; le frontend
             (React PWA) affiche l'état en temps réel. Les données de marché proviennent de flux
             WebSocket publics (Binance/OKX) avec un mécanisme de repli automatique.
@@ -159,7 +159,7 @@ export default function Tech() {
       </main>
 
       <footer className="border-t border-ink/20 px-4 py-4 text-center text-[10px] text-dim">
-        Stratos V3.3-FINAL — Documentation technique publique. Les détails de la méthode sont confidentiels.
+        TradeYogi V3.3-FINAL — Documentation technique publique. Les détails de la méthode sont confidentiels.
       </footer>
     </div>
   );
