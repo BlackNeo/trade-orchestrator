@@ -31,6 +31,7 @@ import {
   ircRandomSessionDuration,
   ircRandomPair,
   decideIrcAutotune,
+  isIrcSessionExpired,
   type IrcCapitalPolicy,
   type IrcSessionPlan,
 } from "./ircScheduler";
@@ -303,13 +304,19 @@ export const runIrcTick = internalMutation({
         });
       }
 
-      if (s.endsAt > now) continue; // encore en cours
+      if (!isIrcSessionExpired(s, now)) continue; // encore en cours ou déjà clôturée
+
+      // Relecture juste avant clôture : un autre tick peut avoir mis à jour
+      // la session depuis le snapshot initial. On ne clôture jamais une
+      // session déjà fermée ou dont la fenêtre a été prolongée.
+      const currentSession = await ctx.db.get(s._id);
+      if (!currentSession || !isIrcSessionExpired(currentSession, now)) continue;
 
       // Lecture des performances sur la fenêtre (ordres et courbe equity)
       const tradesDuring = await ctx.db
         .query("demoOrders")
         .withIndex("by_user_time", (q: any) =>
-          q.eq("userId", s.userId).gt("timestamp", s.startedAt).lt("timestamp", s.endsAt),
+          q.eq("userId", currentSession.userId).gt("timestamp", currentSession.startedAt).lt("timestamp", currentSession.endsAt),
         )
         .collect();
       const equityRows = await ctx.db
@@ -317,7 +324,7 @@ export const runIrcTick = internalMutation({
         .withIndex("by_user", (q: any) => q.eq("userId", s.userId))
         .collect();
       const inWindow = equityRows.filter(
-        (e: any) => e.timestamp >= s.startedAt && e.timestamp <= s.endsAt,
+        (e: any) => e.timestamp >= currentSession.startedAt && e.timestamp <= currentSession.endsAt,
       );
       const startEquity = inWindow.length ? inWindow[0].equity : s.capitalUsd;
       const endEquity = inWindow.length ? inWindow[inWindow.length - 1].equity : s.capitalUsd;

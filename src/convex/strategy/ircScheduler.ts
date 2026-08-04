@@ -39,6 +39,18 @@ export const IRC_MIN_GAP_SEC = 5 * 60;            // 5 minutes
 /** Cible : ~80 % des sessions entre 1 h et 2 h 30, plus rares aux extrêmes. */
 export const IRC_MODE_DURATION_SEC = 90 * 60;      // 90 minutes (mode statistique)
 
+/**
+ * Une session ne peut être clôturée que si elle est encore ouverte et
+ * que sa fenêtre est réellement échue. Ce garde-fou est partagé par le
+ * scheduler et ses tests pour éviter toute annulation sur un tick actif.
+ */
+export function isIrcSessionExpired(
+  session: { closedAt?: number; endsAt: number },
+  nowMs: number,
+): boolean {
+  return session.closedAt === undefined && session.endsAt <= nowMs;
+}
+
 /** Paires prioritaires pour les sessions IRC — top 30 du scoring TAO. */
 export const IRC_PRIORITY_PAIRS: readonly string[] = [
   "BTC/USDT", "ETH/USDT", "SOL/USDT", "BNB/USDT", "XRP/USDT",

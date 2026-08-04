@@ -11,6 +11,7 @@ import {
   planIrcSession,
   shouldHaltIrcSession,
   decideIrcAutotune,
+  isIrcSessionExpired,
 } from "./ircScheduler";
 import { TIER_LIMITS, type InvestorTier } from "./manage";
 import type { MacroRegime } from "./regime";
@@ -190,6 +191,20 @@ describe("decideIrcAutotune — fullcontrol vs observe", () => {
 
   it("refuse si pas de patch", () => {
     expect(decideIrcAutotune(null, "fullcontrol").apply).toBe(false);
+  });
+});
+
+describe("isIrcSessionExpired — garde-fou de clôture", () => {
+  it("ne clôture pas une session dont la fenêtre est encore ouverte", () => {
+    expect(isIrcSessionExpired({ endsAt: 2_000 }, 1_999)).toBe(false);
+  });
+
+  it("clôture une session ouverte exactement à son échéance", () => {
+    expect(isIrcSessionExpired({ endsAt: 2_000 }, 2_000)).toBe(true);
+  });
+
+  it("ne reclôture jamais une session déjà clôturée", () => {
+    expect(isIrcSessionExpired({ endsAt: 1_000, closedAt: 1_001 }, 2_000)).toBe(false);
   });
 });
 
