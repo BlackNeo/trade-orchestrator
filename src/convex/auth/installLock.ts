@@ -107,14 +107,21 @@ export const requestInstallLockLift = mutation({
       recoveryEmail: lock.recoveryEmail,
     });
 
+    // V3.4 — MODE DEBUG OPTIONNEL : si STRATOS_DEBUG_LIFT=1 est défini
+    // dans les Keys/API keys, le code est aussi renvoyé en clair au
+    // client (la page /install-lift l'affiche via debugCode).
+    // Par défaut (non défini) : le code n'est JAMAIS exposé — il part
+    // uniquement par email (action interne ci-dessus).
+    const debugLift = process.env.STRATOS_DEBUG_LIFT === "1";
+
     return {
       ok: true,
       recoveryEmail: lock.recoveryEmail,
       channel: "email-otp",
       expiresInSec: Math.floor(CODE_TTL_MS / 1000),
       sentTo: lock.recoveryEmail,
-      // Le code en clair n'est JAMAIS renvoyé au client.
-      // Il part uniquement par email (action interne ci-dessus).
+      // Le code en clair n'est JAMAIS renvoyé au client hors debug opt-in.
+      code: debugLift ? code : undefined,
       mask: code.split("").map((c, i) => (i < 3 ? c : "•")).join(""),
     };
   },
