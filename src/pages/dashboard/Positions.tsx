@@ -8,6 +8,8 @@ import { Input } from "@/components/ui/input";
 import { useAccountPositions } from "@/hooks/use-exchange";
 import { usePositionActions } from "@/hooks/use-business";
 import { useLiveTickers } from "@/hooks/use-live-tickers";
+import { useIrcGodOverview, type IrcSessionView } from "@/hooks/use-irc";
+import { useAuth } from "@/hooks/use-auth";
 import { POSITIONS, fmtNum, fmtPct, fmtPrice, fmtSigned, fmtUsd } from "@/lib/trading-data";
 import { cn } from "@/lib/utils";
 import { useMemo, useState } from "react";
@@ -99,10 +101,48 @@ function toView(p: any, i: number): PositionView {
   };
 }
 
+/** Convertit une session IRC active en position observable (testnet simulé). */
+function ircSessionToView(s: IrcSessionView, i: number): PositionView {
+  const side = s.currentAction === "PAPER_SELL" || s.currentSignal === "SELL" ? "SHORT" : "LONG";
+  const price = s.currentPrice ?? 0;
+  const capital = s.capitalUsd ?? 0;
+  const margin = capital * 0.02; // sizing IRC : 2 % du capital par position
+  const size = price > 0 ? margin / price : 0;
+  const pnlPct = s.currentPnlPct ?? 0;
+  const pnl = (pnlPct / 100) * capital;
+  return {
+    key: `irc-${s.id}`,
+    id: s.id.slice(-8),
+    strategy: `irc · ${s.strategy} · ${s.pair.replace("/", "")}`,
+    pair: s.pair,
+    side,
+    size,
+    entry: price,
+    mark: price,
+    pnl,
+    pnlPct,
+    leverage: 3,
+    margin,
+    liquidation: side === "LONG" ? price * 0.75 : price * 1.25,
+    stopLoss: side === "LONG" ? price * 0.98 : price * 1.02,
+    takeProfit: side === "LONG" ? price * 1.05 : price * 0.95,
+    trailingStop: side === "LONG" ? price * 0.96 : price * 1.04,
+    status: "open",
+    openedAt: new Date(s.startedAt).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }),
+    holdingMs: Math.max(0, Date.now() - s.startedAt),
+    provider: `${s.provider ?? "okx"} · IRC`,
+    isLive: false,
+  };
+}
+
 export function Positions() {
   const { positions: livePositions, isLoading } = useAccountPositions();
   const { updateProtection, closePosition } = usePositionActions();
   const { tickers: liveTickers } = useLiveTickers();
+  const { isGod, isViewer } = useAuth();
+  // GOD : le read-model IRC (testnet simulé) remplace toute donnée demo/seed.
+  const irc = useIrcGodOverview(isGod && !isViewer);
+  const ircRows = irc.activeSessions.map((s, i) => ircSessionToView(s, i));
   const [filter, setFilter] = useState<"open" | "closed">("open");
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [demoClosed, setDemoClosed] = useState<string[]>([]);
@@ -113,9 +153,11 @@ export function Positions() {
   const real = livePositions.length > 0;
 
   const rows = useMemo<PositionView[]>(() => {
-    const source: any[] = real ? livePositions : POSITIONS;
+    // GOD : positions du testnet IRC, jamais de seed ni de démo.
+    if (ircRows.length > 0) return ircRows.filter((v) => !demoClosed.includes(v.key));
+    const source: any[] = real ? livePositions : isViewer ? POSITIONS : [];
     return source.map(toView).filter((v) => !demoClosed.includes(v.key));
-  }, [real, livePositions, demoClosed]);
+  }, [real, livePositions, isViewer, ircRows, demoClosed]);
 
   const openRows = rows.filter((r) => r.status !== "closed");
   const closedRows = rows.filter((r) => r.status === "closed");
@@ -184,7 +226,7 @@ export function Positions() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <p className="text-[11px] text-dim">
-            positions · {real ? "données live synchronisées" : "mode démo"} · snapshot
+            positions · {real ? "données live synchronisées" : ircRows.length > 0 ? "testnet IRC · simulation observable" : isViewer ? "mode démo" : "snapshot"} · snapshot
           </p>
           <h1 className="mt-0.5 text-lg font-bold tracking-tight text-ink">Positions</h1>
         </div>
@@ -270,7 +312,9 @@ export function Positions() {
           <TermRow className="hover:bg-transparent">
             <TermCell colSpan={12} className="py-8 text-center text-dim">
               {filter === "open"
-                ? "Aucune position ouverte — connectez une clé API et synchronisez."
+                ? isGod
+                  ? "Aucune session IRC active — lancez les tests IRC depuis le panneau dédié."
+                  : "Aucune position ouverte — connectez une clé API et synchronisez."
                 : "Aucune position clôturée sur la session."}
             </TermCell>
           </TermRow>

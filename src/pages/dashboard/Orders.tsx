@@ -9,6 +9,8 @@ import { useOrdersEnriched, useLogs } from "@/hooks/use-business";
 import { useAccountOrders } from "@/hooks/use-exchange";
 import { useDemoOrders } from "@/hooks/use-demo";
 import { useLiveTickers } from "@/hooks/use-live-tickers";
+import { useIrcGodOverview } from "@/hooks/use-irc";
+import { useAuth } from "@/hooks/use-auth";
 import { ORDERS, fmtNum, fmtPrice, type OrderStatus } from "@/lib/trading-data";
 import { cn } from "@/lib/utils";
 import {
@@ -60,6 +62,33 @@ export function Orders() {
   const { orders: enrichedOrders, isLoading: enrichedLoading } = useOrdersEnriched();
   const { orders: demoOrders, isLoading: demoLoading } = useDemoOrders(50);
   const { logs } = useLogs("ORDER", 20);
+  const { isGod, isViewer } = useAuth();
+  // GOD : les ordres paper du testnet IRC proviennent des événements IRC
+  // (read-model ircSessions/ircEvents), jamais des tables demo.
+  const irc = useIrcGodOverview(isGod && !isViewer);
+  const ircRows = irc.sessions
+    .flatMap((s) =>
+      (s.events ?? []).map((e) => ({
+        id: e.id,
+        time: e.timestamp,
+        strategy: `irc · ${s.strategy} · ${s.pair.replace("/", "")}`,
+        pair: s.pair,
+        side: e.signal === "SELL" ? "SELL" : "BUY",
+        type: "MARKET",
+        price: e.price ?? 0,
+        qty: 0,
+        filledQty: 0,
+        avgFillPrice: e.price,
+        status: e.kind === "paper_order" ? "FILLED" : "PENDING",
+        provider: `${s.provider ?? "okx"} · IRC`,
+        error: undefined,
+        retries: 0,
+        cancelable: false,
+        positionId: undefined,
+      })),
+    )
+    .filter((o) => o.status === "FILLED")
+    .sort((a, b) => b.time - a.time);
 
   const exchangeSource = enrichedOrders.length > 0 ? enrichedOrders : liveOrders;
   const exchangeRows = exchangeSource.map((o: any) => ({
@@ -80,38 +109,43 @@ export function Orders() {
     cancelable: o.status === "NEW" || o.status === "PARTIALLY_FILLED" || o.status === "PENDING",
     positionId: o.linkedPositionId,
   }));
-  const demoRows = demoOrders.map((o: any) => ({
-    id: o.orderId,
-    time: o.timestamp,
-    strategy: o.linkedStrategyId ?? "irc-paper",
-    pair: o.symbol,
-    side: o.side,
-    type: o.type,
-    price: o.price,
-    qty: o.qty,
-    filledQty: o.filledQty,
-    avgFillPrice: o.avgFillPrice,
-    status: o.status,
-    provider: `${o.provider} · paper`,
-    error: undefined,
-    retries: 0,
-    cancelable: false,
-    positionId: o.linkedPositionId,
-  }));
-  const hasData = exchangeRows.length > 0 || demoRows.length > 0;
+  // Les ordres démo (paper) ne concernent que l'invité (viewer).
+  const demoRows = isViewer
+    ? demoOrders.map((o: any) => ({
+        id: o.orderId,
+        time: o.timestamp,
+        strategy: o.linkedStrategyId ?? "paper",
+        pair: o.symbol,
+        side: o.side,
+        type: o.type,
+        price: o.price,
+        qty: o.qty,
+        filledQty: o.filledQty,
+        avgFillPrice: o.avgFillPrice,
+        status: o.status,
+        provider: `${o.provider} · paper`,
+        error: undefined,
+        retries: 0,
+        cancelable: false,
+        positionId: o.linkedPositionId,
+      }))
+    : [];
+  const hasData = exchangeRows.length > 0 || demoRows.length > 0 || ircRows.length > 0;
   const real = exchangeRows.length > 0;
   const displayOrders = hasData
-    ? [...exchangeRows, ...demoRows]
-    : ORDERS.map((o) => ({
-        ...o,
-        filledQty: o.status === "filled" ? o.qty : 0,
-        avgFillPrice: undefined,
-        retries: 0,
-        cancelable: o.status === "open",
-        error: o.status === "rejected" ? "Marge insuffisante" : undefined,
-        positionId: undefined,
-        strategy: o.strategy,
-      }));
+    ? [...exchangeRows, ...demoRows, ...ircRows]
+    : isViewer
+      ? ORDERS.map((o) => ({
+          ...o,
+          filledQty: o.status === "filled" ? o.qty : 0,
+          avgFillPrice: undefined,
+          retries: 0,
+          cancelable: o.status === "open",
+          error: o.status === "rejected" ? "Marge insuffisante" : undefined,
+          positionId: undefined,
+          strategy: o.strategy,
+        }))
+      : [];
   const stats = useMemo(() => {
     const list = displayOrders;
     const upper = (status: string) => status.toUpperCase();
@@ -155,7 +189,7 @@ export function Orders() {
     });
   };
 
-  const isLoading = enrichedLoading || liveLoading || demoLoading;
+  const isLoading = enrichedLoading || liveLoading || demoLoading || irc.isLoading;
 
   return (
     <div className="fade-up space-y-6">
@@ -366,7 +400,9 @@ export function Orders() {
                 ? "Chargement des ordres..."
                 : real
                   ? "Aucun ordre ne correspond au filtre."
-                  : "Aucun ordre — connectez un provider pour voir les données live."}
+                  : isGod
+                    ? "Aucun ordre IRC pour l'instant — le prochain tick de simulation alimentera le journal."
+                    : "Aucun ordre — connectez un provider pour voir les données live."}
             </TermCell>
           </TermRow>
         )}

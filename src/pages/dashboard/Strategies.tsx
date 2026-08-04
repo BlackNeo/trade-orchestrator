@@ -28,6 +28,7 @@ import { useLiveTickers } from "@/hooks/use-live-tickers";
 import { useAuth } from "@/hooks/use-auth";
 import { useStrategies, useStrategyExecution, useStrategyVersions } from "@/hooks/use-business";
 import { useDemoExecution, useDemoAccount } from "@/hooks/use-demo";
+import { useIrcGodOverview } from "@/hooks/use-irc";
 import {
   MVP_PAIRS,
   HORIZON_LABEL,
@@ -572,7 +573,9 @@ export function Strategies() {
   const { strategies, isLoading, add, toggleStatus, updateParams, duplicate, autoDisable, remove } = useStrategies();
   const { tickers: liveTickers, list: liveList } = useLiveTickers();
   const { syncMarketData, isSyncing } = useSyncExchangeData();
-  const { isViewer, canAccess } = useAuth();
+  const { isViewer, isGod, canAccess } = useAuth();
+  // GOD : le testnet IRC (read-model ircSessions/ircEvents) — jamais de seed démo.
+  const irc = useIrcGodOverview(isGod && !isViewer);
   const revealSensitive = canAccess(SENSITIVE_ACCESS);
   const revealGuardrails = canAccess(GUARDRAIL_ACCESS);
   const { execute } = useStrategyExecution();
@@ -587,15 +590,16 @@ export function Strategies() {
   const selected = strategies.find((s) => s._id === selectedId) ?? null;
   const { versions } = useStrategyVersions(selected?._id);
 
-  // Seed démo : première visite — stratégies MVP (9 paires × max 2 stratégies)
+  // Seed démo : réservé aux invités (viewer) — première visite — stratégies MVP
   useEffect(() => {
+    if (!isViewer) return;
     if (isLoading || strategies.length > 0 || seededRef.current) return;
     seededRef.current = true;
     const mvpSeeds = generateMvpSeedStrategies();
     mvpSeeds.forEach((s) => {
       add(s).catch(() => undefined);
     });
-  }, [isLoading, strategies.length, add]);
+  }, [isLoading, strategies.length, add, isViewer]);
 
   const pairToSymbol = (pair: string) => pair.replace("/", "").toUpperCase();
 
@@ -738,6 +742,60 @@ export function Strategies() {
           />
         ))}
       </div>
+
+      {/* ---- GOD : testnet IRC observable (read-model ircSessions/ircEvents) ---- */}
+      {isGod && !isViewer && (
+        <>
+          <SectionHeading
+            marker="irc_testnet"
+            title="Testnet IRC — sessions en cours"
+            right={
+              <span className="text-[10px] uppercase tracking-widest text-dim">
+                {irc.activeCount} active{irc.activeCount > 1 ? "s" : ""} · {irc.totalCount} total{irc.totalCount > 1 ? "s" : ""}
+              </span>
+            }
+          />
+          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+            {irc.activeSessions.length === 0 ? (
+              <div className="rounded-lg border border-dashed border-border p-6 text-center text-[12px] text-dim md:col-span-2 xl:col-span-3">
+                Aucune session IRC active — lancez les tests IRC depuis le panneau dédié (état Auto ou Force run).
+              </div>
+            ) : (
+              irc.activeSessions.map((s) => {
+                const pnlPct = s.currentPnlPct ?? 0;
+                return (
+                  <TermWindow
+                    key={s.id}
+                    title={`irc://${s.pair.replace("/", "")} · ${s.strategy}`}
+                    accent={pnlPct >= 0 ? "green" : "amber"}
+                  >
+                    <div className="divide-y divide-border/60 text-[11px]">
+                      <div className="flex items-center justify-between px-3.5 py-2">
+                        <span className="text-dim">signal</span>
+                        <span className="font-mono font-semibold text-ink">{s.currentSignal ?? "HOLD"} · {s.currentAction ?? "WAIT"}</span>
+                      </div>
+                      <div className="flex items-center justify-between px-3.5 py-2">
+                        <span className="text-dim">prix</span>
+                        <span className="font-mono text-ink">{s.currentPrice?.toFixed(4) ?? "—"}</span>
+                      </div>
+                      <div className="flex items-center justify-between px-3.5 py-2">
+                        <span className="text-dim">pnl</span>
+                        <span className={cn("font-mono font-semibold", pnlPct >= 0 ? "text-ok" : "text-danger")}>
+                          {pnlPct >= 0 ? "+" : ""}{pnlPct.toFixed(3)} %
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between px-3.5 py-2">
+                        <span className="text-dim">tick</span>
+                        <span className="font-mono text-ink">#{s.ticksProcessed} · {s.provider?.toUpperCase() ?? "OKX"}</span>
+                      </div>
+                    </div>
+                  </TermWindow>
+                );
+              })
+            )}
+          </div>
+        </>
+      )}
 
       {/* ---- MVP Pairs Panel — 3 horizons ---- */}
       <SectionHeading marker="paires_mvp" title="Paires MVP" right={`${MVP_PAIRS.length} paires · 2 stratégies max/paire · ${[...new Set(MVP_PAIRS.map((p) => p.horizon))].length} horizons`} />

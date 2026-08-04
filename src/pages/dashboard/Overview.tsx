@@ -249,6 +249,7 @@ export function Overview() {
   const showAllocation = canAccess(SENSITIVE_ACCESS);
   const { syncMarketData, syncAccountData, isSyncing } = useSyncExchangeData();
   const { account: demoAccount, isActive: isDemoActive } = useDemoAccount();
+  const { isViewer } = useAuth();
   const [lastRefresh, setLastRefresh] = useState(Date.now());
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -284,6 +285,7 @@ export function Overview() {
   const statusPillTone: Record<string, PillTone> = {
     live: "ok",
     demo: "warn",
+    irc: "ok",
   };
 
   return (
@@ -314,10 +316,10 @@ export function Overview() {
             <RefreshCw className={cn("size-3.5", isSyncing && "animate-spin")} />
             {isSyncing ? "sync..." : "synchroniser"}
           </Button>
-          <Pill tone={statusPillTone[dataSource]} pulse={hasLiveData}>
-            {hasLiveData ? "données live" : "mode démo"}
+          <Pill tone={statusPillTone[dataSource]} pulse={hasLiveData || dataSource === "irc"}>
+            {hasLiveData ? "données live" : dataSource === "irc" ? "testnet IRC" : "mode démo"}
           </Pill>
-          {isDemoActive && (
+          {isViewer && isDemoActive && (
             <div className="flex items-center gap-1.5 rounded-md border border-warn/30 bg-warn/[0.06] px-2.5 py-1">
               <TestTube className="size-3 text-warn" />
               <span className="text-[10.5px] font-semibold text-warn">DEMO</span>
@@ -327,7 +329,7 @@ export function Overview() {
         </div>
       </div>
 
-      {/* ---- Mode démo — ouvert à tous les rôles (P0) ---- */}
+      {/* ---- Mode démo — réservé aux invités (les autres rôles ne voient rien) ---- */}
       <DemoLauncher />
 
       {/* ---- Live Market (flux public Binance → DB → démo) ---- */}
@@ -467,11 +469,11 @@ export function Overview() {
       <div className="grid gap-6 lg:grid-cols-3">
         {/* Equity Curve */}
         <TermWindow
-          title={`equity://courbe — ${hasLiveData ? "live" : "60j démo"}`}
+          title={`equity://courbe — ${hasLiveData ? "live" : dataSource === "irc" ? "testnet IRC" : "60j démo"}`}
           className="lg:col-span-2"
           right={
             <span className="text-[10px] uppercase tracking-widest text-dim">
-              {hasLiveData ? "données réelles" : "simulation"}
+              {hasLiveData ? "données réelles" : dataSource === "irc" ? "sessions IRC" : "simulation"}
             </span>
           }
         >

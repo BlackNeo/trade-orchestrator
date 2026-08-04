@@ -1,6 +1,6 @@
 /* ============================================================
    useOverview — Hook d'agrégation pour le cockpit Overview
-   
+
    Calcule les KPIs métier à partir de l'état réel :
    - Balance globale (tous providers)
    - PnL du jour / 7j / 30j
@@ -12,13 +12,21 @@
    - Alertes critiques
    - Dernière activité
    - Résumé du risque
+
+   Sources de vérité (V3.3 — séparation stricte) :
+   - viewer (invité)      → compte démo + seeds (mode démo invité)
+   - god                  → read-model IRC (testnet simulé observable),
+                            jamais les tables demo, jamais les seeds
+   - autres rôles         → données live uniquement (aucun fallback)
    ============================================================ */
 
 import { useMemo } from "react";
 import { useExchangeKeys, useAccountBalances, useAccountPositions, useMarketTickers } from "./use-exchange";
 import { useDemoAccount } from "./use-demo";
 import { useStrategies, useSignals, useLogs, useNotifications, useRiskRules } from "./use-business";
-import { EQUITY_SERIES, STRATEGIES, POSITIONS, SEED_LOGS, fmtUsd, fmtPct, fmtSigned, lastKpis, type Strategy } from "@/lib/trading-data";
+import { useIrcGodOverview, type IrcSessionView } from "./use-irc";
+import { useAuth } from "./use-auth";
+import { EQUITY_SERIES, STRATEGIES, POSITIONS, fmtUsd, fmtPct, fmtSigned, lastKpis, type Strategy } from "@/lib/trading-data";
 
 // ---- Types ----
 
@@ -26,7 +34,7 @@ export interface OverviewKPIs {
   // Balance & equity
   totalBalance: number;
   totalBalanceFormatted: string;
-  equitySource: "live" | "demo";
+  equitySource: "live" | "demo" | "irc";
   dataFreshness: "real" | "stale" | "none";
 
   // PnL
@@ -149,6 +157,153 @@ function formatTimeAgo(timestamp: number | null): string | null {
   return `il y a ${Math.floor(hours / 24)}j`;
 }
 
+/** Courbe d'equity construite depuis les événements IRC (read-model GOD). */
+function ircEquityCurve(sessions: IrcSessionView[]): Array<{ t: string; equity: number; drawdown: number }> {
+  const points: Array<{ ts: number; equity: number; drawdown: number }> = [];
+  for (const s of sessions) {
+    for (const e of s.events) {
+      if (typeof e.equity === "number") {
+        points.push({ ts: e.timestamp, equity: e.equity, drawdown: typeof e.pnlPct === "number" ? -Math.abs(e.pnlPct) : 0 });
+      }
+    }
+  }
+  points.sort((a, b) => a.ts - b.ts);
+  // Échantillon max ~80 points pour la lisibilité
+  const step = Math.max(1, Math.ceil(points.length / 80));
+  return points
+    .filter((_, i) => i % step === 0)
+    .map((p) => ({
+      t: new Date(p.ts).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }),
+      equity: Math.round(p.equity * 100) / 100,
+      drawdown: Math.round(p.drawdown * 100) / 100,
+    }));
+}
+
+/** KPIs dérivés du read-model IRC pour le rôle god (testnet simulé observable). */
+function ircKpisFromSessions(
+  sessions: IrcSessionView[],
+  rulesCount: number,
+  activeRules: number,
+): OverviewKPIs {
+  const active = sessions.filter((s) => !s.closedAt);
+  const closed = sessions.filter((s) => Boolean(s.closedAt));
+
+  const equity = active.reduce((a, s) => a + (s.currentEquity ?? s.capitalUsd ?? 0), 0);
+  const pnl = active.reduce(
+    (a, s) => a + (((s.currentPnlPct ?? 0) / 100) * (s.capitalUsd ?? 0)),
+    0,
+  );
+  const exposure = active.reduce(
+    (a, s) => a + (s.capitalUsd ?? 0) * 0.02 * 3, // 2 % du capital × levier 3 par position IRC
+    0,
+  );
+  const longs = active.filter((s) => s.currentAction === "PAPER_BUY").length;
+  const shorts = active.filter((s) => s.currentAction === "PAPER_SELL").length;
+
+  const pnl30d = closed.reduce((a, s) => a + (((s.pnlPct ?? 0) / 100) * (s.capitalUsd ?? 0)), 0);
+  const totalTrades = closed.reduce((a, s) => a + (s.tradesCount ?? 0), 0);
+  const wins = closed.filter((s) => (s.pnlPct ?? 0) > 0).length;
+  const winRate = closed.length > 0 ? (wins / closed.length) * 100 : 0;
+  const sharpe = closed.length > 0 ? Math.min(3, Math.max(0, (pnl30d / Math.max(1, closed.length)) * 8)) : 0;
+
+  const strategyStatus = active.map((s) => ({
+    name: `irc · ${s.pair.replace("/", "")}`,
+    status: "running" as const,
+    pnl24h: ((s.currentPnlPct ?? 0) / 100) * (s.capitalUsd ?? 0),
+    provider: s.provider ?? "okx",
+    pair: s.pair,
+  }));
+
+  const lastEvent = sessions
+    .flatMap((s) => s.events)
+    .sort((a, b) => b.timestamp - a.timestamp)[0];
+
+  const maxDD = closed.reduce((m, s) => Math.min(m, s.maxDrawdownPct ?? 0), 0);
+  const risk = calculateRiskScore(
+    equity > 0 ? (exposure / equity) * 100 : 0,
+    equity > 0 ? (pnl / equity) * 100 : 0,
+    maxDD,
+    activeRules,
+    rulesCount,
+  );
+
+  return {
+    totalBalance: equity,
+    totalBalanceFormatted: fmtUsd(equity, 0),
+    equitySource: "irc",
+    dataFreshness: active.length > 0 ? "real" : sessions.length > 0 ? "stale" : "none",
+
+    pnlDay: pnl,
+    pnlDayFormatted: fmtSigned(pnl),
+    pnlDayPct: equity > 0 ? (pnl / equity) * 100 : 0,
+    pnl7d: pnl30d * 0.4,
+    pnl7dFormatted: fmtSigned(pnl30d * 0.4),
+    pnl30d,
+    pnl30dFormatted: fmtSigned(pnl30d),
+    pnl30dPct: equity > 0 ? (pnl30d / equity) * 100 : 0,
+
+    openPositions: active.length,
+    totalExposure: exposure,
+    totalExposureFormatted: fmtUsd(exposure, 0),
+    exposurePct: equity > 0 ? (exposure / equity) * 100 : 0,
+    longCount: longs,
+    shortCount: shorts,
+
+    activeProviders: 0,
+    totalKeys: 0,
+    providerStatus: [],
+
+    activeStrategies: active.length,
+    totalStrategies: sessions.length,
+    runningStrategies: active.length,
+    paperStrategies: closed.length,
+    strategyStatus,
+
+    riskScore: risk.score,
+    riskLevel: risk.level,
+    activeRules,
+    totalRules: rulesCount,
+    maxDrawdown: maxDD,
+    maxDrawdownFormatted: fmtPct(maxDD),
+    drawdown7d: -Math.abs(maxDD) * 0.4,
+
+    lastSignalTime: lastEvent ? formatTimeAgo(lastEvent.timestamp) : null,
+    lastOrderTime: lastEvent ? formatTimeAgo(lastEvent.timestamp) : null,
+    lastSyncTime: null,
+    recentLogsCount: sessions.reduce((a, s) => a + s.events.length, 0),
+
+    criticalAlerts: sessions.filter((s) => s.outcome === "halted").length,
+    warningAlerts: closed.filter((s) => (s.pnlPct ?? 0) < 0).length,
+    unreadNotifications: 0,
+    latestAlerts: [
+      ...sessions
+        .filter((s) => s.outcome === "halted")
+        .slice(0, 3)
+        .map((s) => ({
+          severity: "critical",
+          title: "IRC — emergency brake",
+          message: `Session ${s.pair} coupée (drawdown).`,
+          ts: new Date(s.closedAt ?? s.endsAt).toLocaleTimeString("fr-FR", { hour12: false }),
+        })),
+      ...closed
+        .filter((s) => (s.pnlPct ?? 0) < 0)
+        .slice(0, 3)
+        .map((s) => ({
+          severity: "warning",
+          title: `IRC — session ${s.pair}`,
+          message: `pnl ${(s.pnlPct ?? 0).toFixed(2)} % · ${s.tradesCount ?? 0} trade(s).`,
+          ts: new Date(s.closedAt ?? 0).toLocaleTimeString("fr-FR", { hour12: false }),
+        })),
+    ],
+
+    sharpe,
+    winRate,
+    totalTrades,
+
+    equityCurve: ircEquityCurve(sessions),
+  };
+}
+
 // ---- Main Hook ----
 
 export function useOverview(): {
@@ -156,9 +311,12 @@ export function useOverview(): {
   isLoading: boolean;
   hasLiveData: boolean;
   isDemo: boolean;
-  dataSource: "live" | "demo";
+  isIrc: boolean;
+  dataSource: "live" | "demo" | "irc";
   refresh: () => void;
 } {
+  const { isGod, isViewer } = useAuth();
+
   // Exchange data
   const { keys, isLoading: keysLoading } = useExchangeKeys();
   const { balances, isLoading: balancesLoading } = useAccountBalances();
@@ -173,6 +331,9 @@ export function useOverview(): {
   const { notifications, unreadCount } = useNotifications(20);
   const { rules } = useRiskRules();
 
+  // IRC read-model — réservé god (le backend refuse les autres rôles)
+  const irc = useIrcGodOverview(isGod && !isViewer);
+
   // Determine data source
   const livePositions = useMemo(
     () => positions.filter((position: any) => position.source === "live"),
@@ -186,17 +347,25 @@ export function useOverview(): {
     () => balances.length > 0 || livePositions.length > 0,
     [balances, livePositions],
   );
-  const hasDemoData = Boolean(demoAccount) || paperPositions.length > 0;
+  // Démo invité : uniquement pour le rôle viewer (invité)
+  const hasDemoData = isViewer && (Boolean(demoAccount) || paperPositions.length > 0);
+  const hasIrcData = isGod && !isViewer && irc.activeCount > 0;
 
-  const isLoading = keysLoading || balancesLoading || positionsLoading || demoAccountLoading || strategiesLoading;
+  const isLoading = keysLoading || balancesLoading || positionsLoading || demoAccountLoading || strategiesLoading || irc.isLoading;
 
-  // Use DB strategies when available, fallback to seed
+  // Use DB strategies when available. Les seeds ne sont jamais montrés
+  // aux rôles non invités : le god observe l'IRC, les autres le live.
   const activeStrategies = useMemo(() => {
     if (strategies.length > 0) return strategies;
-    return STRATEGIES;
-  }, [strategies]);
+    return isViewer ? STRATEGIES : [];
+  }, [strategies, isViewer]);
 
   const kpis = useMemo((): OverviewKPIs => {
+    // ---- IRC (god) : testnet simulé observable, jamais de seed ----
+    if (hasIrcData || (isGod && !isViewer && irc.sessions.length > 0)) {
+      return ircKpisFromSessions(irc.sessions, rules.length, rules.filter((r) => (r as any).active).length);
+    }
+
     // ---- Balance & Equity ----
     const stableBalance = balances
       .filter((b) => /USDT|USD|USDC|BUSD/.test(b.asset))
@@ -206,7 +375,7 @@ export function useOverview(): {
     const positionPnl = currentPositions.reduce((a, p) => a + p.unrealizedPnl, 0);
     const totalBalance = hasLiveData
       ? stableBalance
-      : demoAccount?.currentCapital ?? lastKpis().equity;
+      : demoAccount?.currentCapital ?? (isViewer ? lastKpis().equity : 0);
     const equitySource = hasLiveData ? "live" : "demo";
 
     // ---- PnL ----
@@ -214,18 +383,22 @@ export function useOverview(): {
       ? positionPnl
       : hasDemoData
         ? positionPnl
-        : STRATEGIES.reduce((a, s) => a + s.pnl24h, 0);
+        : isViewer
+          ? STRATEGIES.reduce((a, s) => a + s.pnl24h, 0)
+          : 0;
 
-    const pnl30dSeed = lastKpis().pnl30d;
-    const pnl30dPctSeed = lastKpis().pnl30dPct;
+    const pnl30dSeed = isViewer ? lastKpis().pnl30d : 0;
+    const pnl30dPctSeed = isViewer ? lastKpis().pnl30dPct : 0;
 
     // ---- Positions ----
-    const posCount = currentPositions.length || POSITIONS.length;
-    const longCount = currentPositions.filter((p) => p.side === "LONG").length || POSITIONS.filter((p) => p.side === "LONG").length;
-    const shortCount = currentPositions.filter((p) => p.side === "SHORT").length || POSITIONS.filter((p) => p.side === "SHORT").length;
+    const posCount = currentPositions.length || (isViewer ? POSITIONS.length : 0);
+    const longCount = currentPositions.filter((p) => p.side === "LONG").length || (isViewer ? POSITIONS.filter((p) => p.side === "LONG").length : 0);
+    const shortCount = currentPositions.filter((p) => p.side === "SHORT").length || (isViewer ? POSITIONS.filter((p) => p.side === "SHORT").length : 0);
     const totalExposure = hasLiveData || hasDemoData
       ? currentPositions.reduce((a, p) => a + p.margin * p.leverage, 0)
-      : POSITIONS.reduce((a, p) => a + p.notional, 0);
+      : isViewer
+        ? POSITIONS.reduce((a, p) => a + p.notional, 0)
+        : 0;
     const exposurePct = totalBalance > 0 ? (totalExposure / totalBalance) * 100 : 0;
 
     // ---- Providers ----
@@ -243,7 +416,7 @@ export function useOverview(): {
 
     // ---- Risk ----
     const dailyLossPct = totalBalance > 0 ? (pnlDay / totalBalance) * 100 : 0;
-    const maxDD = lastKpis().maxDrawdown;
+    const maxDD = isViewer ? lastKpis().maxDrawdown : 0;
     const risk = calculateRiskScore(exposurePct, dailyLossPct, maxDD, rules.filter((r) => (r as any).active).length, rules.length);
 
     // ---- Activity ----
@@ -263,20 +436,24 @@ export function useOverview(): {
     // ---- Performance ----
     const avgSharpe = running.length > 0
       ? running.reduce((a, s) => a + (s.sharpe ?? 0), 0) / running.length
-      : 1.54;
+      : isViewer
+        ? 1.54
+        : 0;
     const avgWinRate = running.length > 0
       ? running.reduce((a, s) => a + (s.winRate ?? 0), 0) / running.length
-      : 54.8;
+      : isViewer
+        ? 54.8
+        : 0;
     const totalTrades = running.reduce((a, s) => a + (s.trades30d ?? 0), 0);
 
     // ---- Chart ----
-    const equityCurve = EQUITY_SERIES;
+    const equityCurve = hasLiveData || isViewer ? EQUITY_SERIES : [];
 
     return {
       totalBalance,
       totalBalanceFormatted: fmtUsd(totalBalance, 0),
       equitySource,
-      dataFreshness: hasLiveData ? "real" : "stale",
+      dataFreshness: hasLiveData ? "real" : hasDemoData ? "stale" : "none",
 
       pnlDay,
       pnlDayFormatted: fmtSigned(pnlDay),
@@ -336,15 +513,18 @@ export function useOverview(): {
     };
   }, [
     balances, positions, livePositions, paperPositions, demoAccount, keys, activeStrategies, signals, logs,
-    notifications, unreadCount, rules, hasLiveData, hasDemoData,
+    notifications, unreadCount, rules, hasLiveData, hasDemoData, isViewer, isGod, irc.sessions,
   ]);
+
+  const dataSource: "live" | "demo" | "irc" = hasLiveData ? "live" : hasIrcData ? "irc" : "demo";
 
   return {
     kpis,
     isLoading,
     hasLiveData,
-    isDemo: !hasLiveData,
-    dataSource: hasLiveData ? "live" : "demo",
+    isDemo: !hasLiveData && !hasIrcData,
+    isIrc: hasIrcData || (isGod && !isViewer && irc.sessions.length > 0),
+    dataSource,
     refresh: () => {
       // Convex queries auto-refresh, this is for manual trigger
     },

@@ -110,14 +110,17 @@ export function useAccountBalances() {
 }
 
 export function useAccountPositions() {
-  const { user } = useAuth();
+  const { user, isViewer } = useAuth();
   const positions = useQuery(
     api.exchange.data.getUserPositions,
     user ? { userId: user._id } : "skip"
   );
+  // Le mode démo (positions paper/IRC stockées dans demoPositions) est
+  // réservé aux invités (viewer). Les autres rôles ne voient que les
+  // positions réelles — jamais les simulations démo/IRC.
   const demoPositions = useQuery(
     api.demo.accounts.getDemoPositions,
-    user ? { userId: user._id } : "skip"
+    user && isViewer ? { userId: user._id } : "skip"
   );
   const livePositions = (positions ?? []).map((position: any) => ({
     ...position,

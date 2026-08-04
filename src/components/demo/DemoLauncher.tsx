@@ -1,12 +1,8 @@
 /* ============================================================
-   STRATOS — DemoLauncher
-   Lancement du mode démo ouvert à TOUS les rôles (P0) :
-   n'importe quel utilisateur authentifié peut ouvrir une
-   simulation paramétrable (capital, drawdown, perte journalière,
-   provider) avec son niveau de droits courant.
-   - viewer/moderator : bouton principal (Settings reste verrouillé)
-   - admin+ : raccourci supplémentaire vers la config fine
-   Aucun ordre réel n'est jamais envoyé.
+   TradeYogi — DemoLauncher
+   Mode démo réservé aux INVITÉS (viewer). Les autres rôles n'ont
+   pas la notion de démo : le god observe le testnet IRC, les
+   autres rôles le live. Aucun ordre réel n'est jamais envoyé.
    ============================================================ */
 
 import { Pill } from "@/components/terminal/Pill";
@@ -36,7 +32,10 @@ import { Link } from "react-router";
 import { toast } from "sonner";
 
 export function DemoLauncher() {
-  const { role, methodAccess } = useAuth();
+  const { role, methodAccess, isViewer } = useAuth();
+
+  // Invité uniquement : les autres rôles n'ont pas la notion de démo.
+  if (!isViewer) return null;
   const {
     account,
     isLoading,
@@ -114,7 +113,7 @@ export function DemoLauncher() {
             démo active
           </Pill>
         ) : (
-          <Pill tone="ink">ouverte à tous les rôles</Pill>
+          <Pill tone="ink">réservé aux invités</Pill>
         )
       }
     >
