@@ -251,6 +251,15 @@ export const runStrategyPipeline = action({
     maxDrawdownPct: v.optional(v.number()), // drawdown actuel (override du sélecteur)
   },
   handler: async (ctx, args) => {
+    // V3.4 — propriété du compte : on ne peut exécuter une stratégie que
+    // sur SA PROPRE session. god/super_admin = droit de regard sur les
+    // comptes tiers, jamais d'intervention (CES/MiCA).
+    const actor: any = await ctx.runQuery("users:currentUser" as any);
+    if (!actor || actor._id !== args.userId) {
+      throw new Error("Accès refusé : vous ne pouvez exécuter une stratégie que sur votre propre compte.");
+    }
+    assertCanAccessMethod(actor, 40);
+
     const startTime = now();
     const traceSteps = [];
     const isPaper = args.mode === "paper" || args.paperOnly === true;
@@ -817,6 +826,12 @@ export const runActiveStrategiesCycle = action({
     paperOnly: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
+    // V3.4 — cycle stratégies : uniquement sur son propre compte.
+    const actor: any = await ctx.runQuery("users:currentUser" as any);
+    if (!actor || actor._id !== args.userId) {
+      throw new Error("Accès refusé : vous ne pouvez lancer un cycle que sur votre propre compte.");
+    }
+
     const strategies = await ctx.runQuery("exchange/data:getUserStrategies" as any, {
       userId: args.userId,
     });
@@ -993,6 +1008,12 @@ export const syncAllStrategies = action({
     userId: v.id("users"),
   },
   handler: async (ctx, args) => {
+    // V3.4 — sync : uniquement sur son propre compte.
+    const actor: any = await ctx.runQuery("users:currentUser" as any);
+    if (!actor || actor._id !== args.userId) {
+      throw new Error("Accès refusé : vous ne pouvez synchroniser que votre propre compte.");
+    }
+
     const strategies = await ctx.runQuery("exchange/data:getUserStrategies" as any, {
       userId: args.userId,
     });

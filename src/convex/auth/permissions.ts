@@ -359,14 +359,23 @@ export function assertCanAccessAdmin(role: Role): void {
 }
 
 // ================================================================
-// GOD MODE CANNOT TRADE — verrou de sécurité CES/MiCA
-// Le rôle god (compte racine) a un droit de regard complet mais ne
-// peut JAMAIS exécuter une action de trading, même si l'interface
-// est directement manipulée. Ce guard est appelé en préfixe de
-// chaque mutation sensible (ordres, signaux, paramètres de risque).
+// TRADING ACTION GUARD — verrou de sécurité CES/MiCA
+//
+// Calibration V3.4 :
+// - Chaque action de trading (ordres, sessions, risque, signaux, stack)
+//   est SCOPÉE AU COMPTE : on ne peut l'exécuter que sur SA PROPRE
+//   session/compte (actor._id === targetUserId).
+// - god et super_admin gardent un droit de regard complet (queries,
+//   oversight, audit) sur tous les comptes, mais AUCUNE intervention
+//   de trading sur un compte tiers — même si l'interface est manipulée.
+// - Dans leur propre session, god et super_admin font tourner toute
+//   l'application avec leurs propres données (démo, testnet, live).
+// - viewer → démo uniquement.
+// Ce guard doit être appelé en préfixe de chaque mutation/action
+// sensible prenant un `userId` (ordres, signaux, paramètres de risque).
 // ================================================================
 
-/** Catégories d'actions interdites au rôle god. */
+/** Catégories d'actions de trading sensibles. */
 export type TradingAction =
   | "modify_stack"
   | "start_session"
@@ -379,23 +388,63 @@ export type TradingAction =
   | "approve_withdrawal"
   | "create_live_order";
 
+/** Acteur d'une action de trading : rôle + identité du compte authentifié. */
+export type TradingActor = {
+  role: Role;
+  _id: Id<"users">;
+};
+
 /**
- * Vérifie si un rôle peut exécuter une action de trading.
- * god → toujours refusé (observation seule).
- * super_admin → autorisé.
- * master/admin/moderator → autorisé dans leur périmètre.
- * viewer → refusé (démo seule).
+ * Vérifie si un acteur peut exécuter une action de trading sur le
+ * compte `targetUserId`.
+ * - viewer → toujours refusé (démo seule).
+ * - god / super_admin → autorisé UNIQUEMENT sur leur propre compte
+ *   (droit de regard sur les comptes tiers, jamais d'intervention).
+ * - master/admin/moderator → autorisé uniquement sur leur propre compte.
  */
-export function canGodPerformTradingAction(
-  role: Role,
+export function canPerformTradingAction(
+  actor: TradingActor,
+  targetUserId: Id<"users">,
   action: TradingAction,
 ): PermissionCheck {
-  if (role === ROLES.GOD) {
+  if (actor.role === ROLES.VIEWER) {
     return {
       allowed: false,
-      reason: `GOD mode : observation seule — l'action "${action}" est interdite pour le compte racine (CES/MiCA).`,
+      reason: `Les viewers sont limités au mode démo — l'action "${action}" requiert un compte live.`,
     };
   }
+  if (actor._id !== targetUserId) {
+    if (actor.role === ROLES.GOD || actor.role === ROLES.SUPER_ADMIN) {
+      return {
+        allowed: false,
+        reason: `${actor.role === ROLES.GOD ? "GOD mode" : "Super admin"} : droit de regard uniquement sur les comptes tiers — l'action "${action}" sur un autre compte est interdite (CES/MiCA).`,
+      };
+    }
+    return {
+      allowed: false,
+      reason: `Accès refusé : vous ne pouvez exécuter une action de trading que sur votre propre compte ("${action}").`,
+    };
+  }
+  return { allowed: true };
+}
+
+/** Assert throw si refusé. */
+export function assertCanPerformTradingAction(
+  actor: TradingActor,
+  targetUserId: Id<"users">,
+  action: TradingAction,
+): void {
+  const check = canPerformTradingAction(actor, targetUserId, action);
+  if (!check.allowed) throw new Error(check.reason ?? "Action de trading refusée.");
+}
+
+/**
+ * Alias conservé (rétrocompat) : un rôle peut-il exécuter une action
+ * de trading sur SON PROPRE compte ?
+ * - god / super_admin / master / admin / moderator → oui
+ * - viewer → non (démo seule)
+ */
+export function canGodPerformTradingAction(role: Role, action: TradingAction): PermissionCheck {
   if (role === ROLES.VIEWER) {
     return {
       allowed: false,
@@ -405,7 +454,7 @@ export function canGodPerformTradingAction(
   return { allowed: true };
 }
 
-/** Assert throw si refusé. */
+/** Assert throw si refusé (forme conservée). */
 export function assertCanGodPerformTradingAction(role: Role, action: TradingAction): void {
   const check = canGodPerformTradingAction(role, action);
   if (!check.allowed) throw new Error(check.reason ?? "Action de trading refusée.");

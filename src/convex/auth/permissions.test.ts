@@ -16,7 +16,10 @@ import {
   requireMethodUser,
   canGodPerformTradingAction,
   assertCanGodPerformTradingAction,
+  canPerformTradingAction,
+  assertCanPerformTradingAction,
   type TradingAction,
+  type TradingActor,
 } from "./permissions";
 import { ROLE_RANK, type Role } from "../schema";
 
@@ -385,120 +388,149 @@ describe("requireOwnedUser / requireMethodUser (Phase 6)", () => {
 });
 
 /* ============================================================
-   God Mode Cannot Trade — verrou CES/MiCA
-   Le rôle god ne peut JAMAIS exécuter d'action de trading.
+   God Mode Cannot Trade ON OTHERS — verrou CES/MiCA calibré
+   god et super_admin ont un droit de regard complet sur les
+   comptes tiers, mais AUCUNE intervention de trading sur un
+   autre compte. Dans leur propre session, ils font tourner
+   toute l'application avec leurs propres données.
    ============================================================ */
 
-describe("God Mode Cannot Trade — CES/MiCA lock", () => {
-  const TRADING_ACTIONS: TradingAction[] = [
-    "modify_stack",
-    "start_session",
-    "stop_session",
-    "change_risk_params",
-    "validate_signal",
-    "send_order",
-    "access_api_secrets",
-    "bypass_account_limits",
-    "approve_withdrawal",
-    "create_live_order",
-  ];
+const GOD_ACTOR: TradingActor = { role: "god", _id: "users_god" as any };
+const SUPER_ACTOR: TradingActor = { role: "super_admin", _id: "users_super" as any };
+const MASTER_ACTOR: TradingActor = { role: "master", _id: "users_master" as any };
+const OTHER_USER = "users_other" as any;
 
-  const ALL_ROLES = ["god", "super_admin", "master", "admin", "moderator", "viewer"] as const;
+const TRADING_ACTIONS_SCOPED: TradingAction[] = [
+  "modify_stack",
+  "start_session",
+  "stop_session",
+  "change_risk_params",
+  "validate_signal",
+  "send_order",
+  "access_api_secrets",
+  "bypass_account_limits",
+  "approve_withdrawal",
+  "create_live_order",
+];
 
-  it("god ne peut exécuter AUCUNE action de trading", () => {
-    for (const action of TRADING_ACTIONS) {
-      const result = canGodPerformTradingAction("god", action);
+describe("God Mode Cannot Trade On Others — CES/MiCA lock", () => {
+  it("god ne peut exécuter AUCUNE action de trading sur un compte tiers", () => {
+    for (const action of TRADING_ACTIONS_SCOPED) {
+      const result = canPerformTradingAction(GOD_ACTOR, OTHER_USER, action);
       expect(result.allowed).toBe(false);
       expect(result.reason).toContain("GOD mode");
+      expect(result.reason).toContain("comptes tiers");
     }
   });
 
-  it("assertCanGodPerformTradingAction throw pour god", () => {
-    expect(() => assertCanGodPerformTradingAction("god", "send_order")).toThrow("GOD mode");
-    expect(() => assertCanGodPerformTradingAction("god", "modify_stack")).toThrow("GOD mode");
+  it("super_admin ne peut exécuter AUCUNE action de trading sur un compte tiers", () => {
+    for (const action of TRADING_ACTIONS_SCOPED) {
+      const result = canPerformTradingAction(SUPER_ACTOR, OTHER_USER, action);
+      expect(result.allowed).toBe(false);
+      expect(result.reason).toContain("Super admin");
+    }
   });
 
-  it("god peut observer mais pas modifier une stack utilisateur", () => {
-    const result = canGodPerformTradingAction("god", "modify_stack");
+  it("assertCanPerformTradingAction throw pour god sur compte tiers", () => {
+    expect(() =>
+      assertCanPerformTradingAction(GOD_ACTOR, OTHER_USER, "send_order"),
+    ).toThrow("GOD mode");
+    expect(() =>
+      assertCanPerformTradingAction(GOD_ACTOR, OTHER_USER, "modify_stack"),
+    ).toThrow("GOD mode");
+  });
+
+  it("god peut observer mais pas modifier une stack utilisateur tiers", () => {
+    const result = canPerformTradingAction(GOD_ACTOR, OTHER_USER, "modify_stack");
     expect(result.allowed).toBe(false);
   });
 
-  it("god ne peut ni démarrer ni arrêter une session", () => {
-    expect(canGodPerformTradingAction("god", "start_session").allowed).toBe(false);
-    expect(canGodPerformTradingAction("god", "stop_session").allowed).toBe(false);
+  it("god ne peut ni démarrer ni arrêter une session d'autrui", () => {
+    expect(canPerformTradingAction(GOD_ACTOR, OTHER_USER, "start_session").allowed).toBe(false);
+    expect(canPerformTradingAction(GOD_ACTOR, OTHER_USER, "stop_session").allowed).toBe(false);
   });
 
-  it("god ne peut pas changer un paramètre de risque", () => {
-    expect(canGodPerformTradingAction("god", "change_risk_params").allowed).toBe(false);
+  it("god ne peut pas changer un paramètre de risque d'autrui", () => {
+    expect(canPerformTradingAction(GOD_ACTOR, OTHER_USER, "change_risk_params").allowed).toBe(false);
   });
 
-  it("god ne peut ni valider ni refuser un signal", () => {
-    expect(canGodPerformTradingAction("god", "validate_signal").allowed).toBe(false);
+  it("god ne peut ni valider ni refuser un signal d'autrui", () => {
+    expect(canPerformTradingAction(GOD_ACTOR, OTHER_USER, "validate_signal").allowed).toBe(false);
   });
 
-  it("god ne peut pas envoyer un ordre", () => {
-    expect(canGodPerformTradingAction("god", "send_order").allowed).toBe(false);
-    expect(canGodPerformTradingAction("god", "create_live_order").allowed).toBe(false);
+  it("god ne peut pas envoyer un ordre sur un compte tiers", () => {
+    expect(canPerformTradingAction(GOD_ACTOR, OTHER_USER, "send_order").allowed).toBe(false);
+    expect(canPerformTradingAction(GOD_ACTOR, OTHER_USER, "create_live_order").allowed).toBe(false);
   });
 
-  it("god ne peut pas accéder aux secrets API en clair", () => {
-    expect(canGodPerformTradingAction("god", "access_api_secrets").allowed).toBe(false);
+  it("god ne peut pas accéder aux secrets API d'un compte tiers", () => {
+    expect(canPerformTradingAction(GOD_ACTOR, OTHER_USER, "access_api_secrets").allowed).toBe(false);
   });
 
-  it("god ne peut pas contourner les limites propres à un compte", () => {
-    expect(canGodPerformTradingAction("god", "bypass_account_limits").allowed).toBe(false);
+  it("god ne peut pas contourner les limites propres à un compte tiers", () => {
+    expect(canPerformTradingAction(GOD_ACTOR, OTHER_USER, "bypass_account_limits").allowed).toBe(false);
   });
 
-  it("god ne peut pas approuver un retrait", () => {
-    expect(canGodPerformTradingAction("god", "approve_withdrawal").allowed).toBe(false);
+  it("god ne peut pas approuver un retrait d'autrui", () => {
+    expect(canPerformTradingAction(GOD_ACTOR, OTHER_USER, "approve_withdrawal").allowed).toBe(false);
   });
 
-  it("super_admin peut exécuter toutes les actions de trading", () => {
-    for (const action of TRADING_ACTIONS) {
-      expect(canGodPerformTradingAction("super_admin", action).allowed).toBe(true);
+  // --- Dans sa propre session, god/super_admin font tourner l'app ---
+  it("god peut exécuter toutes les actions de trading sur SON propre compte", () => {
+    for (const action of TRADING_ACTIONS_SCOPED) {
+      expect(canPerformTradingAction(GOD_ACTOR, GOD_ACTOR._id, action).allowed).toBe(true);
     }
   });
 
-  it("admin/master/moderator peuvent exécuter les actions de trading", () => {
-    for (const role of ["admin", "master", "moderator"] as const) {
-      for (const action of TRADING_ACTIONS) {
-        expect(canGodPerformTradingAction(role, action).allowed).toBe(true);
-      }
+  it("super_admin peut exécuter les actions de trading sur SON propre compte", () => {
+    for (const action of TRADING_ACTIONS_SCOPED) {
+      expect(canPerformTradingAction(SUPER_ACTOR, SUPER_ACTOR._id, action).allowed).toBe(true);
     }
   });
 
-  it("viewer ne peut exécuter aucune action de trading (démo seule)", () => {
-    for (const action of TRADING_ACTIONS) {
-      const result = canGodPerformTradingAction("viewer", action);
-      expect(result.allowed).toBe(false);
+  it("master ne peut agir que sur son propre compte (pas sur autrui)", () => {
+    expect(canPerformTradingAction(MASTER_ACTOR, MASTER_ACTOR._id, "send_order").allowed).toBe(true);
+    expect(canPerformTradingAction(MASTER_ACTOR, OTHER_USER, "send_order").allowed).toBe(false);
+  });
+
+  it("viewer ne peut jamais exécuter d'action de trading, même sur lui-même", () => {
+    const viewer: TradingActor = { role: "viewer", _id: "users_viewer" as any };
+    for (const action of TRADING_ACTIONS_SCOPED) {
+      expect(canPerformTradingAction(viewer, viewer._id, action).allowed).toBe(false);
     }
+  });
+
+  it("assertCanPerformTradingAction ne throw pas pour god sur son propre compte", () => {
+    expect(() =>
+      assertCanPerformTradingAction(GOD_ACTOR, GOD_ACTOR._id, "create_live_order"),
+    ).not.toThrow();
   });
 
   it("l'utilisateur peut arrêter sa session immédiatement", () => {
     // super_admin stoppe sa propre session → autorisé
-    expect(canGodPerformTradingAction("super_admin", "stop_session").allowed).toBe(true);
+    expect(canPerformTradingAction(SUPER_ACTOR, SUPER_ACTOR._id, "stop_session").allowed).toBe(true);
   });
 
   it("la désactivation du Co-Pilot fonctionne réellement", () => {
-    // Tous sauf god et viewer peuvent changer les paramètres
-    expect(canGodPerformTradingAction("super_admin", "change_risk_params").allowed).toBe(true);
-    expect(canGodPerformTradingAction("admin", "change_risk_params").allowed).toBe(true);
+    // Tous sauf god/viewer sur autrui et viewer peuvent changer les paramètres
+    expect(canPerformTradingAction(SUPER_ACTOR, SUPER_ACTOR._id, "change_risk_params").allowed).toBe(true);
+    expect(canPerformTradingAction(MASTER_ACTOR, MASTER_ACTOR._id, "change_risk_params").allowed).toBe(true);
   });
 
   it("chaque ordre contient l'identité du déclencheur logique", () => {
     // Test de principe : le guard distingue bien les catégories
-    expect(canGodPerformTradingAction("god", "send_order").reason).toContain("send_order");
-    expect(canGodPerformTradingAction("god", "modify_stack").reason).toContain("modify_stack");
+    expect(canPerformTradingAction(GOD_ACTOR, OTHER_USER, "send_order").reason).toContain("send_order");
+    expect(canPerformTradingAction(GOD_ACTOR, OTHER_USER, "modify_stack").reason).toContain("modify_stack");
   });
 
-  it("une session arrêtée ne peut plus créer d'ordre pour god", () => {
-    expect(canGodPerformTradingAction("god", "create_live_order").allowed).toBe(false);
+  it("une session arrêtée ne peut plus créer d'ordre pour autrui", () => {
+    expect(canPerformTradingAction(GOD_ACTOR, OTHER_USER, "create_live_order").allowed).toBe(false);
   });
 
   it("toutes les actions sensibles sont auditées (couverture complète)", () => {
-    // Chaque TradingAction a un message explicite
-    for (const action of TRADING_ACTIONS) {
-      const result = canGodPerformTradingAction("god", action);
+    // Chaque TradingAction a un message explicite (god sur compte tiers)
+    for (const action of TRADING_ACTIONS_SCOPED) {
+      const result = canPerformTradingAction(GOD_ACTOR, OTHER_USER, action);
       expect(result.reason).toBeTruthy();
       expect(result.reason!.length).toBeGreaterThan(20);
     }
