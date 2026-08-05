@@ -34,8 +34,8 @@ import { toast } from "sonner";
 export function DemoLauncher() {
   const { role, methodAccess, isViewer } = useAuth();
 
-  // Invité uniquement : les autres rôles n'ont pas la notion de démo.
-  if (!isViewer) return null;
+  // Tous les hooks DOIVENT être appelés avant tout retour conditionnel,
+  // sinon l'ordre des hooks change entre deux rendus → crash React.
   const {
     account,
     isLoading,
@@ -59,6 +59,9 @@ export function DemoLauncher() {
     account?.provider ?? "okx",
   );
   const [busy, setBusy] = useState(false);
+
+  // Invité uniquement : les autres rôles n'ont pas la notion de démo.
+  if (!isViewer) return null;
 
   const handleActivate = async () => {
     setBusy(true);

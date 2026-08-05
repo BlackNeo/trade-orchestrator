@@ -31,7 +31,10 @@ export function useIdleTimeout(
   const lastActivityRef = useRef(Date.now());
   const firedRef = useRef(false);
   const onTimeoutRef = useRef(onTimeout);
-  onTimeoutRef.current = onTimeout;
+  // Mise à jour du ref dans un effet (jamais pendant le rendu : pureté React)
+  useEffect(() => {
+    onTimeoutRef.current = onTimeout;
+  }, [onTimeout]);
 
   const reset = useCallback(() => {
     lastActivityRef.current = Date.now();
