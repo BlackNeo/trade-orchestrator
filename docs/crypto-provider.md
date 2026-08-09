@@ -2,7 +2,7 @@
 
 Cette étape ajoute le contrat commun des providers et un adaptateur de démonstration sans appel réseau. Elle ne place aucun ordre, ne connecte aucun exchange et ne modifie pas le moteur.
 
-## Contrat commun — `src/cryptoProvider.ts`
+## Contrat commun — `src/lib/cryptoProvider.ts`
 
 Chaque adaptateur (OKX, Binance, démo) implémente l’interface `CryptoProviderContract` :
 
