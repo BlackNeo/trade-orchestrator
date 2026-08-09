@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { isCryptoConfigurationSafe, loadCryptoConfig } from '../lib/cryptoConfig';
+import {
+  isCryptoConfigurationSafe,
+  loadCryptoConfig,
+  validateCryptoConfiguration,
+} from '../lib/cryptoConfig';
 
 describe('crypto configuration', () => {
   it('uses fail-closed defaults', () => {
@@ -28,5 +32,75 @@ describe('crypto configuration', () => {
   it('guards the safe initial configuration', () => {
     expect(isCryptoConfigurationSafe(loadCryptoConfig({}))).toBe(true);
     expect(isCryptoConfigurationSafe(loadCryptoConfig({ CRYPTO_ENVIRONMENT: 'live' }))).toBe(false);
+  });
+});
+
+describe('crypto pre-activation validation', () => {
+  const issueCodes = (env: Record<string, string | undefined>) => {
+    const result = validateCryptoConfiguration(env);
+    expect(result.ok).toBe(false);
+    if (result.ok) {
+      throw new Error('Expected fail-closed validation result');
+    }
+    return result.issues.map((issue) => issue.code);
+  };
+
+  it('accepts a valid demo configuration through DemoProvider', () => {
+    const result = validateCryptoConfiguration({
+      CRYPTO_PROVIDER: 'okx',
+      CRYPTO_ENVIRONMENT: 'demo',
+      CRYPTO_MARKET: 'spot',
+      CRYPTO_SYMBOLS: 'BTC-USDT',
+    });
+
+    expect(result).toEqual({
+      ok: true,
+      supportedMarkets: ['spot', 'swap'],
+    });
+    expect(loadCryptoConfig({})).toMatchObject({
+      liveEnabled: false,
+      engineEnabled: false,
+      killSwitch: true,
+    });
+  });
+
+  it('rejects an unknown provider', () => {
+    expect(issueCodes({ CRYPTO_PROVIDER: 'kraken' })).toContain(
+      'unsupported_provider',
+    );
+  });
+
+  it('rejects an unknown environment', () => {
+    expect(issueCodes({ CRYPTO_ENVIRONMENT: 'production' })).toContain(
+      'unsupported_environment',
+    );
+  });
+
+  it('rejects an unknown market', () => {
+    expect(issueCodes({ CRYPTO_MARKET: 'margin' })).toContain(
+      'unsupported_market',
+    );
+  });
+
+  it('rejects an empty symbol list', () => {
+    expect(issueCodes({ CRYPTO_SYMBOLS: '' })).toContain('empty_symbols');
+  });
+
+  it('rejects malformed symbols', () => {
+    expect(issueCodes({ CRYPTO_SYMBOLS: 'BTCUSDT' })).toContain(
+      'invalid_symbol',
+    );
+  });
+
+  it('rejects live environments before activation', () => {
+    expect(issueCodes({ CRYPTO_ENVIRONMENT: 'live' })).toContain(
+      'live_forbidden',
+    );
+  });
+
+  it('rejects a disabled kill-switch', () => {
+    expect(issueCodes({ CRYPTO_KILL_SWITCH: 'false' })).toContain(
+      'kill_switch_disabled',
+    );
   });
 });

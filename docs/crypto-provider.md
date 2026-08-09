@@ -2,7 +2,7 @@
 
 Cette étape ajoute le contrat commun des providers et un adaptateur de démonstration sans appel réseau. Elle ne place aucun ordre, ne connecte aucun exchange et ne modifie pas le moteur.
 
-## Contrat commun — `src/lib/cryptoProvider.ts`
+## Contrat commun — `src/cryptoProvider.ts`
 
 Chaque adaptateur (OKX, Binance, démo) implémente l’interface `CryptoProviderContract` :
 
@@ -12,7 +12,19 @@ Chaque adaptateur (OKX, Binance, démo) implémente l’interface `CryptoProvide
 
 Le contrat ne contient aucune fonction de placement d’ordre, aucun appel réseau et aucun secret.
 
-## Erreurs explicites et fail-closed
+## Flux de validation de préactivation
+
+`validateCryptoConfiguration(env)` dans `src/lib/cryptoConfig.ts` est le point d’entrée read-only pour la préactivation. Il :
+
+1. charge la configuration avec `loadCryptoConfig` ;
+2. conserve les valeurs brutes de provider, environnement et marché afin qu’une valeur inconnue ne soit pas masquée par un fallback ;
+3. retire les champs de credentials avant validation ;
+4. délègue exclusivement à `demoProvider.validate` ;
+5. retourne soit `{ ok: true, supportedMarkets }`, soit la liste explicite des erreurs.
+
+Le flux accepte une configuration sûre en `demo` avec un provider configuré (`okx` ou `binance`), un marché `spot` ou `swap`, au moins un symbole valide et le kill-switch actif. Il refuse tout provider, environnement, marché ou symbole invalide, tout environnement `live`, tout `liveEnabled` actif et tout kill-switch désactivé. Aucun client OKX/Binance n’est créé et aucune action réseau n’est déclenchée.
+
+### Erreurs explicites et fail-closed
 
 Toute configuration invalide retourne la liste complète des `issues` (`code`, `field`, `message`) :
 

@@ -1,3 +1,6 @@
+import { demoProvider } from './demoProvider';
+import type { ProviderValidationResult } from './cryptoProvider';
+
 export type CryptoProvider = 'okx' | 'binance';
 export type CryptoEnvironment = 'demo' | 'sandbox' | 'live';
 export type CryptoMarket = 'spot' | 'swap';
@@ -53,3 +56,26 @@ export const loadCryptoConfig = (
 
 export const isCryptoConfigurationSafe = (config: CryptoConfig): boolean =>
   config.killSwitch && !config.liveEnabled && config.environment !== 'live';
+
+/**
+ * Read-only pre-activation validation through the demo provider only.
+ * Raw selector values are preserved for validation so unknown values cannot
+ * be hidden by the fail-closed defaults used by loadCryptoConfig.
+ */
+export const validateCryptoConfiguration = (
+  env: Record<string, string | undefined> =
+    typeof process !== 'undefined' ? process.env : {},
+): ProviderValidationResult => {
+  const config = loadCryptoConfig(env);
+  const configForValidation: CryptoConfig = {
+    ...config,
+    provider: (env.CRYPTO_PROVIDER ?? config.provider) as CryptoProvider,
+    environment: (env.CRYPTO_ENVIRONMENT ?? config.environment) as CryptoEnvironment,
+    market: (env.CRYPTO_MARKET ?? config.market) as CryptoMarket,
+    apiKey: undefined,
+    apiSecret: undefined,
+    apiPassphrase: undefined,
+  };
+
+  return demoProvider.validate(configForValidation);
+};
