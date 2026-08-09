@@ -24,6 +24,15 @@ Le contrat ne contient aucune fonction de placement d’ordre, aucun appel rése
 
 Le flux accepte une configuration sûre en `demo` avec un provider configuré (`okx` ou `binance`), un marché `spot` ou `swap`, au moins un symbole valide et le kill-switch actif. Il refuse tout provider, environnement, marché ou symbole invalide, tout environnement `live`, tout `liveEnabled` actif et tout kill-switch désactivé. Aucun client OKX/Binance n’est créé et aucune action réseau n’est déclenchée.
 
+## Statut de validation — `src/lib/cryptoValidationStatus.ts`
+
+`getCryptoValidationStatus(env)` est une projection pure et read-only de `validateCryptoConfiguration(env)` :
+
+- retourne `status: 'ready'` uniquement pour une configuration valide en environnement `demo` ;
+- retourne `status: 'blocked'` dès qu’une validation échoue, y compris pour `sandbox`, `live` ou un kill-switch désactivé ;
+- expose uniquement les `issues` (`code`, `field`, `message`) du provider, sans configuration ni credential ;
+- ne déclenche aucun appel réseau et n’intègre ni UI, ni moteur, ni exchange.
+
 ### Erreurs explicites et fail-closed
 
 Toute configuration invalide retourne la liste complète des `issues` (`code`, `field`, `message`) :
