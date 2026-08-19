@@ -43,21 +43,27 @@ services:
       timeout: 10s
       retries: 3
 
-  # ---- App Node (build + serve, optionnel) ----
+  # ---- App Node (build Dockerfile + serve) ----
+  # L'image est construite depuis le Dockerfile : serve est préinstallé
+  # à la construction, jamais au démarrage. Le conteneur écoute sur
+  # 0.0.0.0:3000 au premier plan (ne se termine jamais seul).
   app:
-    image: node:22-alpine
+    build: .
+    image: stratos-app:latest
     container_name: stratos-app
     restart: unless-stopped
     working_dir: /app
-    command: ["sh", "-c", "npm install -g serve && serve -s dist -l 3000"]
     volumes:
-      - ./dist:/app/dist
+      - ./dist:/app/dist:ro
     networks:
       - stratos-net
+    expose:
+      - "3000"
     healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "-", "http://localhost:3000"]
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/"]
       interval: 30s
-      timeout: 10s
+      timeout: 5s
+      start_period: 40s
       retries: 3
 
   # ---- Certbot (SSL auto-renewal) ----
