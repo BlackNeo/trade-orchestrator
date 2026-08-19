@@ -45,8 +45,6 @@ import {
   TestTube,
 } from "lucide-react";
 import { toast } from "sonner";
-import { useMutation } from "convex/react";
-import { api } from "@/convex/_generated/api";
 
 // ---- Constants ----
 
@@ -207,11 +205,7 @@ function OverviewSkeleton() {
 
 // ---- Empty State ----
 
-function OverviewEmpty({ isGod, onStartIrc, ircStarting }: {
-  isGod?: boolean;
-  onStartIrc?: () => void;
-  ircStarting?: boolean;
-}) {
+function OverviewEmpty() {
   return (
     <div className="fade-up space-y-6">
       <div>
@@ -222,47 +216,24 @@ function OverviewEmpty({ isGod, onStartIrc, ircStarting }: {
       </div>
       <DemoLauncher />
 
-      {isGod ? (
-        <div className="rounded-lg border border-dashed border-border p-8 text-center">
-          <Activity className="mx-auto size-7 text-dim/40" />
-          <p className="mt-3 text-[12.5px] font-semibold text-ink">
-            Simulation testnet IRC
-          </p>
-          <p className="mt-1 text-[11.5px] text-dim">
-            La simulation de testnet (IRC) démarre automatiquement à la connexion.
-            Si la vue reste vide, lancez un tick immédiatement.
-          </p>
-          <Button
-            size="sm"
-            variant="outline"
-            className="mt-4 gap-1.5 font-mono"
-            onClick={onStartIrc}
-            disabled={ircStarting}
-          >
-            <RefreshCw className={cn("size-3.5", ircStarting && "animate-spin")} />
-            {ircStarting ? "démarrage..." : "démarrer la simulation"}
-          </Button>
-        </div>
-      ) : (
-        <div className="rounded-lg border border-dashed border-border p-8 text-center">
-          <Activity className="mx-auto size-7 text-dim/40" />
-          <p className="mt-3 text-[12.5px] font-semibold text-ink">
-            Aucun provider connecté
-          </p>
-          <p className="mt-1 text-[11.5px] text-dim">
-            Pour passer en données live (clés API Binance ou OKX), configurez un
-            connecteur dans Settings.
-          </p>
-          <Button
-            size="sm"
-            variant="outline"
-            className="mt-4 gap-1.5 font-mono"
-            onClick={() => (window.location.href = "/dashboard/settings")}
-          >
-            Configurer un provider
-          </Button>
-        </div>
-      )}
+      <div className="rounded-lg border border-dashed border-border p-8 text-center">
+        <Activity className="mx-auto size-7 text-dim/40" />
+        <p className="mt-3 text-[12.5px] font-semibold text-ink">
+          Aucun provider connecté
+        </p>
+        <p className="mt-1 text-[11.5px] text-dim">
+          Pour passer en données live (clés API Binance ou OKX), configurez un
+          connecteur dans Settings.
+        </p>
+        <Button
+          size="sm"
+          variant="outline"
+          className="mt-4 gap-1.5 font-mono"
+          onClick={() => (window.location.href = "/dashboard/settings")}
+        >
+          Configurer un provider
+        </Button>
+      </div>
     </div>
   );
 }
@@ -271,7 +242,7 @@ function OverviewEmpty({ isGod, onStartIrc, ircStarting }: {
 
 export function Overview() {
   const { kpis, isLoading, hasLiveData, isDemo, dataSource } = useOverview();
-  const { canAccess, isGod } = useAuth();
+  const { canAccess } = useAuth();
   const { list: liveList, wsStatus, dominantSource } = useLiveTickers();
   // Masquage fin (Phase 5) : métriques détaillées → 55, structure de méthode → 85
   const showDetailedPerf = canAccess(DETAILED_ACCESS);
@@ -281,21 +252,6 @@ export function Overview() {
   const { isViewer } = useAuth();
   const [lastRefresh, setLastRefresh] = useState(Date.now());
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const forceTick = useMutation(api.strategy.ircActions.forceRunIrcTick);
-  const [ircStarting, setIrcStarting] = useState(false);
-
-  const handleStartIrc = useCallback(async () => {
-    setIrcStarting(true);
-    try {
-      await forceTick({ mode: "fullcontrol", capitalPolicyTier: "small" });
-      toast.success("Simulation IRC lancée — la vue se remplit au prochain tick.");
-      setLastRefresh(Date.now());
-    } catch (e: any) {
-      toast.error(`Démarrage IRC: ${e.message}`);
-    } finally {
-      setIrcStarting(false);
-    }
-  }, [forceTick]);
 
   // Auto-refresh every 30s
   useEffect(() => {
@@ -323,7 +279,7 @@ export function Overview() {
 
   // Empty state — no keys and no data
   if (!hasLiveData && kpis.totalKeys === 0 && kpis.totalStrategies === 0) {
-    return <OverviewEmpty isGod={isGod} onStartIrc={handleStartIrc} ircStarting={ircStarting} />;
+    return <OverviewEmpty />;
   }
 
   const statusPillTone: Record<string, PillTone> = {

@@ -4,7 +4,7 @@
    PnL, drawdown, garde-fous, métriques de performance.
    ============================================================ */
 
-import { query, mutation, internalMutation } from "../_generated/server";
+import { query, mutation } from "../_generated/server";
 import { v } from "convex/values";
 import { requireOwnedUser } from "../auth/permissions";
 
@@ -524,95 +524,5 @@ export const checkDemoGuardrails = mutation({
     }
 
     return { triggered: false };
-  },
-});
-
-// ---- Démo invité : démarre au login (one-shot, jamais en arrière-plan) ----
-//
-// Planifié par auth/pin.ts à chaque connexion d'un compte viewer : crée le
-// compte démo s'il n'existe pas (paramètres par défaut identiques au launcher),
-// sans lancer aucun pipeline en fond. L'exécution reste pilotée par l'utilisateur
-// (activation / stratégies), jamais par un job d'arrière-plan global.
-
-export const ensureDemoAtLogin = internalMutation({
-  args: { userId: v.id("users") },
-  handler: async (ctx, args) => {
-    const user = await ctx.db.get(args.userId);
-    if (!user) return { ok: false, reason: "user-not-found" };
-    if ((user.role ?? "viewer") !== "viewer") {
-      return { ok: false, reason: "not-viewer" };
-    }
-
-    const existing = await ctx.db
-      .query("demoAccounts")
-      .withIndex("by_user_active", (q) =>
-        q.eq("userId", args.userId).eq("isActive", true),
-      )
-      .first();
-    if (existing) return { ok: true, alreadyActive: true, accountId: existing._id };
-
-    // Paramètres par défaut (identiques au launcher : 50k USDT / 20 % / 5 % / OKX)
-    const now = Date.now();
-    const accountId = await ctx.db.insert("demoAccounts", {
-      userId: args.userId,
-      provider: "okx",
-      initialCapital: 50000,
-      currentCapital: 50000,
-      realizedPnl: 0,
-      unrealizedPnl: 0,
-      peakCapital: 50000,
-      drawdownPct: 0,
-      maxDrawdownPct: 0,
-      dailyPnl: 0,
-      dailyPnlPct: 0,
-      totalFees: 0,
-      totalTrades: 0,
-      winningTrades: 0,
-      losingTrades: 0,
-      isActive: true,
-      maxDrawdownLimit: -20,
-      dailyLossLimit: -5,
-      autoStopTriggered: false,
-      createdAt: now,
-      updatedAt: now,
-    });
-
-    await ctx.db.insert("demoEquityCurve", {
-      userId: args.userId,
-      accountId: accountId as unknown as string,
-      timestamp: now,
-      equity: 50000,
-      drawdown: 0,
-      realizedPnl: 0,
-      unrealizedPnl: 0,
-      tradesCount: 0,
-    });
-
-    const settings = await ctx.db
-      .query("userSettings")
-      .withIndex("by_user", (q) => q.eq("userId", args.userId))
-      .first();
-    const demoConfig = {
-      accountId,
-      initialCapital: 50000,
-      maxDrawdownPct: -20,
-      dailyLossLimit: -5,
-    };
-    if (settings) {
-      await ctx.db.patch(settings._id, {
-        demoMode: true,
-        demoConfig,
-        updatedAt: now,
-      });
-    } else {
-      await ctx.db.insert("userSettings", {
-        userId: args.userId,
-        demoMode: true,
-        demoConfig,
-        updatedAt: now,
-      });
-    }
-
-    return { ok: true, created: true, accountId };
   },
 });

@@ -624,20 +624,22 @@ export const runIrcTick = internalMutation({
         .filter((u: any) => !userIdsWithDemo.has(u._id.toString()))
         .map((u: any) => u._id),
     ];
+    const staffIds = new Set(staffUsers.map((u: any) => u._id.toString()));
+
     let startedNow = 0;
     for (const userId of startableUsers) {
+      const isStaff = staffIds.has(userId.toString());
       // Respect du toggle admin : on lit le userSettings de l'utilisateur.
-      // IRC en STOP par défaut pour TOUT LE MONDE (staff inclus) — zéro
-      // consommation en arrière-plan. Seule une commande manuelle
-      // (Force run / « démarrer la simulation ») peut démarrer une session
-      // tant que l'état reste "stop".
+      // IRC en STOP par défaut pour tout le monde SAUF staff (god/super_admin) :
+      // pour eux, la simulation testnet tourne tant qu'ils ne l'ont pas
+      // explicitement mise en stop depuis le panneau IRC.
       const userSettings = await ctx.db
         .query("userSettings")
         .withIndex("by_user", (q: any) => q.eq("userId", userId))
         .first();
-      const userIrcState = userSettings?.ircState ?? "stop";
-      if (userIrcState === "stop" && args.trigger !== "manual") {
-        continue; // IRC à l'arrêt — démarrage manuel uniquement
+      const userIrcState = userSettings?.ircState ?? (isStaff ? "auto" : "stop");
+      if (userIrcState === "stop") {
+        continue; // IRC à l'arrêt
       }
       if (userIrcState === "manual" && args.trigger !== "manual") {
         // En mode manuel, seul "Force run now" peut créer une session.
@@ -857,10 +859,12 @@ export const getIrcSettings = query({
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) return { authenticated: false as const, defaults: IRC_DEFAULT_SETTINGS };
     const userId = identity.subject;
-    // IRC en STOP par défaut pour TOUT LE MONDE (staff inclus) : zéro
-    // consommation en arrière-plan. Le réglage stocké est prioritaire et
-    // le démarrage reste manuel (panneau IRC / « démarrer la simulation »).
-    const settings = await loadIrcSettings(ctx, userId, "stop");
+    const actor = (await ctx.db.get(userId as any)) as { role?: string } | null;
+    // IRC en STOP par défaut pour tout le monde ; staff (god/super_admin) :
+    // la simulation testnet du GOD mode est active par défaut (réglage
+    // stocké prioritaire).
+    const isStaff = actor?.role === "god" || actor?.role === "super_admin";
+    const settings = await loadIrcSettings(ctx, userId, isStaff ? "auto" : "stop");
     return { authenticated: true as const, userId, settings };
   },
 });
