@@ -10,7 +10,10 @@
 
 services:
   app:
-    build: .
+    build:
+      context: .
+      args:
+        VITE_CONVEX_URL: ${VITE_CONVEX_URL}
     image: stratos-app:latest
     restart: unless-stopped
     working_dir: /app

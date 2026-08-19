@@ -20,6 +20,13 @@ COPY package.json bun.lock ./
 RUN bun install --frozen-lockfile
 
 COPY . .
+
+# VITE_CONVEX_URL est injectée au build (build arg Dokploy/Compose).
+# Sans elle, Vite remplace import.meta.env.VITE_CONVEX_URL par undefined
+# au build → « No address provided to ConvexReactClient » au runtime.
+ARG VITE_CONVEX_URL
+ENV VITE_CONVEX_URL=${VITE_CONVEX_URL}
+
 RUN bun run build
 
 # ---- Stage 2 : runtime ----
