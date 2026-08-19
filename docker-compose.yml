@@ -13,6 +13,7 @@ services:
     build:
       context: .
       args:
+        CONVEX_DEPLOY_KEY: ${CONVEX_DEPLOY_KEY}
         VITE_CONVEX_URL: ${VITE_CONVEX_URL}
     image: stratos-app:latest
     restart: unless-stopped
