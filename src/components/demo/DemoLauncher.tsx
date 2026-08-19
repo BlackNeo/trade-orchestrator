@@ -34,8 +34,8 @@ import { toast } from "sonner";
 export function DemoLauncher() {
   const { role, methodAccess, isViewer } = useAuth();
 
-  // Tous les hooks DOIVENT être appelés avant tout retour conditionnel,
-  // sinon l'ordre des hooks change entre deux rendus → crash React.
+  // Invité uniquement : les autres rôles n'ont pas la notion de démo.
+  if (!isViewer) return null;
   const {
     account,
     isLoading,
@@ -60,9 +60,6 @@ export function DemoLauncher() {
   );
   const [busy, setBusy] = useState(false);
 
-  // Invité uniquement : les autres rôles n'ont pas la notion de démo.
-  if (!isViewer) return null;
-
   const handleActivate = async () => {
     setBusy(true);
     try {
@@ -73,10 +70,8 @@ export function DemoLauncher() {
         provider,
       });
       toast.success("Mode démo activé — capital 100 % virtuel, aucun ordre réel.");
-    } catch (e: unknown) {
-      toast.error(
-        e instanceof Error ? e.message : "Erreur lors de l'activation de la démo.",
-      );
+    } catch (e: any) {
+      toast.error(e.message ?? "Erreur lors de l'activation de la démo.");
     } finally {
       setBusy(false);
     }
@@ -87,10 +82,8 @@ export function DemoLauncher() {
     try {
       await deactivateDemo();
       toast.success("Mode démo désactivé.");
-    } catch (e: unknown) {
-      toast.error(
-        e instanceof Error ? e.message : "Erreur lors de la désactivation.",
-      );
+    } catch (e: any) {
+      toast.error(e.message ?? "Erreur lors de la désactivation.");
     } finally {
       setBusy(false);
     }
@@ -101,10 +94,8 @@ export function DemoLauncher() {
     try {
       await resetDemo();
       toast.success("Compte démo réinitialisé.");
-    } catch (e: unknown) {
-      toast.error(
-        e instanceof Error ? e.message : "Erreur lors de la réinitialisation.",
-      );
+    } catch (e: any) {
+      toast.error(e.message ?? "Erreur lors de la réinitialisation.");
     } finally {
       setBusy(false);
     }
