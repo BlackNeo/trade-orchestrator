@@ -28,7 +28,7 @@ export function useIdleTimeout(
   onTimeout?: () => void,
 ): IdleTimeoutState {
   const [remainingMs, setRemainingMs] = useState(timeoutMs);
-  const lastActivityRef = useRef(Date.now());
+  const lastActivityRef = useRef<number | null>(null);
   const firedRef = useRef(false);
   const onTimeoutRef = useRef(onTimeout);
   // Mise à jour du ref dans un effet (jamais pendant le rendu : pureté React)
@@ -43,6 +43,10 @@ export function useIdleTimeout(
   }, [timeoutMs]);
 
   useEffect(() => {
+    // Initialisation du dernier moment d'activité au montage (jamais pendant
+    // le rendu : Date.now() est impur et `useRef` est évalué à chaque rendu)
+    lastActivityRef.current = Date.now();
+
     const bump = () => reset();
     for (const e of ACTIVITY_EVENTS) {
       window.addEventListener(e, bump, { passive: true });
@@ -56,7 +60,7 @@ export function useIdleTimeout(
     const id = window.setInterval(() => {
       const left = Math.max(
         0,
-        timeoutMs - (Date.now() - lastActivityRef.current),
+        timeoutMs - (Date.now() - (lastActivityRef.current ?? Date.now())),
       );
       setRemainingMs(left);
       if (left <= 0 && !firedRef.current) {

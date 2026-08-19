@@ -73,8 +73,10 @@ export function DemoLauncher() {
         provider,
       });
       toast.success("Mode démo activé — capital 100 % virtuel, aucun ordre réel.");
-    } catch (e: any) {
-      toast.error(e.message ?? "Erreur lors de l'activation de la démo.");
+    } catch (e: unknown) {
+      toast.error(
+        e instanceof Error ? e.message : "Erreur lors de l'activation de la démo.",
+      );
     } finally {
       setBusy(false);
     }
@@ -85,8 +87,10 @@ export function DemoLauncher() {
     try {
       await deactivateDemo();
       toast.success("Mode démo désactivé.");
-    } catch (e: any) {
-      toast.error(e.message ?? "Erreur lors de la désactivation.");
+    } catch (e: unknown) {
+      toast.error(
+        e instanceof Error ? e.message : "Erreur lors de la désactivation.",
+      );
     } finally {
       setBusy(false);
     }
@@ -97,8 +101,10 @@ export function DemoLauncher() {
     try {
       await resetDemo();
       toast.success("Compte démo réinitialisé.");
-    } catch (e: any) {
-      toast.error(e.message ?? "Erreur lors de la réinitialisation.");
+    } catch (e: unknown) {
+      toast.error(
+        e instanceof Error ? e.message : "Erreur lors de la réinitialisation.",
+      );
     } finally {
       setBusy(false);
     }

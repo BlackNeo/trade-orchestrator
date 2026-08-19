@@ -152,7 +152,9 @@ describe('demo provider validation', () => {
   });
 
   it('reports explicit messages for every issue', () => {
-    const result = demoProvider.validate({ market: 'margin' as CryptoConfig['market'] });
+    const result = demoProvider.validate(
+      withConfig({ market: 'margin' as CryptoConfig['market'] }),
+    );
     expect(result.ok).toBe(false);
     if (!result.ok) {
       for (const issue of result.issues) {
