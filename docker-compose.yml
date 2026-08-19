@@ -1,82 +1,30 @@
 # ============================================================
-# STRATOS://TAO — Docker Compose (OVH VPS)
-# 
-# Déploiement mono-VPS avec :
-#   - Nginx (reverse proxy + SSL via Let's Encrypt)
-#   - App Node (Vite + React)
-#   - Convex (via convex deploy, pas dans Docker)
+# STRATOS://TAO — Docker Compose (Dokploy)
 #
-# Prérequis OVH :
-#   1. VPS Ubuntu 22.04+ (min 2 vCPU, 4 Go RAM, 40 Go SSD)
-#   2. Nom de domaine pointant vers l'IP du VPS
-#   3. Docker + Docker Compose installés
-#
-# Installation rapide :
-#   curl -fsSL https://get.docker.com | sh
-#   apt install -y docker-compose-plugin
+# Service unique `app` construit depuis le Dockerfile multi-stage
+# (le build de production Vite est embarqué dans l'image : aucun
+# bind-mount de dist). Le proxy, le TLS et les domaines sont gérés
+# par Dokploy via l'onglet Domains — pas de labels Traefik ici,
+# pas de nginx/certbot dans la stack, pas de port hôte.
 # ============================================================
 
-version: "3.9"
-
 services:
-  # ---- Nginx (reverse proxy + static files) ----
-  nginx:
-    image: nginx:1.25-alpine
-    container_name: stratos-nginx
-    restart: unless-stopped
-    ports:
-      - "80:80"
-      - "443:443"
-    volumes:
-      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
-      - ./nginx/conf.d:/etc/nginx/conf.d:ro
-      - ./dist:/usr/share/nginx/html:ro
-      - ./certbot/www:/var/www/certbot:ro
-      - ./certbot/conf:/etc/letsencrypt:ro
-    networks:
-      - stratos-net
-    depends_on:
-      - app
-    healthcheck:
-      test: ["CMD", "nginx", "-t"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-
-  # ---- App Node (build Dockerfile + serve) ----
-  # L'image est construite depuis le Dockerfile : serve est préinstallé
-  # à la construction, jamais au démarrage. Le conteneur écoute sur
-  # 0.0.0.0:3000 au premier plan (ne se termine jamais seul).
   app:
     build: .
     image: stratos-app:latest
-    container_name: stratos-app
     restart: unless-stopped
     working_dir: /app
-    volumes:
-      - ./dist:/app/dist:ro
     networks:
-      - stratos-net
+      - dokploy-network
     expose:
       - "3000"
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/"]
       interval: 30s
-      timeout: 5s
-      start_period: 40s
-      retries: 3
-
-  # ---- Certbot (SSL auto-renewal) ----
-  certbot:
-    image: certbot/certbot:latest
-    container_name: stratos-certbot
-    volumes:
-      - ./certbot/www:/var/www/certbot
-      - ./certbot/conf:/etc/letsencrypt
-    entrypoint: "/bin/sh -c 'trap exit TERM; while :; do certbot renew; sleep 12h & wait $${!}; done;'"
-    networks:
-      - stratos-net
+      timeout: 10s
+      start_period: 60s
+      retries: 5
 
 networks:
-  stratos-net:
-    driver: bridge
+  dokploy-network:
+    external: true
