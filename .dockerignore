@@ -1,22 +1,9 @@
-# ============================================================
-# STRATOS://TAO — .dockerignore
-# Réduit le contexte de build et évite d'écraser des artefacts
-# dans l'image (node_modules, dist, .git, caches).
-# ============================================================
-
 node_modules
-dist
+npm-debug.log
 .git
 .gitignore
 *.md
-*.log
-.DS_Store
 .env
-.env.*
-!.env.example
-coverage
-.vscode
-.idea
-certbot
-nginx
-deploy-ovh.sh
+.env.local
+.env.*.local
+dist
