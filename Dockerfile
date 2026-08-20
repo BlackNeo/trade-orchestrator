@@ -3,9 +3,9 @@ FROM node:20-alpine AS builder
 
 WORKDIR /app
 
-# Install dependencies
-COPY package.json package-lock.json* ./
-RUN npm ci
+# Install dependencies (generates fresh package-lock.json if missing)
+COPY package.json ./
+RUN npm install
 
 # Copy source
 COPY . .
