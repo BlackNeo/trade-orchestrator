@@ -12,8 +12,6 @@
     "deploy:convex": "npx convex deploy"
   },
   "dependencies": {
-    "@auth/core": "^0.40.0",
-    "@auth/react": "^0.40.0",
     "convex": "^1.22.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
