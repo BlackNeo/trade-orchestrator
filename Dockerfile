@@ -16,7 +16,7 @@ RUN npm run build:ci
 
 # Production stage
 FROM node:20-alpine AS runner
-
+RUN bun run build
 WORKDIR /app
 
 ENV NODE_ENV=production
