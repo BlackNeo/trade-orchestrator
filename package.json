@@ -12,6 +12,7 @@
     "deploy:convex": "npx convex deploy"
   },
   "dependencies": {
+    "@vly-ai/integrations": "^0.6.12",
     "convex": "^1.22.0",
     "framer-motion": "^13.1.0",
     "lucide-react": "^1.30.0",
